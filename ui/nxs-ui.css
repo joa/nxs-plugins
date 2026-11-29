@@ -1,0 +1,305 @@
+/*
+ * nxs UI kit: the shared visual language of every nxs plugin.
+ *
+ * Layout rules
+ * - The host opens the UI at 800x600 CSS px and Studio shows it at half size, so we
+ *   design "at 2x": a 24px label reads as 12px on screen.
+ * - Everything sits on an 8px grid.
+ *
+ * Theming
+ * - A theme (ui/themes/<name>.css) only overrides the custom properties below, plus
+ *   optional decoration scoped to `.nxs-theme-<name>`. Components never hard-code
+ *   colours, so every plugin looks like a sibling of every other.
+ *
+ * Performance
+ * - No idle animation. Transitions only on transform/opacity/colour, which the
+ *   compositor handles without layout.
+ */
+
+:root {
+  /* Surfaces, darkest to lightest. */
+  --nxs-bg: #111216;
+  --nxs-surface: #191a1f;
+  --nxs-surface-raised: #22242a;
+  --nxs-line: rgb(255 255 255 / 0.07);
+
+  /* Text. */
+  --nxs-ink: #eceef2;
+  --nxs-ink-dim: #8b909a;
+
+  /* Accents: one primary, one secondary for a contrasting control. */
+  --nxs-accent: #9fd3ff;
+  --nxs-accent-2: #ffb38a;
+  --nxs-track: #2c2f37;
+
+  /* Shape and type. */
+  --nxs-radius: 32px;
+  --nxs-radius-small: 16px;
+  --nxs-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  --nxs-font-display: var(--nxs-font);
+  --nxs-font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+
+  /* Motion. */
+  --nxs-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --nxs-quick: 140ms;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 800px;
+  height: 600px;
+  overflow: hidden;
+}
+
+body {
+  background: var(--nxs-bg);
+  color: var(--nxs-ink);
+  font: 500 24px/1.2 var(--nxs-font);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------- Layout ---------- */
+
+.nxs-plugin {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  height: 100%;
+  padding: 32px 40px 32px;
+}
+
+.nxs-header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.nxs-title {
+  margin: 0;
+  font: 700 48px/1 var(--nxs-font-display);
+  letter-spacing: -0.02em;
+}
+
+.nxs-tagline {
+  color: var(--nxs-ink-dim);
+  font-size: 24px;
+}
+
+
+.nxs-panel {
+  position: relative;
+  background: var(--nxs-surface);
+  border: 2px solid var(--nxs-line);
+  border-radius: var(--nxs-radius);
+  overflow: hidden;
+}
+
+.nxs-row {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 64px;
+}
+
+/* ---------- Knob ---------- */
+
+.nxs-knob {
+  --knob-size: 136px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: calc(var(--knob-size) + 32px);
+  outline: none;
+  cursor: ns-resize;
+  touch-action: none;
+  --knob-color: var(--nxs-accent);
+}
+
+.nxs-knob svg {
+  display: block;
+  width: var(--knob-size);
+  height: var(--knob-size);
+  overflow: visible;
+  transition: transform var(--nxs-quick) var(--nxs-ease);
+}
+
+.nxs-knob .track,
+.nxs-knob .value {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.nxs-knob .track {
+  stroke: var(--nxs-track);
+}
+
+.nxs-knob .value {
+  stroke: var(--knob-color);
+}
+
+.nxs-knob .body {
+  fill: var(--nxs-surface-raised);
+  stroke: var(--nxs-line);
+  stroke-width: 1.5;
+}
+
+.nxs-knob .pointer {
+  stroke: var(--nxs-ink);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.nxs-knob .name {
+  color: var(--nxs-ink-dim);
+  font-size: 22px;
+  letter-spacing: 0.02em;
+  transition: color var(--nxs-quick) var(--nxs-ease);
+}
+
+.nxs-knob .readout {
+  font: 600 26px/1 var(--nxs-font-mono);
+  font-variant-numeric: tabular-nums;
+  transition: color var(--nxs-quick) var(--nxs-ease);
+}
+
+.nxs-knob:hover .name,
+.nxs-knob:focus-visible .name {
+  color: var(--nxs-ink);
+}
+
+.nxs-knob:focus-visible svg .body {
+  stroke: var(--knob-color);
+}
+
+/* While dragging: a tiny lift, and the value lights up. */
+.nxs-knob.is-active svg {
+  transform: scale(1.04);
+}
+
+.nxs-knob.is-active .readout {
+  color: var(--knob-color);
+}
+
+.nxs-knob.is-small {
+  --knob-size: 64px;
+  gap: 4px;
+}
+
+.nxs-knob.is-small .name {
+  font-size: 18px;
+}
+
+.nxs-knob.is-small .readout {
+  font-size: 20px;
+}
+
+/* ---------- Toggle ---------- */
+
+.nxs-toggle {
+  padding: 4px 14px;
+  border: 2px solid var(--nxs-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--nxs-ink-dim);
+  font: 600 18px/1.2 var(--nxs-font);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition:
+    color var(--nxs-quick) var(--nxs-ease),
+    background var(--nxs-quick) var(--nxs-ease),
+    border-color var(--nxs-quick) var(--nxs-ease);
+}
+
+.nxs-toggle:hover {
+  color: var(--nxs-ink);
+}
+
+.nxs-toggle[aria-pressed="true"] {
+  background: var(--nxs-accent);
+  border-color: var(--nxs-accent);
+  color: var(--nxs-bg);
+}
+
+/* ---------- Envelope ---------- */
+
+.nxs-label {
+  color: var(--nxs-ink-dim);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nxs-envelope {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 12px;
+}
+
+.nxs-envelope-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nxs-envelope-curve {
+  display: block;
+  width: 100%;
+  height: 72px;
+  overflow: visible;
+}
+
+.nxs-envelope-curve .line {
+  fill: none;
+  stroke: var(--nxs-accent);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.nxs-envelope-curve .fill {
+  fill: var(--nxs-accent);
+  opacity: 0.1;
+}
+
+.nxs-envelope-curve .dot {
+  fill: var(--nxs-surface);
+  stroke: var(--nxs-accent);
+  stroke-width: 2.5;
+}
+
+.nxs-envelope-knobs {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Show either the free (seconds) or the synced (note length) time knobs. */
+.nxs-envelope [data-mode="sync"],
+.nxs-envelope.is-synced [data-mode="free"] {
+  display: none;
+}
+
+.nxs-envelope.is-synced [data-mode="sync"] {
+  display: flex;
+}
+
+/* ---------- Scope ---------- */
+
+.nxs-scope {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
