@@ -22,6 +22,11 @@ behaviour, find the contract section first.
 2. **One visual language.** Every plugin uses the UI kit (`ui/nxs-ui.*`). Plugin-specific
    looks go in a theme (`ui/themes/<name>.css`) that only overrides the kit's custom
    properties and adds decoration under `.nxs-theme-<name>`. Don't fork the knob.
+   The language is lightly skeuomorphic: panels are faceplates, displays
+   (`.nxs-display`) are recessed glass, knobs are lit caps with an LED ring, buttons
+   are raised and light an LED when on. Depth comes from static gradients and shadows
+   only (no images, nothing animated); themes tune it through `--nxs-cap-*`,
+   `--nxs-highlight`, `--nxs-shadow` and `--nxs-glass`.
 3. **It runs inside a DAW.** CPU and memory belong to the user's project.
 
 ## Rules
@@ -54,6 +59,13 @@ must have an ADSR envelope, and it must be the shared one:
 - Note lengths (`DIVISIONS`) live in both `crates/nxs/src/envelope.rs` and
   `scripts/envelope.mjs`. Change both; a Rust test fails if they differ.
 - Shared, host-independent code goes in `crates/dsp`, with unit tests.
+- Custom state is read only in `Plugin::state_changed` (it runs on the audio thread),
+  into buffers allocated in `new`. Never allocate there: the harness fails on growth.
+- SIMD (`simd128`, Wasm 2.0) is enabled for the wasm build. Use `nxs_dsp::simd::F4`,
+  never raw intrinsics in plugins; it falls back to arrays natively.
+- Claims about sound need measurements: `crates/analysis` (formants, aliasing, clicks)
+  and a test with a stated threshold. Validate any new analyser on signals with known
+  answers first.
 
 ### Build
 
@@ -76,6 +88,9 @@ must have an ADSR envelope, and it must be the shared one:
   param changes and buffer arrivals only.
 - Drags: `begin()` → `set()`… → `end()` (one undo step). Wheel, keys and double-click
   reset are single `set()` calls.
+- Kit controls: `data-nxs-knob` (with `data-nxs-invert`, `data-nxs-label`),
+  `data-nxs-toggle`, `data-nxs-choice`, `data-nxs-envelope`, `data-nxs-scope`; custom
+  state through `NXS.state`.
 - Exposed buffers: at most 16, 2048 floats in total per plugin.
 
 ## Workflow
