@@ -1,0 +1,19 @@
+{
+  "name": "{{Title}}",
+  "type": "vst_effect",
+  "theme": "{{name}}",
+  "tagline": "",
+  "params": [
+    {
+      "id": 0,
+      "name": "Gain",
+      "min": -60,
+      "max": 12,
+      "default": 0,
+      "step": 0.1,
+      "curve": "linear",
+      "unit": "db",
+      "label": "dB"
+    }
+  ]
+}
