@@ -1,0 +1,9 @@
+[package]
+name = "nxs-dsp"
+description = "Shared, host-independent DSP building blocks for nxs plugins."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
