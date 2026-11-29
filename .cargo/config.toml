@@ -12,4 +12,7 @@ rustflags = [
   # 16 pages initially (covers the sidechain region), 64 MiB cap.
   "-C", "link-arg=--initial-memory=1048576",
   "-C", "link-arg=--max-memory=67108864",
+  # Fixed-width SIMD is part of Wasm 2.0 (allowed by the contract and pack.mjs). The
+  # DSP's F4 type (crates/dsp/src/simd.rs) uses it; without it, it falls back to arrays.
+  "-C", "target-feature=+simd128",
 ]
