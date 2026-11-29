@@ -1,0 +1,171 @@
+// A minimal NXS host in Node, for automated plugin tests.
+//
+// It loads a packed .fmx, runs its wasm the way the host does (params written before
+// every block, block sizes from 1 to 4096, audio buffers in a page added after init),
+// and checks the runtime rules upload can't see:
+//   - every output sample is finite,
+//   - the plugin never writes to host-owned memory.
+//
+// It can't tell you whether a plugin sounds good. Use the test host for that
+// (`make host`).
+//
+//   import { loadPlugin } from "../../scripts/harness.mjs"
+//   const plugin = await loadPlugin("dist/sine.fmx", { sampleRate: 48000 })
+//   plugin.noteOn(69, 100)
+//   const [left, right] = plugin.render(48000)
+
+import { readFileSync } from "node:fs"
+import { gunzipSync } from "node:zlib"
+
+const PAGE = 65536
+// Host ranges [start, end) from the NXS memory map, minus the sidechain (not used here).
+const HOST_RANGES = [
+  [65536, 65792], // params 0..63
+  [66048, 66108], // transport + reserved
+  [69632, 73472], // params 64..1023
+]
+
+export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values = {} } = {}) {
+  const fmx = JSON.parse(readFileSync(path, "utf8"))
+  const { params } = typeof fmx.metadata === "string" ? JSON.parse(fmx.metadata) : fmx.metadata
+  const exposed = new Map()
+  let dsp
+
+  const env = {
+    abort: () => {
+      throw new Error("plugin called abort (a fault)")
+    },
+    hostExposeBuffer: (namePtr, nameLen, ptr, floatCount) => {
+      const name = Buffer.from(dsp.memory.buffer, namePtr, nameLen).toString("utf8")
+      exposed.set(name, { ptr, floatCount })
+      return 1
+    },
+    getStateString: () => -1,
+    getStateInt: (_keyPtr, _keyLen, fallback) => fallback,
+  }
+  const module = await WebAssembly.compile(gunzipSync(Buffer.from(fmx.wasm, "base64")))
+  dsp = (await WebAssembly.instantiate(module, { env })).exports
+
+  const plainValues = { ...values }
+  const snapshot = new Map()
+
+  function writeHostMemory() {
+    const view = new DataView(dsp.memory.buffer)
+    for (const p of params) {
+      const address = p.id < 64 ? 65536 + 4 * p.id : 69632 + 4 * (p.id - 64)
+      view.setFloat32(address, plainValues[p.id] ?? p.default, true)
+    }
+    view.setFloat64(66048, tempo, true)
+    view.setFloat64(66056, 0, true)
+    view.setFloat64(66072, (sampleRate * 60) / tempo, true)
+    view.setInt32(66104, 0, true)
+    // Remember every host byte so we can tell whether the plugin wrote any.
+    const bytes = new Uint8Array(dsp.memory.buffer)
+    for (const [start, end] of HOST_RANGES) snapshot.set(start, bytes.slice(start, end))
+  }
+
+  function checkHostMemory(when) {
+    const bytes = new Uint8Array(dsp.memory.buffer)
+    for (const [start, end] of HOST_RANGES) {
+      const before = snapshot.get(start)
+      for (let i = 0; i < end - start; i++) {
+        if (bytes[start + i] !== before[i]) {
+          throw new Error(`${when} wrote host memory at ${start + i} (NXS memory map)`)
+        }
+      }
+    }
+  }
+
+  writeHostMemory()
+  dsp.init(sampleRate)
+  checkHostMemory("init")
+  if (dsp.memory.buffer.byteLength / PAGE > 1024) throw new Error("memory above 64 MiB after init")
+  const page = dsp.memory.grow(1) * PAGE // the host's audio page
+  const [inL, inR, outL, outR] = [0, 1, 2, 3].map((i) => page + i * 4 * 4096)
+
+  // A deterministic pseudo-random block size generator, so failures reproduce.
+  let seed = 1
+  const nextBlockSize = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff
+    return 1 + (seed % 4096)
+  }
+
+  return {
+    params,
+    exposed,
+
+    /** Sets a param to a plain value, as the host would before the next block. */
+    set(id, plain) {
+      plainValues[id] = plain
+    },
+
+    noteOn(key, velocity = 100) {
+      dsp.noteOn(key, velocity)
+    },
+
+    noteOff(key) {
+      dsp.noteOff(key, 64)
+    },
+
+    reset() {
+      dsp.reset?.()
+    },
+
+    /** Renders `frames` samples of silence-in, in random block sizes. */
+    render(frames, input = null) {
+      const left = new Float32Array(frames)
+      const right = new Float32Array(frames)
+      for (let pos = 0; pos < frames; ) {
+        const n = Math.min(nextBlockSize(), frames - pos)
+        writeHostMemory()
+        const mem = new Float32Array(dsp.memory.buffer) // views go stale when memory grows
+        if (input) {
+          mem.set(input.subarray(pos, pos + n), inL / 4)
+          mem.set(input.subarray(pos, pos + n), inR / 4)
+        } else {
+          mem.fill(0, inL / 4, inL / 4 + n)
+          mem.fill(0, inR / 4, inR / 4 + n)
+        }
+        // Poison the outputs so a plugin that forgets to write them is caught.
+        mem.fill(NaN, outL / 4, outL / 4 + n)
+        mem.fill(NaN, outR / 4, outR / 4 + n)
+        dsp.process(inL, inR, outL, outR, n)
+        checkHostMemory("process")
+        const out = new Float32Array(dsp.memory.buffer)
+        left.set(out.subarray(outL / 4, outL / 4 + n), pos)
+        right.set(out.subarray(outR / 4, outR / 4 + n), pos)
+        pos += n
+      }
+      for (let i = 0; i < frames; i++) {
+        if (!Number.isFinite(left[i]) || !Number.isFinite(right[i])) {
+          throw new Error(`non-finite output at sample ${i} (a fault)`)
+        }
+      }
+      return [left, right]
+    },
+
+    /** The current contents of a buffer the DSP exposed to the UI. */
+    buffer(name) {
+      const { ptr, floatCount } = exposed.get(name)
+      return new Float32Array(dsp.memory.buffer, ptr, floatCount).slice()
+    },
+  }
+}
+
+// ---------- Measurements ----------
+
+export const peak = (samples) => samples.reduce((max, s) => Math.max(max, Math.abs(s)), 0)
+
+export const rms = (samples) => Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / samples.length)
+
+/** Frequency from rising zero crossings, interpolated between samples. */
+export function frequency(samples, sampleRate) {
+  const crossings = []
+  for (let i = 1; i < samples.length; i++) {
+    if (samples[i - 1] <= 0 && samples[i] > 0) {
+      crossings.push(i - 1 + -samples[i - 1] / (samples[i] - samples[i - 1]))
+    }
+  }
+  if (crossings.length < 2) return 0
+  return ((crossings.length - 1) * sampleRate) / (crossings.at(-1) - crossings[0])
+}
