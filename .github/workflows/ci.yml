@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # main only moves by fast-forward: a branch must sit on top of main and contain no
+  # merge commits. Rebase onto main if this fails.
+  linear-history:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Branch is rebased on the base branch
+        run: |
+          git merge-base --is-ancestor "origin/${{ github.base_ref }}" HEAD \
+            || { echo "::error::Rebase onto ${{ github.base_ref }}: main only accepts fast-forwards."; exit 1; }
+      - name: No merge commits
+        run: |
+          merges=$(git rev-list --merges "origin/${{ github.base_ref }}..HEAD")
+          if [ -n "$merges" ]; then
+            echo "::error::Merge commits found. Rebase instead: $merges"
+            exit 1
+          fi
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Installs the toolchain pinned in rust-toolchain.toml, with the wasm target.
+      - name: Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Lint
+        run: make lint
+      - name: Test (unit tests, build, pack, validate, end-to-end)
+        run: make test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugins
+          path: dist/*.fmx
+          if-no-files-found: error
+
+      - name: Template still builds
+        run: |
+          make new NAME=ci-template-check
+          make check
+          node -e "require('fs').rmSync('plugins/ci-template-check',{recursive:true}); require('fs').rmSync('ui/themes/ci-template-check.css')"
