@@ -1,0 +1,26 @@
+/*
+ * Theme: sine. Calm ink and a mint trace, with a lilac accent for the Alias knob.
+ * A theme only sets the kit's custom properties (see ui/nxs-ui.css), plus optional
+ * decoration under `.nxs-theme-sine`.
+ */
+
+:root {
+  --nxs-bg: #0f1013;
+  --nxs-surface: #15171b;
+  --nxs-surface-raised: #1e2025;
+  --nxs-line: rgb(255 255 255 / 0.06);
+
+  --nxs-ink: #eef0f3;
+  --nxs-ink-dim: #7f8590;
+
+  --nxs-accent: #8ef0c8;
+  --nxs-accent-2: #c6a8ff;
+  --nxs-track: #262930;
+}
+
+/* A soft light from above, so the panel doesn't sit on a flat black. */
+.nxs-theme-sine {
+  background:
+    radial-gradient(120% 80% at 50% -20%, rgb(142 240 200 / 0.07), transparent 60%),
+    var(--nxs-bg);
+}

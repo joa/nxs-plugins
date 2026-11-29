@@ -1,0 +1,40 @@
+{
+  "name": "Sine",
+  "type": "vst_instrument",
+  "theme": "sine",
+  "tagline": "hello, world",
+  "params": [
+    {
+      "id": 0,
+      "name": "Level",
+      "min": -60,
+      "max": 0,
+      "default": -12,
+      "step": 0.1,
+      "curve": "linear",
+      "unit": "db",
+      "label": "dB"
+    },
+    {
+      "id": 1,
+      "name": "Alias",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 0.01,
+      "curve": "linear",
+      "unit": "percent",
+      "label": "%"
+    }
+  ],
+  "envelope": {
+    "base": 2,
+    "attack": 0.005,
+    "decay": 0.3,
+    "sustain": 0.8,
+    "release": 0.15,
+    "attackSync": "0",
+    "decaySync": "1/8",
+    "releaseSync": "1/8"
+  }
+}
