@@ -1,0 +1,83 @@
+{
+  "name": "Nyan Vocalist",
+  "type": "vst_instrument",
+  "theme": "nyan",
+  "tagline": "a space cat that sings",
+  "params": [
+    {
+      "id": 0, "name": "Level", "min": -60, "max": 12, "default": 0, "step": 0.1,
+      "curve": "linear", "unit": "db", "label": "dB"
+    },
+    {
+      "id": 1, "name": "Phoneme", "min": 0, "max": 10, "default": 0, "step": 1,
+      "curve": "linear", "stepped": true,
+      "choices": ["AA", "EH", "EE", "OH", "OO", "AY", "OY", "MM", "NN", "ZZ", "VV"]
+    },
+    {
+      "id": 2, "name": "Tenseness", "min": 0.3, "max": 2.7, "default": 1.0, "step": 0.01,
+      "curve": "exponential", "unit": "none", "label": "Rd"
+    },
+    {
+      "id": 3, "name": "Breath", "min": 0, "max": 1, "default": 0.08, "step": 0.01,
+      "curve": "linear", "unit": "percent", "label": "%"
+    },
+    {
+      "id": 4, "name": "Jitter", "min": 0, "max": 3, "default": 0.4, "step": 0.01,
+      "curve": "squared", "unit": "none", "label": "%"
+    },
+    {
+      "id": 5, "name": "Shimmer", "min": 0, "max": 10, "default": 1.5, "step": 0.1,
+      "curve": "squared", "unit": "none", "label": "%"
+    },
+    {
+      "id": 6, "name": "Vibrato Rate", "min": 4, "max": 7, "default": 5.6, "step": 0.01,
+      "curve": "linear", "unit": "none", "label": "Hz"
+    },
+    {
+      "id": 7, "name": "Vibrato Depth", "min": 0, "max": 100, "default": 30, "step": 1,
+      "curve": "linear", "unit": "none", "label": "ct"
+    },
+    {
+      "id": 8, "name": "Morph", "min": 20, "max": 1000, "default": 70, "step": 1,
+      "curve": "exponential", "unit": "none", "label": "ms"
+    },
+    {
+      "id": 9, "name": "Tract", "min": 0.75, "max": 1.35, "default": 1.0, "step": 0.01,
+      "curve": "linear", "unit": "none", "label": "×"
+    },
+    {
+      "id": 10, "name": "Mode", "min": 0, "max": 2, "default": 0, "step": 1,
+      "curve": "linear", "stepped": true, "choices": ["Legato", "Retrigger", "Poly"]
+    },
+    {
+      "id": 11, "name": "Glide", "min": 10, "max": 1000, "default": 80, "step": 1,
+      "curve": "exponential", "unit": "none", "label": "ms"
+    },
+    {
+      "id": 12, "name": "Lead", "min": 0, "max": 120, "default": 0, "step": 1,
+      "curve": "linear", "unit": "none", "label": "ms"
+    },
+    {
+      "id": 13, "name": "Drive", "min": 0, "max": 1, "default": 0.1, "step": 0.01,
+      "curve": "linear", "unit": "percent", "label": "%"
+    },
+    {
+      "id": 14, "name": "Phrase", "min": 0, "max": 2, "default": 0, "step": 1,
+      "curve": "linear", "stepped": true, "choices": ["Off", "Step", "Auto"]
+    },
+    {
+      "id": 15, "name": "Step", "min": 0, "max": 31, "default": 0, "step": 1,
+      "curve": "linear", "stepped": true, "unit": "none", "label": ""
+    }
+  ],
+  "envelope": {
+    "base": 16,
+    "attack": 0.03,
+    "decay": 0.2,
+    "sustain": 0.9,
+    "release": 0.25,
+    "attackSync": "1/64",
+    "decaySync": "1/8",
+    "releaseSync": "1/8"
+  }
+}

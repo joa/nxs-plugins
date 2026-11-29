@@ -1,0 +1,18 @@
+[package]
+name = "nxs-nyan-vocalist"
+description = "Nyan Vocalist: a singing source-filter voice (LF glottal source, Klatt cascade tract) with phrases."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# rlib too, so the native integration tests in tests/ can drive the engine directly.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true

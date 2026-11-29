@@ -1,0 +1,145 @@
+/*
+ * Theme: nyan. A night sky, a star-yellow accent and candy pink, and the palette of the
+ * pixel cat and its rainbow (read by ui.html's scene from these properties, so the
+ * whole visual identity lives here).
+ */
+
+:root {
+  --nxs-bg: #17123a;
+  --nxs-surface: #211b4d;
+  --nxs-surface-raised: #2d2566;
+  --nxs-line: rgb(214 204 255 / 0.12);
+
+  --nxs-ink: #f4efff;
+  --nxs-ink-dim: #a69fd0;
+
+  --nxs-accent: #ffd75e;
+  --nxs-accent-2: #ff7ab6;
+  --nxs-track: #352d73;
+
+  /* Materials: lilac knob caps, deep violet shadows. */
+  --nxs-cap-light: #6a5fb8;
+  --nxs-cap-dark: #241d55;
+  --nxs-highlight: rgb(230 220 255 / 0.12);
+  --nxs-shadow: rgb(6 3 24 / 0.6);
+  --nxs-glass: rgb(230 220 255 / 0.06);
+
+  --nxs-radius: 24px;
+  --nxs-radius-small: 12px;
+  --nxs-font: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Segoe UI", system-ui, sans-serif;
+
+  /* The cat. */
+  --nyan-outline: #1b1433;
+  --nyan-fur: #f2e6d8;
+  --nyan-fur-shade: #cdb8a6;
+  --nyan-stripe: #e0a76b;
+  --nyan-ear: #ff9fc6;
+  --nyan-eye: #1b1433;
+  --nyan-cheek: #ff7ab6;
+  --nyan-mouth: #5a1f3d;
+  --nyan-tongue: #ff7a9a;
+  --nyan-tooth: #ffffff;
+
+  /* The rainbow, top to bottom. */
+  --nyan-band-1: #ff5d73;
+  --nyan-band-2: #ff9f45;
+  --nyan-band-3: #ffe066;
+  --nyan-band-4: #6fe39b;
+  --nyan-band-5: #59b8ff;
+  --nyan-band-6: #a88bff;
+
+  /* Stars. */
+  --nyan-star: #fff6d6;
+  --nyan-star-dim: #8f86c9;
+}
+
+/* Deep space with one faint nebula, so the panels don't float on flat colour. */
+.nxs-theme-nyan {
+  background:
+    radial-gradient(90% 70% at 15% 0%, rgb(255 122 182 / 0.1), transparent 60%),
+    radial-gradient(70% 60% at 100% 100%, rgb(89 184 255 / 0.08), transparent 60%),
+    var(--nxs-bg);
+}
+
+/* The kit's labels are tracked capitals; here they read as plain words. */
+.nxs-theme-nyan .nxs-label {
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+/* The scene is pixel art: never smoothed. */
+.nxs-theme-nyan .scene canvas {
+  image-rendering: pixelated;
+}
+
+/* Phoneme badges, phrase chips and the round step buttons are keycaps: raised, lit
+   from above, sitting on a shadow; pressed or lit ones sink in. */
+.nxs-theme-nyan .badge,
+.nxs-theme-nyan .chip,
+.nxs-theme-nyan .icon {
+  color: var(--nxs-ink);
+  border: 2px solid var(--nxs-line);
+  background: linear-gradient(180deg, #3a3180, var(--nxs-surface-raised));
+  box-shadow:
+    inset 0 1px 0 var(--nxs-highlight),
+    0 3px 0 #120d33,
+    0 4px 6px var(--nxs-shadow);
+}
+
+.nxs-theme-nyan .badge,
+.nxs-theme-nyan .chip {
+  border-radius: 8px;
+  font: 700 16px/1 var(--nxs-font);
+}
+
+.nxs-theme-nyan .icon {
+  border-radius: 999px;
+  font: 700 16px/1 var(--nxs-font);
+}
+
+.nxs-theme-nyan .badge:active,
+.nxs-theme-nyan .chip:active,
+.nxs-theme-nyan .icon:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 var(--nxs-highlight),
+    0 1px 0 #120d33;
+}
+
+/* The step the next note will sing (Auto): a dashed outline. */
+.nxs-theme-nyan .chip.is-next {
+  border-style: dashed;
+  border-color: var(--nxs-accent);
+}
+
+.nxs-theme-nyan .badge[aria-pressed="true"],
+.nxs-theme-nyan .chip.is-sounding {
+  background: linear-gradient(180deg, #fff0b0, var(--nxs-accent));
+  border-color: var(--nxs-accent);
+  color: var(--nxs-bg);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 1px 0 #8a6a10,
+    0 0 12px rgb(255 215 94 / 0.45);
+  transform: translateY(2px);
+}
+
+.nxs-theme-nyan .chip.is-selected {
+  border-color: var(--nxs-accent-2);
+}
+
+.nxs-theme-nyan .chart .grid {
+  stroke: var(--nxs-line);
+}
+
+.nxs-theme-nyan .chart .glide {
+  stroke: var(--nxs-ink-dim);
+}
+
+.nxs-theme-nyan .chart .live {
+  fill: var(--nxs-accent-2);
+}
+
+.nxs-theme-nyan .chart .trail {
+  fill: var(--nxs-accent-2);
+}
