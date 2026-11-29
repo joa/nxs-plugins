@@ -12,10 +12,12 @@ mod buffers;
 pub mod envelope;
 mod exports;
 mod host;
+mod state;
 
 pub use buffers::{Scope, SharedBuffer};
 pub use envelope::EnvelopeParams;
 pub use host::{Audio, Host, Transport};
+pub use state::State;
 
 #[doc(hidden)]
 pub use exports::Instance;
@@ -36,6 +38,11 @@ pub trait Plugin: Sized + 'static {
     /// Clears tails and voices. Called when the transport stops and around offline
     /// renders, never after load.
     fn reset(&mut self) {}
+
+    /// The device's custom state changed (or exists at load). Runs between blocks on
+    /// the audio thread, so read what you need into memory you already own: no
+    /// allocation. State written by the UI arrives here about once a second at most.
+    fn state_changed(&mut self, _state: &State) {}
 }
 
 /// A plugin that plays notes.

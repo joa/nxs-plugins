@@ -3,7 +3,7 @@
 
 use core::cell::UnsafeCell;
 
-use crate::{Audio, Host, Instrument, Plugin};
+use crate::{Audio, Host, Instrument, Plugin, State};
 
 /// Holds the one plugin instance of this wasm module.
 ///
@@ -71,6 +71,13 @@ impl<P: Plugin> Instance<P> {
     pub fn reset(&self) {
         self.with(|slot| slot.as_mut().map(P::reset));
     }
+
+    pub fn state_changed(&self) {
+        self.with(|slot| {
+            slot.as_mut()
+                .map(|plugin| plugin.state_changed(&State::host()))
+        });
+    }
 }
 
 impl<P: Instrument> Instance<P> {
@@ -87,8 +94,9 @@ impl<P: Instrument> Instance<P> {
 
 /// Exports an effect: `nxs::export_effect!(MyPlugin);`
 ///
-/// Generates `init`, `process`, `reset`, `getAbiVersion` and `getNumParams`. The
-/// exports only exist in the wasm build, so native `cargo test` is unaffected.
+/// Generates `init`, `process`, `reset`, `onStateChanged`, `getAbiVersion` and
+/// `getNumParams`. The exports only exist in the wasm build, so native `cargo test` is
+/// unaffected.
 #[macro_export]
 macro_rules! export_effect {
     ($plugin:ty) => {
@@ -131,6 +139,11 @@ macro_rules! export_effect {
             #[unsafe(no_mangle)]
             pub extern "C" fn reset() {
                 INSTANCE.reset();
+            }
+
+            #[unsafe(no_mangle)]
+            pub extern "C" fn onStateChanged() {
+                INSTANCE.state_changed();
             }
         }
     };

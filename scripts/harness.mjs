@@ -4,7 +4,9 @@
 // every block, block sizes from 1 to 4096, audio buffers in a page added after init),
 // and checks the runtime rules upload can't see:
 //   - every output sample is finite,
-//   - the plugin never writes to host-owned memory.
+//   - the plugin never writes to host-owned memory,
+//   - memory doesn't grow while processing (it must allocate in init),
+//   - custom state is only read inside onStateChanged.
 //
 // It can't tell you whether a plugin sounds good. Use the test host for that
 // (`make host`).
@@ -25,11 +27,19 @@ const HOST_RANGES = [
   [69632, 73472], // params 64..1023
 ]
 
-export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values = {} } = {}) {
+export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values = {}, state = undefined } = {}) {
   const fmx = JSON.parse(readFileSync(path, "utf8"))
   const { params } = typeof fmx.metadata === "string" ? JSON.parse(fmx.metadata) : fmx.metadata
   const exposed = new Map()
   let dsp
+  // Custom state as the host keeps it: a parsed JSON object, or undefined for none.
+  let customState = state
+  let inStateCall = false
+  const stateValue = (keyPtr, keyLen) => {
+    if (!inStateCall) throw new Error("custom state read outside onStateChanged (§5)")
+    const key = Buffer.from(dsp.memory.buffer, keyPtr, keyLen).toString("utf8")
+    return customState && Object.hasOwn(customState, key) ? customState[key] : undefined
+  }
 
   const env = {
     abort: () => {
@@ -40,8 +50,27 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
       exposed.set(name, { ptr, floatCount })
       return 1
     },
-    getStateString: () => -1,
-    getStateInt: (_keyPtr, _keyLen, fallback) => fallback,
+    getStateString: (keyPtr, keyLen, outPtr, outCap) => {
+      const value = stateValue(keyPtr, keyLen)
+      if (value === undefined) return -1
+      const text = typeof value === "string" ? value : JSON.stringify(value)
+      const bytes = Buffer.from(text, "utf8").subarray(0, Math.max(0, outCap))
+      new Uint8Array(dsp.memory.buffer).set(bytes, outPtr)
+      return bytes.length
+    },
+    getStateInt: (keyPtr, keyLen, fallback) => {
+      const value = stateValue(keyPtr, keyLen)
+      return typeof value === "number" ? Math.trunc(value) : fallback
+    },
+  }
+  const callStateChanged = () => {
+    if (!dsp.onStateChanged) return
+    inStateCall = true
+    try {
+      dsp.onStateChanged()
+    } finally {
+      inStateCall = false
+    }
   }
   const module = await WebAssembly.compile(gunzipSync(Buffer.from(fmx.wasm, "base64")))
   dsp = (await WebAssembly.instantiate(module, { env })).exports
@@ -80,7 +109,10 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
   dsp.init(sampleRate)
   checkHostMemory("init")
   if (dsp.memory.buffer.byteLength / PAGE > 1024) throw new Error("memory above 64 MiB after init")
+  if (customState !== undefined) callStateChanged()
   const page = dsp.memory.grow(1) * PAGE // the host's audio page
+  const pages = () => dsp.memory.buffer.byteLength / PAGE
+  const pagesAfterInit = pages()
   const [inL, inR, outL, outR] = [0, 1, 2, 3].map((i) => page + i * 4 * 4096)
 
   // A deterministic pseudo-random block size generator, so failures reproduce.
@@ -111,6 +143,13 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
       dsp.reset?.()
     },
 
+    /** Replaces the custom state, as a UI save would, and calls onStateChanged. */
+    setState(value) {
+      customState = value
+      callStateChanged()
+      if (pages() !== pagesAfterInit) throw new Error("onStateChanged grew memory (allocate in init)")
+    },
+
     /** Renders `frames` samples of silence-in, in random block sizes. */
     render(frames, input = null) {
       const left = new Float32Array(frames)
@@ -131,6 +170,7 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
         mem.fill(NaN, outR / 4, outR / 4 + n)
         dsp.process(inL, inR, outL, outR, n)
         checkHostMemory("process")
+        if (pages() !== pagesAfterInit) throw new Error("process grew memory (allocate in init)")
         const out = new Float32Array(dsp.memory.buffer)
         left.set(out.subarray(outL / 4, outL / 4 + n), pos)
         right.set(out.subarray(outR / 4, outR / 4 + n), pos)
