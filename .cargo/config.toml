@@ -1,0 +1,15 @@
+# Linker settings for the NXS memory map (see AGENTS.md, "Memory map").
+#
+# There is deliberately no `[build] target = ...` here: host builds stay native so that
+# `cargo test` runs the DSP code on your machine. The Makefile passes the wasm target.
+[target.wasm32-unknown-unknown]
+rustflags = [
+  # Shadow stack in 0..65536, growing down, so it never touches host memory.
+  "-C", "link-arg=--stack-first",
+  "-C", "link-arg=-zstack-size=65536",
+  # Static data and heap start above the sidechain region (98304..131076).
+  "-C", "link-arg=--global-base=131076",
+  # 16 pages initially (covers the sidechain region), 64 MiB cap.
+  "-C", "link-arg=--initial-memory=1048576",
+  "-C", "link-arg=--max-memory=67108864",
+]

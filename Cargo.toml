@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+# Every folder in plugins/ is a plugin crate, so `make new NAME=...` needs no edit here.
+members = ["crates/*", "plugins/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+nxs = { path = "crates/nxs" }
+nxs-dsp = { path = "crates/dsp" }
+
+# Profiles only take effect at the workspace root.
+[profile.release]
+# A panic traps with `unreachable`, which the host treats as a fault anyway.
+panic = "abort"
+opt-level = 3
+lto = true
+codegen-units = 1
+# Drop DWARF (std ships with it) but keep the name section: upload uses it to find
+# the stack pointer. Never use `strip = true`.
+strip = "debuginfo"
