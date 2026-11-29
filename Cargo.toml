@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 nxs = { path = "crates/nxs" }
 nxs-dsp = { path = "crates/dsp" }
+nxs-analysis = { path = "crates/analysis" }
 
 # Profiles only take effect at the workspace root.
 [profile.release]
@@ -23,3 +24,12 @@ codegen-units = 1
 # Drop DWARF (std ships with it) but keep the name section: upload uses it to find
 # the stack pointer. Never use `strip = true`.
 strip = "debuginfo"
+
+# Tests run the DSP on seconds of audio; unoptimised, that takes minutes. These crates
+# are optimised in dev and test builds too (debug assertions stay on).
+[profile.dev.package.nxs-dsp]
+opt-level = 3
+[profile.dev.package.nxs-analysis]
+opt-level = 3
+[profile.dev.package.nxs-nyan-vocalist]
+opt-level = 3

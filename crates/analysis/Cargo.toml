@@ -1,0 +1,10 @@
+[package]
+name = "nxs-analysis"
+description = "Offline audio measurements for tests and benchmarks: formants (LPC), aliasing, clicks, WAV files."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nxs-dsp.workspace = true

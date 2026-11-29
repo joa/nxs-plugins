@@ -1,0 +1,51 @@
+//! Offline audio measurements, for tests and benchmarks. Never part of a plugin's wasm.
+//!
+//! Everything here answers one question about a rendered signal, in units a person can
+//! check against a reference:
+//!
+//! - [`formants`]: where the vocal-tract resonances are (Hz) and how wide (Hz), by LPC,
+//!   the same way Praat's "To Formant (burg)" does it.
+//! - [`aliasing`]: how much energy sits off the harmonic series of a known pitch (dB).
+//! - [`clicks`]: how far broadband transients rise above the steady sound (dB).
+//! - [`wav`]: reading and writing WAV files, so renders can be listened to and
+//!   cross-checked in other tools.
+//!
+//! The code favours clarity over speed: it runs in tests, not on the audio thread.
+
+pub mod aliasing;
+pub mod clicks;
+pub use nxs_dsp::fft;
+pub mod formants;
+pub mod harmonics;
+pub mod lpc;
+pub mod resample;
+pub mod synth;
+pub mod wav;
+
+pub use aliasing::{Aliasing, aliasing};
+pub use clicks::{Clicks, clicks};
+pub use formants::{Formant, FormantSettings, formants, formants_of_partials, harmonic_formants};
+pub use wav::{read_wav, write_wav};
+
+/// Root-mean-square level.
+pub fn rms(samples: &[f32]) -> f32 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    (samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32).sqrt()
+}
+
+/// Largest absolute sample.
+pub fn peak(samples: &[f32]) -> f32 {
+    samples.iter().fold(0.0, |m, s| m.max(s.abs()))
+}
+
+/// Power ratio in decibels, with a floor so silence doesn't give `-inf`.
+pub fn power_db(ratio: f64) -> f64 {
+    10.0 * ratio.max(1e-30).log10()
+}
+
+/// Distance between two frequencies in semitones (positive if `measured` is higher).
+pub fn semitones(measured: f64, reference: f64) -> f64 {
+    12.0 * (measured / reference).log2()
+}
