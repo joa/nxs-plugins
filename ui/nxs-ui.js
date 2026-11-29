@@ -6,7 +6,10 @@
  *
  *   <div data-nxs-knob="0"></div>                 a knob for param 0
  *   <div data-nxs-knob="0" data-nxs-size="small">  a small knob
+ *   <div data-nxs-knob="2" data-nxs-invert>        turning right lowers the value
+ *   <div data-nxs-knob="2" data-nxs-label="Tense">  a knob with its own label
  *   <button data-nxs-toggle="4"></button>          an on/off pill for a two-choice param
+ *   <div data-nxs-choice="10"></div>               one button per choice (segmented)
  *   <canvas data-nxs-scope="scope"></canvas>      a scope for the DSP buffer "scope"
  *   <div data-nxs-envelope></div>                  the ADSR block (plugin.json "envelope")
  *
@@ -65,7 +68,8 @@
       case "seconds":
         if (v < 0.01) return `${(v * 1000).toFixed(1)} ms`
         if (v < 1) return `${Math.round(v * 1000)} ms`
-        return `${v.toFixed(2)} s`
+        if (v < 10) return `${v.toFixed(2)} s`
+        return `${v.toFixed(1)} s`
       default: {
         const decimals = spec.step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(spec.step)))
         return `${v.toFixed(decimals)}${spec.label ? ` ${spec.label}` : ""}`
@@ -179,7 +183,13 @@
     return element
   }
 
-  function knob(element, param, { label = param.spec.name, size } = {}) {
+  /**
+   * A knob. With `invert`, turning right *lowers* the value: for params whose plain
+   * unit runs against their meaning (Rd, where low is tense, on a "Tenseness" knob).
+   */
+  function knob(element, param, { label = param.spec.name, size, invert = false } = {}) {
+    // Knob position (0 = fully left) for a normalized value, and back.
+    const position = (n) => (invert ? 1 - n : n)
     element.classList.add("nxs-knob")
     if (size) element.classList.add(`is-${size}`)
     element.tabIndex = 0
@@ -188,25 +198,37 @@
     element.setAttribute("aria-valuemin", param.spec.min)
     element.setAttribute("aria-valuemax", param.spec.max)
 
+    // A physical knob, back to front: the groove the value arc runs in, the arc with a
+    // soft glow (an LED ring), the cap's shadow on the panel, the cap (lit from the top
+    // left by a shared gradient, see `defs`), its bevelled rim, and an engraved pointer.
     // Both arcs are the same circle; `pathLength=100` lets the dash array be a percentage.
     // Rotating by 135° starts the arc at the lower left (7:30 on a clock).
     const ring = { cx: 50, cy: 50, r: 44, pathLength: 100, transform: "rotate(135 50 50)" }
     const icon = svg("svg", { viewBox: "0 0 100 100", "aria-hidden": "true" })
     const track = svg("circle", { ...ring, class: "track", "stroke-dasharray": `${ARC} 100` })
+    const glow = svg("circle", { ...ring, class: "glow" })
     const value = svg("circle", { ...ring, class: "value" })
+    const shadow = svg("circle", { cx: 50, cy: 53.5, r: 34, class: "shadow" })
     const body = svg("circle", { cx: 50, cy: 50, r: 33, class: "body" })
-    const pointer = svg("line", { x1: 50, y1: 28, x2: 50, y2: 38, class: "pointer" })
-    icon.append(track, value, body, pointer)
+    const rim = svg("circle", { cx: 50, cy: 50, r: 32.5, class: "rim" })
+    const pointer = svg("g", { class: "pointer" })
+    pointer.append(
+      svg("line", { x1: 50, y1: 23, x2: 50, y2: 35, class: "groove" }),
+      svg("line", { x1: 51.2, y1: 23.6, x2: 51.2, y2: 35.6, class: "edge" }),
+    )
+    icon.append(track, glow, value, shadow, body, rim, pointer)
 
     const name = Object.assign(document.createElement("div"), { className: "name", textContent: label })
     const readout = Object.assign(document.createElement("div"), { className: "readout" })
     element.replaceChildren(icon, name, readout)
 
     param.onChange((p) => {
-      const n = p.normalized
+      const n = position(p.normalized)
       // A zero-length dash still draws a round cap: hide it at 0.
       value.setAttribute("stroke-dasharray", `${n * ARC} 100`)
+      glow.setAttribute("stroke-dasharray", `${n * ARC} 100`)
       value.style.opacity = n > 0.001 ? "1" : "0"
+      glow.style.opacity = n > 0.001 ? "" : "0"
       pointer.setAttribute("transform", `rotate(${-135 + n * 270} 50 50)`)
       readout.textContent = p.text()
       element.setAttribute("aria-valuenow", p.plain)
@@ -219,14 +241,14 @@
       if (event.button !== 0) return
       element.setPointerCapture(event.pointerId)
       element.focus()
-      drag = { y: event.clientY, start: param.normalized }
+      drag = { y: event.clientY, start: position(param.normalized) }
       element.classList.add("is-active")
       param.begin()
     })
     element.addEventListener("pointermove", (event) => {
       if (!drag) return
       const scale = event.shiftKey ? 0.1 : 1
-      param.set(drag.start + ((drag.y - event.clientY) / DRAG_PIXELS) * scale)
+      param.set(position(drag.start + ((drag.y - event.clientY) / DRAG_PIXELS) * scale))
     })
     const release = () => {
       if (!drag) return
@@ -243,15 +265,16 @@
       "wheel",
       (event) => {
         event.preventDefault()
-        param.set(param.normalized + nudge(param, event.deltaY < 0 ? 1 : -1, event.shiftKey))
+        const direction = (event.deltaY < 0 ? 1 : -1) * (invert ? -1 : 1)
+        param.set(param.normalized + nudge(param, direction, event.shiftKey))
       },
       { passive: false },
     )
     element.addEventListener("keydown", (event) => {
       const keys = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
-      if (event.key in keys) param.set(param.normalized + nudge(param, keys[event.key], event.shiftKey))
-      else if (event.key === "Home") param.set(0)
-      else if (event.key === "End") param.set(1)
+      if (event.key in keys) param.set(param.normalized + nudge(param, keys[event.key] * (invert ? -1 : 1), event.shiftKey))
+      else if (event.key === "Home") param.set(position(0))
+      else if (event.key === "End") param.set(position(1))
       else return
       event.preventDefault()
     })
@@ -276,6 +299,56 @@
     element.addEventListener("click", () => param.set(param.normalized >= 0.5 ? 0 : 1))
     param.onChange((p) => element.setAttribute("aria-pressed", String(p.normalized >= 0.5)))
   }
+
+  // ---------- Choice ----------
+
+  /**
+   * A segmented control: one button per choice of a stepped param. One click, one
+   * edit. Uses the param's own choice labels unless `labels` are given.
+   */
+  function choice(element, param, { labels = param.spec.choices } = {}) {
+    element.classList.add("nxs-choice")
+    element.setAttribute("role", "radiogroup")
+    element.setAttribute("aria-label", param.spec.name)
+    const buttons = labels.map((text, i) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: text })
+      button.setAttribute("role", "radio")
+      button.addEventListener("click", () => param.set(toNormalized(param.spec, param.spec.min + i * param.spec.step)))
+      return button
+    })
+    element.replaceChildren(...buttons)
+    param.onChange((p) => {
+      const index = Math.round((p.plain - p.spec.min) / p.spec.step)
+      buttons.forEach((b, i) => b.setAttribute("aria-checked", String(i === index)))
+    })
+  }
+
+  // ---------- Custom state ----------
+
+  /**
+   * The device's custom state (one JSON value, saved with the project). `get()` is the
+   * current value (undefined if none), `set(value)` saves it, `onChange(listener)`
+   * hears changes from elsewhere (undo, a collaborator) and is called once at once.
+   */
+  const state = (() => {
+    let value = window.__vstCustomState ?? window.__spaceMeta?.customState
+    const listeners = []
+    window.__vstOnCustomState = (next) => {
+      value = next
+      for (const listener of listeners) listener(value)
+    }
+    return {
+      get: () => value,
+      set(next) {
+        value = next
+        window.IPlugSendMsg?.({ msg: "vstSetCustomState", state: JSON.stringify(next) })
+      },
+      onChange(listener) {
+        listeners.push(listener)
+        listener(value)
+      },
+    }
+  })()
 
   // ---------- Envelope ----------
 
@@ -452,15 +525,45 @@
 
   const scopes = new Map()
 
+  /**
+   * Gradients every knob shares, defined once: SVG paint servers are looked up by id
+   * across the whole document. Their colours are CSS custom properties, so a theme
+   * restyles them like everything else.
+   */
+  function defs() {
+    if (document.getElementById("nxs-defs")) return
+    const holder = svg("svg", { id: "nxs-defs", width: 0, height: 0, "aria-hidden": "true" })
+    holder.style.position = "absolute"
+    const cap = svg("radialGradient", { id: "nxs-knob-cap", cx: "38%", cy: "30%", r: "78%" })
+    cap.append(svg("stop", { offset: "0", class: "cap-light" }), svg("stop", { offset: "1", class: "cap-dark" }))
+    const rim = svg("linearGradient", { id: "nxs-knob-rim", x1: 0, y1: 0, x2: 0, y2: 1 })
+    rim.append(svg("stop", { offset: "0", class: "rim-light" }), svg("stop", { offset: "0.55", class: "rim-mid" }), svg("stop", { offset: "1", class: "rim-dark" }))
+    const all = svg("defs", {})
+    all.append(cap, rim)
+    holder.append(all)
+    document.body.prepend(holder)
+  }
+
   function mount(root = document) {
     document.body.classList.add(`nxs-theme-${plugin.theme}`)
+    defs()
     for (const element of root.querySelectorAll("[data-nxs-text]")) {
       element.textContent = plugin[element.dataset.nxsText] ?? ""
     }
     for (const element of root.querySelectorAll("[data-nxs-knob]")) {
       const param = params.get(Number(element.dataset.nxsKnob))
-      if (param) knob(element, param, { size: element.dataset.nxsSize })
+      const options = {
+        size: element.dataset.nxsSize,
+        invert: "nxsInvert" in element.dataset,
+        label: element.dataset.nxsLabel,
+      }
+      if (param) knob(element, param, Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)))
       else console.warn(`nxs: no param ${element.dataset.nxsKnob}`)
+    }
+    for (const element of root.querySelectorAll("[data-nxs-choice]")) {
+      const param = params.get(Number(element.dataset.nxsChoice))
+      if (param) choice(element, param)
+      else console.warn(`nxs: no param ${element.dataset.nxsChoice}`)
     }
     for (const element of root.querySelectorAll("[data-nxs-toggle]")) {
       const param = params.get(Number(element.dataset.nxsToggle))
@@ -482,6 +585,7 @@
     param: (id) => params.get(id),
     scope: (name) => scopes.get(name),
     onBuffer,
+    state,
     mount,
     toPlain,
     toNormalized,

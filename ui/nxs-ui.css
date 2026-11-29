@@ -3,13 +3,21 @@
  *
  * Layout rules
  * - The host opens the UI at 800x600 CSS px and Studio shows it at half size, so we
- *   design "at 2x": a 24px label reads as 12px on screen.
+ *   design "at 2x": a 20px label reads as 10px on screen. Controls are kept small and
+ *   quiet (16px labels at the smallest), so a whole plugin fits on one page.
  * - Everything sits on an 8px grid.
  *
  * Theming
  * - A theme (ui/themes/<name>.css) only overrides the custom properties below, plus
  *   optional decoration scoped to `.nxs-theme-<name>`. Components never hard-code
  *   colours, so every plugin looks like a sibling of every other.
+ *
+ * Materials (a light touch of skeuomorphism)
+ * - Panels are faceplates: a top edge catching the light, a shadow below.
+ * - Displays (`.nxs-display`: scopes, screens) are recessed glass.
+ * - Knobs are caps lit from the top left, with an LED ring for the value.
+ * - Buttons are raised; pressed toggles sink and light an LED.
+ * All of it is static gradients and shadows: no images, nothing animated.
  *
  * Performance
  * - No idle animation. Transitions only on transform/opacity/colour, which the
@@ -31,6 +39,13 @@
   --nxs-accent: #9fd3ff;
   --nxs-accent-2: #ffb38a;
   --nxs-track: #2c2f37;
+
+  /* Materials: light and shadow. */
+  --nxs-highlight: rgb(255 255 255 / 0.09);
+  --nxs-shadow: rgb(0 0 0 / 0.45);
+  --nxs-cap-light: #4a4e58;
+  --nxs-cap-dark: #1b1d22;
+  --nxs-glass: rgb(255 255 255 / 0.05);
 
   /* Shape and type. */
   --nxs-radius: 32px;
@@ -61,7 +76,7 @@ body {
 body {
   background: var(--nxs-bg);
   color: var(--nxs-ink);
-  font: 500 24px/1.2 var(--nxs-font);
+  font: 500 20px/1.2 var(--nxs-font);
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-user-select: none;
@@ -74,7 +89,7 @@ body {
   flex-direction: column;
   gap: 24px;
   height: 100%;
-  padding: 32px 40px 32px;
+  padding: 24px 32px;
 }
 
 .nxs-header {
@@ -85,22 +100,43 @@ body {
 
 .nxs-title {
   margin: 0;
-  font: 700 48px/1 var(--nxs-font-display);
+  font: 700 36px/1 var(--nxs-font-display);
   letter-spacing: -0.02em;
 }
 
 .nxs-tagline {
   color: var(--nxs-ink-dim);
-  font-size: 24px;
+  font-size: 20px;
 }
 
 
 .nxs-panel {
   position: relative;
-  background: var(--nxs-surface);
+  /* A faceplate: slightly lighter at the top, its top edge catching the light. */
+  background: linear-gradient(180deg, var(--nxs-surface-raised), var(--nxs-surface) 45%);
   border: 2px solid var(--nxs-line);
   border-radius: var(--nxs-radius);
+  box-shadow:
+    inset 0 2px 0 var(--nxs-highlight),
+    0 6px 14px -6px var(--nxs-shadow);
   overflow: hidden;
+}
+
+/* A display set into the panel: recessed, with a faint glass sheen on top. */
+.nxs-display {
+  background: var(--nxs-bg);
+  box-shadow:
+    inset 0 4px 10px var(--nxs-shadow),
+    inset 0 -1px 0 var(--nxs-highlight);
+}
+
+.nxs-display::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(170deg, var(--nxs-glass), transparent 40%);
+  pointer-events: none;
 }
 
 .nxs-row {
@@ -113,12 +149,19 @@ body {
 /* ---------- Knob ---------- */
 
 .nxs-knob {
-  --knob-size: 136px;
+  --knob-size: 88px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  width: calc(var(--knob-size) + 32px);
+  gap: 4px;
+  /* As wide as the dial, or as its label or value if those are wider: a fixed width
+     would let a long name spill into the next knob. */
+  min-width: calc(var(--knob-size) + 8px);
+  /* Room either side, so neighbouring labels and values never touch. */
+  padding: 0 4px;
+  /* Never squeezed below its content: a panel too narrow for its knobs should show as
+     a layout bug, not as labels running into each other. */
+  flex-shrink: 0;
   outline: none;
   cursor: ns-resize;
   touch-action: none;
@@ -148,27 +191,76 @@ body {
   stroke: var(--knob-color);
 }
 
-.nxs-knob .body {
-  fill: var(--nxs-surface-raised);
-  stroke: var(--nxs-line);
-  stroke-width: 1.5;
+/* The LED ring's glow: the same arc, wider and faint. */
+.nxs-knob .glow {
+  fill: none;
+  stroke: var(--knob-color);
+  stroke-width: 14;
+  stroke-linecap: round;
+  opacity: 0.16;
 }
 
-.nxs-knob .pointer {
-  stroke: var(--nxs-ink);
-  stroke-width: 5;
+.nxs-knob .shadow {
+  fill: var(--nxs-shadow);
+  opacity: 0.6;
+}
+
+.nxs-knob .body {
+  fill: url(#nxs-knob-cap);
+}
+
+.nxs-knob .rim {
+  fill: none;
+  stroke: url(#nxs-knob-rim);
+  stroke-width: 2;
+}
+
+/* An engraved pointer: a dark groove with a light lower-right edge. */
+.nxs-knob .pointer line {
+  stroke-width: 4;
   stroke-linecap: round;
 }
 
+.nxs-knob .pointer .groove {
+  stroke: var(--nxs-shadow);
+}
+
+.nxs-knob .pointer .edge {
+  stroke: var(--nxs-highlight);
+  stroke-width: 2;
+}
+
+#nxs-defs .cap-light {
+  stop-color: var(--nxs-cap-light);
+}
+
+#nxs-defs .cap-dark {
+  stop-color: var(--nxs-cap-dark);
+}
+
+#nxs-defs .rim-light {
+  stop-color: rgb(255 255 255 / 0.35);
+}
+
+#nxs-defs .rim-mid {
+  stop-color: rgb(255 255 255 / 0);
+}
+
+#nxs-defs .rim-dark {
+  stop-color: rgb(0 0 0 / 0.45);
+}
+
 .nxs-knob .name {
+  white-space: nowrap;
   color: var(--nxs-ink-dim);
-  font-size: 22px;
+  font-size: 18px;
   letter-spacing: 0.02em;
   transition: color var(--nxs-quick) var(--nxs-ease);
 }
 
 .nxs-knob .readout {
-  font: 600 26px/1 var(--nxs-font-mono);
+  white-space: nowrap;
+  font: 600 20px/1 var(--nxs-font-mono);
   font-variant-numeric: tabular-nums;
   transition: color var(--nxs-quick) var(--nxs-ease);
 }
@@ -192,27 +284,35 @@ body {
 }
 
 .nxs-knob.is-small {
-  --knob-size: 64px;
-  gap: 4px;
+  --knob-size: 48px;
+  gap: 2px;
 }
 
 .nxs-knob.is-small .name {
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .nxs-knob.is-small .readout {
-  font-size: 20px;
+  font-size: 16px;
+  letter-spacing: -0.02em;
 }
 
 /* ---------- Toggle ---------- */
 
 .nxs-toggle {
-  padding: 4px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
   border: 2px solid var(--nxs-line);
   border-radius: 999px;
-  background: transparent;
+  /* A raised button. */
+  background: linear-gradient(180deg, var(--nxs-surface-raised), var(--nxs-surface));
+  box-shadow:
+    inset 0 1px 0 var(--nxs-highlight),
+    0 2px 4px var(--nxs-shadow);
   color: var(--nxs-ink-dim);
-  font: 600 18px/1.2 var(--nxs-font);
+  font: 600 16px/1.2 var(--nxs-font);
   letter-spacing: 0.04em;
   cursor: pointer;
   transition:
@@ -225,17 +325,73 @@ body {
   color: var(--nxs-ink);
 }
 
+/* Its LED. */
+.nxs-toggle::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--nxs-track);
+  box-shadow: inset 0 1px 1px var(--nxs-shadow);
+}
+
+/* On: pressed in, the LED lit. */
 .nxs-toggle[aria-pressed="true"] {
+  color: var(--nxs-ink);
+  background: linear-gradient(180deg, var(--nxs-surface), var(--nxs-surface-raised));
+  box-shadow: inset 0 2px 5px var(--nxs-shadow);
+}
+
+.nxs-toggle[aria-pressed="true"]::before {
   background: var(--nxs-accent);
-  border-color: var(--nxs-accent);
+  box-shadow: 0 0 8px var(--nxs-accent);
+}
+
+/* ---------- Choice (segmented) ---------- */
+
+.nxs-choice {
+  display: inline-flex;
+  padding: 3px;
+  border: 2px solid var(--nxs-line);
+  border-radius: 999px;
+  gap: 2px;
+  /* A recessed track... */
+  background: var(--nxs-bg);
+  box-shadow: inset 0 2px 5px var(--nxs-shadow);
+}
+
+.nxs-choice button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--nxs-ink-dim);
+  font: 600 16px/1.2 var(--nxs-font);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition:
+    color var(--nxs-quick) var(--nxs-ease),
+    background var(--nxs-quick) var(--nxs-ease);
+}
+
+.nxs-choice button:hover {
+  color: var(--nxs-ink);
+}
+
+/* ...with the chosen segment raised out of it. */
+.nxs-choice button[aria-checked="true"] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--nxs-accent) 82%, white), var(--nxs-accent));
   color: var(--nxs-bg);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 2px 4px var(--nxs-shadow);
 }
 
 /* ---------- Envelope ---------- */
 
 .nxs-label {
   color: var(--nxs-ink-dim);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -244,8 +400,8 @@ body {
 .nxs-envelope {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px 12px;
+  gap: 6px;
+  padding: 10px 12px;
 }
 
 .nxs-envelope-head {
@@ -257,8 +413,12 @@ body {
 .nxs-envelope-curve {
   display: block;
   width: 100%;
-  height: 72px;
+  height: 48px;
   overflow: visible;
+  /* A small display. */
+  border-radius: var(--nxs-radius-small);
+  background: var(--nxs-bg);
+  box-shadow: inset 0 3px 8px var(--nxs-shadow);
 }
 
 .nxs-envelope-curve .line {
