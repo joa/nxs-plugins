@@ -1,0 +1,10 @@
+[package]
+name = "nxs"
+description = "The bridge between an nxs plugin and the NXS host: memory map, exports, UI buffers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nxs-dsp.workspace = true
