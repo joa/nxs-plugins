@@ -6,6 +6,8 @@
 //! - [`formants`]: where the vocal-tract resonances are (Hz) and how wide (Hz), by LPC,
 //!   the same way Praat's "To Formant (burg)" does it.
 //! - [`aliasing`]: how much energy sits off the harmonic series of a known pitch (dB).
+//! - [`offgrid`]: aliasing in dBFS for any known set of partials (detuned unison).
+//! - [`stereo`]: mono-sum loss, per band and per moment, and channel correlation.
 //! - [`clicks`]: how far broadband transients rise above the steady sound (dB).
 //! - [`wav`]: reading and writing WAV files, so renders can be listened to and
 //!   cross-checked in other tools.
@@ -18,14 +20,17 @@ pub use nxs_dsp::fft;
 pub mod formants;
 pub mod harmonics;
 pub mod lpc;
+pub mod offgrid;
 pub mod resample;
+pub mod stereo;
 pub mod synth;
 pub mod wav;
 
 pub use aliasing::{Aliasing, aliasing};
 pub use clicks::{Clicks, clicks};
 pub use formants::{Formant, FormantSettings, formants, formants_of_partials, harmonic_formants};
-pub use wav::{read_wav, write_wav};
+pub use offgrid::{OffGrid, off_grid, saw_partials};
+pub use wav::{read_wav, write_wav, write_wav_stereo};
 
 /// Root-mean-square level.
 pub fn rms(samples: &[f32]) -> f32 {
@@ -48,4 +53,15 @@ pub fn power_db(ratio: f64) -> f64 {
 /// Distance between two frequencies in semitones (positive if `measured` is higher).
 pub fn semitones(measured: f64, reference: f64) -> f64 {
     12.0 * (measured / reference).log2()
+}
+
+/// Deterministic white noise in −0.5..0.5 (an LCG), for analyser tests.
+pub fn noise_signal(seed: u32, len: usize) -> Vec<f32> {
+    let mut state = seed.wrapping_mul(2654435761).wrapping_add(1);
+    (0..len)
+        .map(|_| {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state >> 8) as f32 / (1 << 24) as f32 - 0.5
+        })
+        .collect()
 }

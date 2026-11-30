@@ -89,6 +89,17 @@ pub fn click_excess(frames: &[f64], switches: &[(f64, f64)], baseline: f64) -> C
 /// changes over tens of milliseconds, so its neighbours keep up with it. Only a
 /// one-off burst stands above its own surroundings.
 pub fn transient_excess(frames: &[f64], switches: &[(f64, f64)]) -> Clicks {
+    transient_excess_above(frames, switches, f64::NEG_INFINITY)
+}
+
+/// [`transient_excess`] with an audibility floor: a frame is compared with its
+/// neighbours or with `floor_dbfs`, whichever is louder.
+///
+/// Behind a closed filter the steady high band of a synth can sit at −110 dBFS, so
+/// against its neighbours alone even an inaudible onset reads as a huge excess. The
+/// floor is in dBFS of high-band power (a full-scale sine's power, 0.5, is 0 dBFS).
+pub fn transient_excess_above(frames: &[f64], switches: &[(f64, f64)], floor_dbfs: f64) -> Clicks {
+    let floor = 0.5 * 10f64.powf(floor_dbfs / 10.0);
     let (mut worst, mut at) = (0.0_f64, 0.0);
     for &w in switches {
         for i in frame_range(frames, w) {
@@ -97,7 +108,7 @@ pub fn transient_excess(frames: &[f64], switches: &[(f64, f64)]) -> Clicks {
             };
             let reference =
                 near(i.saturating_sub(15)..i.saturating_sub(2)).max(near(i + 3..i + 16));
-            let ratio = frames[i] / reference.max(1e-20);
+            let ratio = frames[i] / reference.max(floor).max(1e-20);
             if ratio > worst {
                 worst = ratio;
                 at = i as f64 / 1000.0;
@@ -149,6 +160,76 @@ mod tests {
     fn sine(hz: f64, seconds: f64) -> Vec<f32> {
         (0..(seconds * 48000.0) as usize)
             .map(|i| (0.5 * (2.0 * PI * hz * i as f64 / 48000.0).sin()) as f32)
+            .collect()
+    }
+
+    /// Synth cases. Through a dark filter (a saw low-passed at 800 Hz, like a pad with
+    /// the cutoff down) a 0.05 jump reads about 17 dB (far over a 3 dB click budget) and the untouched saw reads near 0 dB.
+    ///
+    /// The blind spot: an open saw is itself a train of steps, one per period, so a
+    /// step smaller than its own reset hides in it. A 0.2 jump in this bright saw
+    /// (peak-to-peak about 0.6) reads under 3 dB. Click tests on a synth must
+    /// therefore run with the filter closed, where a click has nothing to hide behind.
+    #[test]
+    fn a_planted_discontinuity_is_caught_in_a_dark_saw_but_hides_in_a_bright_one() {
+        let bright = crate::synth::sawtooth(220.0, 48000.0, 1.0, true);
+        let dark = low_pass(&low_pass(&bright, 800.0), 800.0);
+        let window = [(0.49, 0.53)];
+        let excess = |x: &[f32], step: f32| {
+            let jumped: Vec<f32> = x
+                .iter()
+                .enumerate()
+                .map(|(i, &s)| if i >= 24000 { s + step } else { s })
+                .collect();
+            transient_excess(&high_band_frames(&jumped, 48000.0), &window).excess_db
+        };
+        assert!(
+            excess(&dark, 0.05) > 10.0,
+            "dark, jump: {}",
+            excess(&dark, 0.05)
+        );
+        assert!(
+            excess(&dark, 0.0) < 1.0,
+            "dark, clean: {}",
+            excess(&dark, 0.0)
+        );
+        assert!(
+            excess(&bright, 0.2) < 3.0,
+            "bright, jump: {}",
+            excess(&bright, 0.2)
+        );
+    }
+
+    /// The floor: a jump of 1e-5 in silence-quiet audio is far below −90 dBFS in the
+    /// high band, so above the floor it reads 0 dB; a jump of 0.05 still clicks.
+    #[test]
+    fn the_floor_hides_inaudible_bursts_only() {
+        let quiet = vec![0.0_f32; 48000];
+        let jump = |step: f32| -> Vec<f32> {
+            quiet
+                .iter()
+                .enumerate()
+                .map(|(i, _)| if i >= 24000 { step } else { 0.0 })
+                .collect()
+        };
+        let window = [(0.49, 0.53)];
+        let at = |step: f32| {
+            transient_excess_above(&high_band_frames(&jump(step), 48000.0), &window, -90.0)
+                .excess_db
+        };
+        assert!(at(1e-5) <= 0.0, "tiny: {}", at(1e-5));
+        assert!(at(0.05) > 20.0, "audible: {}", at(0.05));
+    }
+
+    /// One-pole low-pass, for the test above.
+    fn low_pass(x: &[f32], hz: f64) -> Vec<f32> {
+        let a = (-2.0 * PI * hz / 48000.0).exp() as f32;
+        let mut y = 0.0;
+        x.iter()
+            .map(|&s| {
+                y = s + a * (y - s);
+                y
+            })
             .collect()
     }
 

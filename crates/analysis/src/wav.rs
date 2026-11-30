@@ -29,6 +29,38 @@ pub fn write_wav(path: impl AsRef<Path>, samples: &[f32], sample_rate: u32) -> i
     fs::write(path, out)
 }
 
+/// Writes interleaved stereo 32-bit float samples.
+pub fn write_wav_stereo(
+    path: impl AsRef<Path>,
+    left: &[f32],
+    right: &[f32],
+    sample_rate: u32,
+) -> io::Result<()> {
+    let frames = left.len().min(right.len());
+    let data_len = (frames * 8) as u32;
+    let mut out = Vec::with_capacity(44 + frames * 8);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_len).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16_u32.to_le_bytes());
+    out.extend_from_slice(&3_u16.to_le_bytes()); // IEEE float
+    out.extend_from_slice(&2_u16.to_le_bytes()); // stereo
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&(sample_rate * 8).to_le_bytes());
+    out.extend_from_slice(&8_u16.to_le_bytes());
+    out.extend_from_slice(&32_u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    for i in 0..frames {
+        out.extend_from_slice(&left[i].to_le_bytes());
+        out.extend_from_slice(&right[i].to_le_bytes());
+    }
+    if let Some(dir) = path.as_ref().parent() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::write(path, out)
+}
+
 /// Reads the first channel and the sample rate.
 pub fn read_wav(path: impl AsRef<Path>) -> io::Result<(Vec<f32>, u32)> {
     let bytes = fs::read(path)?;
