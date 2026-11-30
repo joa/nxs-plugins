@@ -15,6 +15,12 @@
 //   const plugin = await loadPlugin("dist/sine.fmx", { sampleRate: 48000 })
 //   plugin.noteOn(69, 100)
 //   const [left, right] = plugin.render(48000)
+//
+// The transport is stopped unless a test starts it. `play(position)` runs it from a
+// song position in quarter notes; `setLoop(start, end)` wraps it the way a host loop
+// does (the block that crosses the end is cut there, so the jump lands on a block
+// boundary); `setTempo` and `seek` change it between blocks; `stop()` stops it and
+// calls reset(), as the host does.
 
 import { appendFileSync, readFileSync } from "node:fs"
 import { gunzipSync } from "node:zlib"
@@ -27,7 +33,7 @@ const HOST_RANGES = [
   [69632, 73472], // params 64..1023
 ]
 
-export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values = {}, state = undefined } = {}) {
+export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values = {}, state = undefined, blockSize = null } = {}) {
   const fmx = JSON.parse(readFileSync(path, "utf8"))
   const { params } = typeof fmx.metadata === "string" ? JSON.parse(fmx.metadata) : fmx.metadata
   const exposed = new Map()
@@ -77,6 +83,9 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
 
   const plainValues = { ...values }
   const snapshot = new Map()
+  // The song transport. Position is in quarter notes at the start of the next block.
+  const transport = { playing: false, position: 0, loop: null }
+  const samplesPerQuarter = () => (sampleRate * 60) / tempo
 
   function writeHostMemory() {
     const view = new DataView(dsp.memory.buffer)
@@ -85,9 +94,9 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
       view.setFloat32(address, plainValues[p.id] ?? p.default, true)
     }
     view.setFloat64(66048, tempo, true)
-    view.setFloat64(66056, 0, true)
-    view.setFloat64(66072, (sampleRate * 60) / tempo, true)
-    view.setInt32(66104, 0, true)
+    view.setFloat64(66056, transport.position, true)
+    view.setFloat64(66072, samplesPerQuarter(), true)
+    view.setInt32(66104, transport.playing ? 1 : 0, true)
     // Remember every host byte so we can tell whether the plugin wrote any.
     const bytes = new Uint8Array(dsp.memory.buffer)
     for (const [start, end] of HOST_RANGES) snapshot.set(start, bytes.slice(start, end))
@@ -117,7 +126,9 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
 
   // A deterministic pseudo-random block size generator, so failures reproduce.
   let seed = 1
+  let fixedBlockSize = blockSize
   const nextBlockSize = () => {
+    if (fixedBlockSize) return fixedBlockSize
     seed = (seed * 1103515245 + 12345) & 0x7fffffff
     return 1 + (seed % 4096)
   }
@@ -143,6 +154,43 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
       dsp.reset?.()
     },
 
+    /** Starts the transport at `position` (quarter notes). */
+    play(position = transport.position) {
+      transport.playing = true
+      transport.position = position
+    },
+
+    /** Stops the transport and calls reset(), as the host does. */
+    stop() {
+      transport.playing = false
+      dsp.reset?.()
+    },
+
+    /** Jumps to `position` (quarter notes) before the next block. */
+    seek(position) {
+      transport.position = position
+    },
+
+    /** Changes the tempo before the next block. */
+    setTempo(bpm) {
+      tempo = bpm
+    },
+
+    /** Loops the transport between `start` and `end` (quarter notes); null for no loop. */
+    setLoop(start, end) {
+      transport.loop = start === null ? null : { start, end }
+    },
+
+    /** Renders in blocks of exactly `frames` from now on; null for random sizes. */
+    setBlockSize(frames) {
+      fixedBlockSize = frames
+    },
+
+    /** The song position (quarter notes) where the next block starts. */
+    get position() {
+      return transport.position
+    },
+
     /** Replaces the custom state, as a UI save would, and calls onStateChanged. */
     setState(value) {
       customState = value
@@ -158,7 +206,12 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
       const left = new Float32Array(frames)
       const right = new Float32Array(frames)
       for (let pos = 0; pos < frames; ) {
-        const n = Math.min(nextBlockSize(), frames - pos)
+        let n = Math.min(nextBlockSize(), frames - pos)
+        const loop = transport.playing ? transport.loop : null
+        if (loop && transport.position < loop.end) {
+          // A host loop ends a block where the loop ends; the next starts at its start.
+          n = Math.max(1, Math.min(n, Math.ceil((loop.end - transport.position) * samplesPerQuarter())))
+        }
         writeHostMemory()
         const mem = new Float32Array(dsp.memory.buffer) // views go stale when memory grows
         if (input) {
@@ -178,6 +231,10 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
         left.set(out.subarray(outL / 4, outL / 4 + n), pos)
         right.set(out.subarray(outR / 4, outR / 4 + n), pos)
         pos += n
+        if (transport.playing) {
+          transport.position += n / samplesPerQuarter()
+          if (loop && transport.position >= loop.end) transport.position = loop.start + (transport.position - loop.end)
+        }
       }
       for (let i = 0; i < frames; i++) {
         if (!Number.isFinite(left[i]) || !Number.isFinite(right[i])) {
