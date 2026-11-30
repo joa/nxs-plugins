@@ -156,6 +156,52 @@ impl DcBlock {
     }
 }
 
+/// The step buffers' parts (see `Console::steps`).
+const SHARED: usize = 0;
+const LEFT: usize = 1;
+const RIGHT: usize = 2;
+
+/// The DAC output, in the parts the step buffers keep: the pulses as one output
+/// (`mono`), as heard left and right with Pulse Split, and the triangle and noise.
+struct DacParts {
+    mono: f32,
+    left: f32,
+    right: f32,
+    rest: f32,
+}
+
+/// The triangle and noise half of the DAC.
+#[inline]
+fn tnd(levels: &Levels) -> f32 {
+    if levels[2].fract() == 0.0 {
+        apu::TND_TABLE[levels[2] as usize * 16 + levels[3] as usize]
+    } else {
+        apu::tnd_out(levels[2], levels[3])
+    }
+}
+
+#[inline]
+fn dac_parts(s: &Settings, levels: &Levels) -> DacParts {
+    // Pulse Split (departure): each side hears its own pulse and keeps (1 − split) of
+    // the other's. At 0 both sides are the chip's one output.
+    let keep = 1.0 - s.split;
+    if s.linear_mixer {
+        DacParts {
+            mono: 0.00752 * (levels[0] + levels[1]),
+            left: 0.00752 * (levels[0] + keep * levels[1]),
+            right: 0.00752 * (levels[1] + keep * levels[0]),
+            rest: 0.00851 * levels[2] + 0.00494 * levels[3],
+        }
+    } else {
+        DacParts {
+            mono: apu::pulse_out(levels[0] + levels[1]),
+            left: apu::pulse_out(levels[0] + keep * levels[1]),
+            right: apu::pulse_out(levels[1] + keep * levels[0]),
+            rest: tnd(levels),
+        }
+    }
+}
+
 /// Combines two 4-bit volumes, as a driver multiplies the instrument's volume by the
 /// channel's: ⌈a·b/15⌉, so two non-zero volumes never make silence. (Caticom's rule;
 /// FamiTracker's own isn't documented in the help we could read.)
@@ -202,9 +248,14 @@ pub struct Console {
     /// last $4008.
     written_hi: [Option<u8>; 3],
     retrigger: bool,
-    /// The two DAC outputs (left, right) last stepped into the buffers.
-    steps: [StepBuffer; 2],
-    last_out: [f32; 2],
+    /// The DAC output as band-limited steps, in three parts: [`SHARED`] (the triangle
+    /// and noise, and without Pulse Split the pulses too), and the pulses heard on the
+    /// left and the right with Split. Left = shared + left pulses, right = shared +
+    /// right pulses. So a fast noise channel is stepped once, whatever Split does.
+    steps: [StepBuffer; 3],
+    /// What each part was last stepped to.
+    last_out: [f32; 3],
+    split: bool,
     dc: [DcBlock; 2],
     svf: [Svf; 2],
     lfo: [Lfo; 2],
@@ -216,9 +267,13 @@ pub struct Console {
     pub cutoff_now: f32,
     pub width_now: f32,
     pub levels_now: Levels,
+    /// Set once per control chunk by `prepare`: the filter for the chunk, and the pan
+    /// gains.
+    coefficients: Option<SvfCoefficients>,
+    gains: (f32, f32),
     /// Largest output in the last chunk (to know when the tail is gone).
     tail: f32,
-    scratch: [[f32; 2 * crate::CONTROL]; 2],
+    scratch: [[f32; 2 * crate::CONTROL]; 3],
 }
 
 impl Console {
@@ -248,8 +303,10 @@ impl Console {
             steps: [
                 StepBuffer::new(2 * crate::CONTROL),
                 StepBuffer::new(2 * crate::CONTROL),
+                StepBuffer::new(2 * crate::CONTROL),
             ],
-            last_out: [0.0; 2],
+            last_out: [0.0; 3],
+            split: false,
             dc: [DcBlock::default(); 2],
             svf: [Svf::default(); 2],
             lfo: [
@@ -262,8 +319,13 @@ impl Console {
             cutoff_now: 0.0,
             width_now: 0.5,
             levels_now: [0.0; 4],
+            coefficients: None,
+            gains: (
+                core::f32::consts::FRAC_1_SQRT_2,
+                core::f32::consts::FRAC_1_SQRT_2,
+            ),
             tail: 0.0,
-            scratch: [[0.0; 2 * crate::CONTROL]; 2],
+            scratch: [[0.0; 2 * crate::CONTROL]; 3],
         }
     }
 
@@ -322,6 +384,8 @@ impl Console {
                 self.lfo[k].set_phase(0.0);
             }
         }
+        // The rest of this control chunk needs the filter and pan too.
+        self.prepare(s, 0.0);
     }
 
     /// Mono with Legato or Slide: a new key without restarting anything.
@@ -338,9 +402,32 @@ impl Console {
         }
     }
 
+    /// Silences the console in place (the host calls this when the transport stops;
+    /// nothing may be allocated here).
     pub fn reset(&mut self) {
-        let seed = self.started as u32;
-        *self = Console::new(seed.wrapping_add(1));
+        self.apu = Apu::new();
+        self.apu.write(0x4015, 0x0F);
+        self.apu.write(0x4017, 0x00);
+        self.gated = false;
+        self.amp.reset();
+        self.filter.reset();
+        self.players = [Player::default(); 4];
+        self.next_tick = 0.0;
+        self.pitch_offset = 0.0;
+        self.slide_period = 0.0;
+        self.written_hi = [None; 3];
+        self.retrigger = false;
+        for steps in self.steps.iter_mut() {
+            steps.reset();
+        }
+        self.last_out = [0.0; 3];
+        self.split = false;
+        self.dc = [DcBlock::default(); 2];
+        self.svf = [Svf::default(); 2];
+        self.lfo_smooth = [0.0; 2];
+        self.lfo_now = [0.0; 2];
+        self.levels_now = [0.0; 4];
+        self.tail = 0.0;
     }
 
     /// One driver tick: step the macros and write the registers.
@@ -553,6 +640,49 @@ impl Console {
         }
     }
 
+    /// Once per control chunk (`seconds` long): the LFOs, the filter envelope and the
+    /// filter, the continuous pulse width, the pan. Kept out of `render`, which a host
+    /// asking for one sample at a time calls for every sample.
+    pub fn prepare(&mut self, s: &Settings, seconds: f32) {
+        self.update_lfos(s, seconds);
+        self.filter.tick(&s.filter_adsr);
+
+        // Continuous pulse width (departure), modulated by LFO 1.
+        let width = (s.width + s.lfo_pw * self.lfo_now[0]).clamp(0.03, 0.97);
+        self.width_now = if s.continuous_pw { width } else { 0.0 };
+        for i in 0..2 {
+            self.apu.set_width(i, s.continuous_pw.then_some(width));
+        }
+
+        self.coefficients = if s.filter == FilterMode::Off {
+            self.cutoff_now = s.cutoff;
+            None
+        } else {
+            let octaves = s.env_range * self.filter.level()
+                + s.key_track * (self.key as f32 - 60.0) / 12.0
+                + s.lfo_cutoff * self.lfo_now[1];
+            let hz = (s.cutoff * octaves.exp2()).clamp(20.0, 0.45 * s.sample_rate);
+            self.cutoff_now = hz;
+            Some(SvfCoefficients {
+                g: fast_tan(core::f32::consts::PI * hz / s.sample_rate),
+                k: s.damping,
+            })
+        };
+
+        self.levels_now = self.apu.levels();
+        if !self.apu.triangle_running() {
+            // A halted triangle holds its level, but nothing moves: show it dark.
+            self.levels_now[2] = 0.0;
+        }
+
+        // Equal-power pan.
+        let angle = (self.pan.clamp(-1.0, 1.0) + 1.0) * core::f32::consts::FRAC_PI_4;
+        self.gains = (angle.cos(), angle.sin());
+        for svf in self.svf.iter_mut() {
+            svf.flush();
+        }
+    }
+
     /// Renders one chunk (`s.chunk` samples at the voice rate) and adds it to the bus.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
@@ -566,15 +696,24 @@ impl Console {
         right: &mut [f32],
     ) {
         let n = s.chunk.min(left.len()).min(self.scratch[0].len());
-        let seconds = n as f32 / s.sample_rate;
-        self.update_lfos(s, seconds);
-        self.filter.tick(&s.filter_adsr);
 
-        // Continuous pulse width (departure), modulated by LFO 1.
-        let width = (s.width + s.lfo_pw * self.lfo_now[0]).clamp(0.03, 0.97);
-        self.width_now = if s.continuous_pw { width } else { 0.0 };
-        for i in 0..2 {
-            self.apu.set_width(i, s.continuous_pw.then_some(width));
+        // Pulse Split turning on or off: the pulses' part moves between the buffers,
+        // as equal and opposite steps at the same instant, so the output can't jump.
+        let split = s.split > 0.0;
+        if split != self.split {
+            self.split = split;
+            let levels = self.apu.levels();
+            let parts = dac_parts(s, &levels);
+            let targets = if split {
+                [parts.rest, parts.left, parts.right]
+            } else {
+                [parts.mono + parts.rest, 0.0, 0.0]
+            };
+            for (part, target) in targets.into_iter().enumerate() {
+                let delta = target - self.last_out[part];
+                self.steps[part].step(kernel, 0.0, delta);
+                self.last_out[part] = target;
+            }
         }
 
         // The chip, tick by tick.
@@ -597,36 +736,22 @@ impl Console {
             }
             self.next_tick = self.next_tick.max(self.apu.now()) + s.tick_cycles.max(1.0);
         }
-        self.levels_now = self.apu.levels();
-        if !self.apu.triangle_running() {
-            // A halted triangle holds its level, but nothing moves: show it dark.
-            self.levels_now[2] = 0.0;
-        }
 
-        // Filter settings for the chunk.
-        let coefficients = if s.filter == FilterMode::Off {
-            None
-        } else {
-            let octaves = s.env_range * self.filter.level()
-                + s.key_track * (self.key as f32 - 60.0) / 12.0
-                + s.lfo_cutoff * self.lfo_now[1];
-            let hz = (s.cutoff * octaves.exp2()).clamp(20.0, 0.45 * s.sample_rate);
-            self.cutoff_now = hz;
-            Some(SvfCoefficients {
-                g: fast_tan(core::f32::consts::PI * hz / s.sample_rate),
-                k: s.damping,
-            })
-        };
-        if coefficients.is_none() {
-            self.cutoff_now = s.cutoff;
+        let coefficients = self.coefficients;
+        let [mono, other, side] = &mut self.scratch;
+        // Left and right: the shared part plus each side's pulses (all zeros, and
+        // skipped, without Split).
+        self.steps[SHARED].render(&mut mono[..n]);
+        other[..n].copy_from_slice(&mono[..n]);
+        for (part, out) in [(LEFT, &mut *mono), (RIGHT, &mut *other)] {
+            if !self.steps[part].is_idle() {
+                self.steps[part].render(&mut side[..n]);
+                for (y, p) in out[..n].iter_mut().zip(&side[..n]) {
+                    *y += p;
+                }
+            }
         }
-
-        let [mono, other] = &mut self.scratch;
-        self.steps[0].render(&mut mono[..n]);
-        self.steps[1].render(&mut other[..n]);
-        // Equal-power pan.
-        let angle = (self.pan.clamp(-1.0, 1.0) + 1.0) * core::f32::consts::FRAC_PI_4;
-        let (gl, gr) = (angle.cos(), angle.sin());
+        let (gl, gr) = self.gains;
         let r = 1.0 - 2.0 * core::f32::consts::PI * 5.0 / s.sample_rate;
         let mut tail = 0.0_f32;
         for i in 0..n {
@@ -650,9 +775,6 @@ impl Console {
             left[i] += out[0] * gl;
             right[i] += out[1] * gr;
         }
-        for svf in self.svf.iter_mut() {
-            svf.flush();
-        }
         self.tail = tail;
     }
 
@@ -665,31 +787,48 @@ impl Console {
             last_out,
             ..
         } = self;
-        let cps = s.cycles_per_sample;
-        let keep = 1.0 - s.split;
-        let dac = |pulses: f32, levels: &Levels| {
-            if s.linear_mixer {
-                0.00752 * pulses + 0.00851 * levels[2] + 0.00494 * levels[3]
-            } else {
-                apu::pulse_out(pulses) + apu::tnd_out(levels[2], levels[3])
+        let per_cycle = 1.0 / s.cycles_per_sample;
+        let mut emit = |part: usize, position: f32, value: f32| {
+            let delta = value - last_out[part];
+            if delta != 0.0 {
+                steps[part].step(kernel, position, delta);
+                last_out[part] = value;
             }
         };
-        apu.run(until, |t, levels| {
-            let position = ((t - chunk_start) / cps) as f32;
-            // Pulse Split (departure): each side hears its own pulse and keeps
-            // (1 − split) of the other's. At 0 both are the chip's one output.
-            let outs = [
-                dac(levels[0] + keep * levels[1], &levels),
-                dac(levels[1] + keep * levels[0], &levels),
-            ];
-            for ch in 0..2 {
-                let delta = outs[ch] - last_out[ch];
-                if delta != 0.0 {
-                    steps[ch].step(kernel, position, delta);
-                    last_out[ch] = outs[ch];
+        if s.split > 0.0 {
+            // The pulse parts only change with the pulses: noise events skip them.
+            let mut pulses = [f32::NAN; 2];
+            apu.run(until, |t, levels| {
+                let position = ((t - chunk_start) * per_cycle) as f32;
+                if s.linear_mixer {
+                    let parts = dac_parts(s, &levels);
+                    emit(SHARED, position, parts.rest);
+                    emit(LEFT, position, parts.left);
+                    emit(RIGHT, position, parts.right);
+                    return;
                 }
-            }
-        });
+                emit(SHARED, position, tnd(&levels));
+                if levels[..2] != pulses {
+                    pulses = [levels[0], levels[1]];
+                    let parts = dac_parts(s, &levels);
+                    emit(LEFT, position, parts.left);
+                    emit(RIGHT, position, parts.right);
+                }
+            });
+        } else if s.linear_mixer {
+            apu.run(until, |t, levels| {
+                let position = ((t - chunk_start) * per_cycle) as f32;
+                let parts = dac_parts(s, &levels);
+                emit(SHARED, position, parts.mono + parts.rest);
+            });
+        } else {
+            // The chip's one output: whole levels, so the DAC is two table lookups.
+            apu.run(until, |t, levels| {
+                let out = apu::PULSE_TABLE[(levels[0] + levels[1]) as usize] + tnd(&levels);
+                let position = ((t - chunk_start) * per_cycle) as f32;
+                emit(SHARED, position, out);
+            });
+        }
     }
 }
 

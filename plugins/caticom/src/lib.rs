@@ -315,6 +315,12 @@ impl Caticom {
             };
         }
         self.read_settings(host);
+        let settings = self.settings;
+        for c in self.consoles.iter_mut() {
+            if c.is_active() {
+                c.prepare(&settings, seconds);
+            }
+        }
         self.show(seconds);
     }
 
