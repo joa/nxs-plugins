@@ -923,7 +923,8 @@
           }
         }
         const voicedHz = median(track.filter((v) => v > 0))
-        const K = clamp(Math.floor(Math.min(rate * 0.45, 20000) / (voicedHz * Math.sqrt(1 + B * 1))), 1, maxHarmonics)
+        // The synth has 128 oscillators per voice; chord sources share them.
+        const K = clamp(Math.floor(Math.min(rate * 0.45, 20000) / (voicedHz * Math.sqrt(1 + B * 1))), 1, Math.floor(maxHarmonics / sourceF0s.length))
         const amp = new Float64Array(frames * K).fill(FLOOR_DB)
         for (let f = 0; f < frames; f++) {
           if (!track[f]) continue
@@ -1346,11 +1347,11 @@
   // ── The reference synth (mirrored by plugins/cathulhu/src/synth.rs) ──────────
 
   const CONTROL = 32
-  const DEFAULTS = { tone: 0, bright: 0, follow: 0.5, shift: 0, stretch: 0, attack: 0, speed: 1, position: 0, hold: 0, blur: 0, noiseFollow: 1, velocityBright: 1, stretchFollow: 0 }
+  const DEFAULTS = { tone: 0, bright: 0, follow: 0.5, shift: 0, stretch: 0, snap: 0, speed: 1, position: 0, hold: 0, blur: 0, noiseFollow: 1, velocityBright: 1 }
   // Velocity response measured in E3e (design §3); replaced by the fitted values.
   const VELOCITY = { gainExponent: 1, tiltPer6dB: 0 }
 
-  /** A tiny deterministic noise source (xorshift32), uniform in [−1, 1). */
+  /** White noise in [−1, 1): xorshift32 read as a signed integer, as nxs_dsp::Noise. */
   function noiseSource(seed) {
     let s = seed >>> 0 || 1
     return () => {
@@ -1359,7 +1360,7 @@
       s ^= s >>> 17
       s ^= s << 5
       s >>>= 0
-      return s / 2147483648 - 1
+      return (s | 0) / 2147483648
     }
   }
 
@@ -1419,6 +1420,10 @@
    * Renders a note. `ratio` is the pitch ratio against the model's root, `velocity`
    * 1..127, `seconds` the length, `gate` how long the key is held (Infinity: always).
    * Params as DEFAULTS. Returns a Float32Array.
+   *
+   * This is the reference for plugins/cathulhu/src/synth.rs, step for step: control
+   * every 32 samples, linear amplitude ramps, phases in [−0.5, 0.5) that always
+   * advance, one white-noise sample per output sample through two SVFs per band.
    */
   function render(model, { rate, ratio = 1, velocity, seconds, gate = Infinity, params = {}, seed = 1 } = {}) {
     const p = { ...DEFAULTS, ...params }
@@ -1428,33 +1433,35 @@
     const out = new Float32Array(frames)
     const F = model.times.length
     const laneEnv = laneEnvelopes(model)
-    const nyquistFade = [0.4 * rate, 0.45 * rate]
+    const fadeLo = 0.4 * rate
+    const fadeHi = 0.45 * rate
     const velocityDb = 20 * VELOCITY.gainExponent * Math.log10(velocity / v)
     const velocityTilt = VELOCITY.tiltPer6dB * p.velocityBright * (velocityDb / 6)
-
-    // Oscillators: one per harmonic slot and lane.
-    const oscCount = model.sources.reduce((s, x) => s + MAX_HARMONICS, 0) + (model.lanes ? model.lanes.L : 0)
+    const S = model.sources.length
+    const perSource = S ? Math.floor(MAX_HARMONICS / S) : 0
+    const L = model.lanes ? model.lanes.L : 0
+    const oscCount = S * perSource + L
     const phase = new Float64Array(oscCount)
     const incr = new Float64Array(oscCount)
     const ampNow = new Float64Array(oscCount)
     const ampTarget = new Float64Array(oscCount)
-    // Noise: two cascaded SVF band-passes per band.
-    const random = noiseSource(seed)
+    const white = noiseSource(seed)
     const svf = Array.from({ length: NB }, () => ({ g: 0, k: 0, a1: 0, s: new Float64Array(4), gainNow: 0, gainTarget: 0, on: false, norm: 0 }))
     const noiseRatio = ratio ** p.noiseFollow
     for (let b = 0; b < NB; b++) {
       const lo = BAND_EDGES[b] * noiseRatio
       const hi = BAND_EDGES[b + 1] * noiseRatio
       const fc = Math.sqrt(lo * hi)
-      if (fc >= 0.45 * rate) continue
+      if (fc >= fadeHi) continue
       // Each stage is 1/0.6436 as wide as the band, so the cascade's −3 dB width is the band.
-      const q = fc / ((hi - lo) / 0.6436)
+      const stage = (hi - lo) / 0.6436
       svf[b].g = Math.tan((Math.PI * fc) / rate)
-      svf[b].k = 1 / q
+      svf[b].k = stage / fc
       svf[b].a1 = 1 / (1 + svf[b].g * (svf[b].g + svf[b].k))
       svf[b].on = true
-      // Equivalent noise bandwidth of the cascade: π/4 of one stage's −3 dB width.
-      svf[b].norm = Math.sqrt(rate / (2 * ((Math.PI / 4) * ((hi - lo) / 0.6436)))) * Math.sqrt(3)
+      // Unit-variance noise (uniform × √3) through a cascade with an equivalent noise
+      // bandwidth of π/4 × one stage's width has power 2·ENBW/rate.
+      svf[b].norm = Math.sqrt(rate / (2 * (Math.PI / 4) * stage)) * Math.sqrt(3)
     }
 
     let tau = Math.min(p.position * model.duration, model.duration)
@@ -1463,17 +1470,29 @@
     let wanderVelocity = 0
     const wanderRandom = noiseSource(seed * 7 + 3)
 
-    const valueAt = (array, width, j, u, i) => {
-      const a = array[j * width + i]
-      const b = array[Math.min(j + 1, F - 1) * width + i]
-      return a + (b - a) * u
-    }
+    // Where τ falls: breakpoint j and the fraction u towards j + 1.
     const locate = (t) => {
-      let j = 0
-      while (j + 1 < F && model.times[j + 1] <= t) j++
-      const span = j + 1 < F ? model.times[j + 1] - model.times[j] : 1
-      const u = j + 1 < F ? clamp((t - model.times[j]) / span, 0, 1) : 0
+      let lo = 0
+      let hi = F - 1
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1
+        if (model.times[mid] <= t) lo = mid
+        else hi = mid - 1
+      }
+      const j = lo
+      const u = j + 1 < F ? clamp((t - model.times[j]) / (model.times[j + 1] - model.times[j]), 0, 1) : 0
       return [j, u]
+    }
+    // Blur reads the model at five points across ±blur × 500 ms and averages (in dB).
+    const TAPS = [-1, -0.5, 0, 0.5, 1]
+    const valueAt = (array, width, taps, i) => {
+      let sum = 0
+      for (const [j, u] of taps) {
+        const a = array[j * width + i]
+        const b = array[Math.min(j + 1, F - 1) * width + i]
+        sum += a + (b - a) * u
+      }
+      return sum / taps.length
     }
 
     for (let start = 0; start < frames; start += CONTROL) {
@@ -1482,15 +1501,20 @@
       // ── Model time ──
       if (p.hold && gated && tau >= hold0 && hold1 > hold0) {
         // Wander inside the hold region: a slow, smoothed random walk.
-        wanderVelocity += 0.02 * wanderRandom()
-        wanderVelocity *= 0.98
+        wanderVelocity = (wanderVelocity + 0.02 * wanderRandom()) * 0.98
         wander = clamp(wander + wanderVelocity * 0.002, 0, 1)
         tau = hold0 + (hold1 - hold0) * wander
       } else {
         tau = Math.min(tau + (p.speed * n) / rate, model.duration)
       }
-      const [j, u] = locate(tau)
-      const attackDb = tau < 0.05 ? p.attack * 12 * (1 - tau / 0.05) : 0
+      const centre = locate(tau)
+      const reach = p.blur * 0.5
+      const taps = reach > 0 ? TAPS.map((d) => locate(clamp(tau + d * reach, 0, model.duration))) : [centre]
+      const [j, u] = centre
+      const attackDb = tau < 0.05 ? p.snap * 12 * (1 - tau / 0.05) : 0
+      const toneDb = p.tone > 0 ? dB(1 - p.tone) : 0
+      const tilt = p.bright + velocityTilt
+      const fade = (hz) => (hz > fadeLo ? (fadeHi - hz) / (fadeHi - fadeLo) : 1)
 
       let o = 0
       for (const s of model.sources) {
@@ -1498,100 +1522,91 @@
         const f0b = s.f0[Math.min(j + 1, F - 1)]
         const f0 = f0a && f0b ? f0a * (f0b / f0a) ** u : f0a || f0b
         const B = p.stretch < 0 ? s.B * (1 + p.stretch) : s.B + p.stretch * p.stretch * 2e-3
-        for (let k = 1; k <= MAX_HARMONICS; k++, o++) {
+        // The envelope is read at the harmonic number k · ratio^(1 − follow) / 2^shift.
+        const scale = ratio ** (1 - p.follow) / 2 ** p.shift
+        for (let k = 1; k <= perSource; k++, o++) {
           ampTarget[o] = 0
           if (!f0) continue
           const hz = ratio * f0 * stretch(k, B)
-          if (hz >= nyquistFade[1]) continue
-          // The envelope is read at hz / ratio^follow, scaled by the formant shift.
-          const h = (k * ratio ** (1 - p.follow)) / 2 ** p.shift
+          if (hz >= fadeHi) continue
+          const h = k * scale
           if (h > s.K + 1) continue
-          const lo = Math.max(1, Math.floor(h))
+          const lo = clamp(Math.floor(h), 1, s.K)
           const hi = Math.min(s.K, lo + 1)
           const w = clamp(h - lo, 0, 1)
-          let a = valueAt(s.amp, s.K, j, u, lo - 1)
-          const b = valueAt(s.amp, s.K, j, u, hi - 1)
-          a = hi === lo ? a : a + (b - a) * w
-          if (h > s.K) a = a + (FLOOR_DB - a) * (h - s.K)
+          let a = valueAt(s.amp, s.K, taps, lo - 1)
+          if (hi !== lo) a += (valueAt(s.amp, s.K, taps, hi - 1) - a) * w
+          if (h > s.K) a += (FLOOR_DB - a) * (h - s.K)
           if (a <= FLOOR_DB + 1) continue
-          const d =a + attackDb + velocityDb + (p.bright + velocityTilt) * Math.log2(Math.max(hz / (ratio * f0), 1)) + (p.tone > 0 ? dB(1 - p.tone) : 0)
-          let g = fromDb(d)
-          if (hz > nyquistFade[0]) g *= (nyquistFade[1] - hz) / (nyquistFade[1] - nyquistFade[0])
-          ampTarget[o] = g
+          const d = a + attackDb + velocityDb + tilt * Math.log2(stretch(k, B)) + toneDb
+          ampTarget[o] = fromDb(d) * fade(hz)
           incr[o] = hz / rate
         }
       }
-      if (model.lanes) {
-        const { L, freq, amp } = model.lanes
-        const pivot = 500
+      if (L) {
+        const { freq, amp } = model.lanes
+        const row = laneEnv.subarray(j * NB, (j + 1) * NB)
+        const rowNext = laneEnv.subarray(Math.min(j + 1, F - 1) * NB, (Math.min(j + 1, F - 1) + 1) * NB)
         for (let l = 0; l < L; l++, o++) {
           ampTarget[o] = 0
           const fa = freq[j * L + l]
           const fb = freq[Math.min(j + 1, F - 1) * L + l]
           const f = fa * (fb / fa) ** u
-          const lowest = 40
-          const hz = ratio * f * (p.stretch ? (f / lowest) ** (0.05 * p.stretch) : 1)
-          if (hz >= nyquistFade[1]) continue
-          let a = valueAt(amp, L, j, u, l)
+          const hz = ratio * f * (p.stretch ? (f / 40) ** (0.05 * p.stretch) : 1)
+          if (hz >= fadeHi) continue
+          let a = valueAt(amp, L, taps, l)
           if (a <= FLOOR_DB + 1) continue
+          // Lane formant rule: move the amplitude along the band envelope's shape.
+          // (interpolated between the two breakpoints, so it never steps)
           if (p.follow < 1 || p.shift) {
-            // Lane formant rule: move the amplitude by the band envelope's slope.
-            const query = hz / ratio ** p.follow / 2 ** p.shift
-            const rowA = laneEnv.subarray(j * NB, (j + 1) * NB)
-            a += envelopeAt(rowA, query) - envelopeAt(rowA, f)
+            const q = hz / ratio ** p.follow / 2 ** p.shift
+            const now = envelopeAt(row, q) - envelopeAt(row, f)
+            a += now + (envelopeAt(rowNext, q) - envelopeAt(rowNext, f) - now) * u
           }
-          const d = a + attackDb + velocityDb + (p.bright + velocityTilt) * Math.log2(Math.max(hz, 20) / pivot) + (p.tone > 0 ? dB(1 - p.tone) : 0)
-          let g = fromDb(d)
-          if (hz > nyquistFade[0]) g *= (nyquistFade[1] - hz) / (nyquistFade[1] - nyquistFade[0])
-          ampTarget[o] = g
+          const d = a + attackDb + velocityDb + tilt * Math.log2(Math.max(hz, 20) / 500) + toneDb
+          ampTarget[o] = fromDb(d) * fade(hz)
           incr[o] = hz / rate
         }
       }
-      const pivotHz = model.sources.length && model.sources[0].f0[j] ? model.sources[0].f0[j] * ratio : 500
+      const pivot = S && model.sources[0].f0[j] ? model.sources[0].f0[j] * ratio : 500
+      const airDb = p.tone < 0 ? dB(1 + p.tone) : 0
       for (let b = 0; b < NB; b++) {
         const band = svf[b]
         if (!band.on) continue
-        const d = valueAt(model.noise, NB, j, u, b)
-        const centre = bandCentre(b) * noiseRatio
-        const tilt = (p.bright + velocityTilt) * Math.log2(Math.max(centre / pivotHz, 1e-3))
-        band.gainTarget = d <= FLOOR_DB + 1 ? 0 : fromDb(d + attackDb + velocityDb + Math.max(tilt, -60) + (p.tone < 0 ? dB(1 + p.tone) : 0)) * band.norm
+        const d = valueAt(model.noise, NB, taps, b)
+        const c = bandCentre(b) * noiseRatio
+        band.gainTarget = d <= FLOOR_DB + 1 ? 0 : fromDb(d + attackDb + velocityDb + Math.max(tilt * Math.log2(Math.max(c / pivot, 1e-3)), -60) + airDb) * band.norm
       }
 
       // ── Audio ──
       for (let i = 0; i < n; i++) {
-        const u2 = (i + 1) / n
+        const ramp = (i + 1) / n
         let sum = 0
-        for (let q = 0; q < o; q++) {
-          const a = ampNow[q] + (ampTarget[q] - ampNow[q]) * u2
-          if (a === 0) continue
-          sum += a * Math.sin(2 * Math.PI * phase[q])
+        for (let q = 0; q < oscCount; q++) {
+          sum += (ampNow[q] + (ampTarget[q] - ampNow[q]) * ramp) * Math.sin(2 * Math.PI * phase[q])
           phase[q] += incr[q]
-          if (phase[q] >= 1) phase[q] -= 1
+          phase[q] -= Math.floor(phase[q] + 0.5)
         }
-        const white = random()
+        const x0 = white()
         for (let b = 0; b < NB; b++) {
           const band = svf[b]
           if (!band.on) continue
-          const gain = band.gainNow + (band.gainTarget - band.gainNow) * u2
           // Two trapezoidal SVFs (Simper), band-pass outputs normalised to unity peak.
-          const g = band.g
-          const k = band.k
-          const a1 = band.a1
-          const s = band.s
-          let v1 = a1 * (s[0] + g * (white - s[1]))
+          const { g, k, a1, s } = band
+          let v1 = a1 * (s[0] + g * (x0 - s[1]))
           let v2 = s[1] + g * v1
           s[0] = 2 * v1 - s[0]
           s[1] = 2 * v2 - s[1]
-          const x = k * v1
-          v1 = a1 * (s[2] + g * (x - s[3]))
+          const x1 = k * v1
+          v1 = a1 * (s[2] + g * (x1 - s[3]))
           v2 = s[3] + g * v1
           s[2] = 2 * v1 - s[2]
           s[3] = 2 * v2 - s[3]
-          sum += gain * k * v1
+          sum += (band.gainNow + (band.gainTarget - band.gainNow) * ramp) * k * v1
         }
         out[start + i] = sum
       }
-      for (let q = 0; q < o; q++) ampNow[q] = ampTarget[q]
+      for (let q = 0; q < oscCount; q++) ampNow[q] = ampTarget[q]
       for (const band of svf) band.gainNow = band.gainTarget
     }
     return out

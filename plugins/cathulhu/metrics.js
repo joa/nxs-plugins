@@ -169,23 +169,23 @@
     return counted ? sum / counted : 0
   }
 
-  /** RMS envelope with `ms`-long blocks, one value per block. */
-  function envelope(x, rate, ms = 2) {
-    const block = Math.max(1, Math.round((rate * ms) / 1000))
-    const out = new Float64Array(Math.ceil(x.length / block))
+  /** Sliding RMS over `ms`, sampled every `step` ms. */
+  function envelope(x, rate, ms = 2, step = 0.25) {
+    const width = Math.max(1, Math.round((rate * ms) / 1000))
+    const stride = Math.max(1, Math.round((rate * step) / 1000))
+    const out = new Float64Array(Math.max(1, Math.floor((x.length - width) / stride) + 1))
     for (let b = 0; b < out.length; b++) {
       let s = 0
-      const end = Math.min(x.length, (b + 1) * block)
-      for (let i = b * block; i < end; i++) s += x[i] * x[i]
-      out[b] = Math.sqrt(s / (end - b * block))
+      for (let i = b * stride; i < b * stride + width; i++) s += x[i] * x[i]
+      out[b] = Math.sqrt(s / width)
     }
-    return { values: out, ms: (block / rate) * 1000 }
+    return { values: out, ms: (stride / rate) * 1000 }
   }
 
   /**
-   * Attack time in ms: the 10 % → 90 % rise of the 2 ms RMS envelope towards its first
-   * maximum (the first block within 1 dB of the global peak), with linear
-   * interpolation between blocks.
+   * Attack time in ms: the 10 % → 90 % rise of the 2 ms sliding RMS towards its first
+   * maximum (found by climbing from the first point within 1 dB of the global peak),
+   * with linear interpolation between points.
    */
   function attackTime(x, rate) {
     const { values, ms } = envelope(x, rate)
@@ -193,6 +193,7 @@
     for (const v of values) peak = Math.max(peak, v)
     if (peak === 0) return 0
     let top = values.findIndex((v) => v >= peak * 0.891)
+    while (top + 1 < values.length && values[top + 1] >= values[top]) top++
     const level = (fraction) => {
       const target = values[top] * fraction
       for (let i = 0; i <= top; i++) {
