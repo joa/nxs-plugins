@@ -207,7 +207,7 @@ test("CPU: 8 voices on the heaviest models stay under 12 % (block 4096) and 18 %
     const bytes = L.encode(heaviest(kind))
     lines.push(`  ${name}`)
     for (const block of [4096, 1]) {
-      const plugin = await bareInstance(bytes, { Blur: +(process.env.BLUR ?? 0.5), Hold: 1, "Formant Follow": 0.5, Brightness: 2 })
+      const plugin = await bareInstance(bytes, { Blur: 0.5, Hold: 1, "Formant Follow": 0.5, Brightness: 2 })
       for (const key of [36, 40, 43, 47, 50, 53, 57, 60]) plugin.dsp.noteOn(key, 100)
       cpuPercent(plugin, block, 0.5) // warm up the JIT
       const measured = Math.min(...[0, 1, 2].map(() => cpuPercent(plugin, block, 1.5)))
