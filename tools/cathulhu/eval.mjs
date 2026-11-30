@@ -132,28 +132,28 @@ function lowAnchor(x, rate) {
 
 const DEFAULT_PARAMS = { 0: 0, 11: 0 } // Volume 0 dB, Hold off: the model plays its own life
 /** Plays a learned model through the packed wasm: `key` held for `seconds`. */
-async function play(bytes, key, velocity, seconds, values = {}) {
-  const plugin = await loadPlugin(FMX, { sampleRate: RATE, state: { cathulhu: 1, model: L.toBase64(bytes) }, values: { ...DEFAULT_PARAMS, ...values } })
+async function play(bytes, key, velocity, seconds, values = {}, rate = RATE) {
+  const plugin = await loadPlugin(FMX, { sampleRate: rate, state: { cathulhu: 1, model: L.toBase64(bytes) }, values: { ...DEFAULT_PARAMS, ...values } })
   plugin.noteOn(key, velocity)
-  return plugin.render(Math.round(seconds * RATE))[0]
+  return plugin.render(Math.round(seconds * rate))[0]
 }
 
 /** Every metric of design §9 for a candidate against a reference (level-matched, common span). */
-async function measure(reference, candidate, { f0 = true } = {}) {
+async function measure(reference, candidate, { f0 = true, rate = RATE } = {}) {
   // Both start at their onset (the first sample within 60 dB of the peak, less 2 ms):
   // the learner trims leading silence, the recordings and the sampler don't.
   const onset = (x) => {
     let peak = 0
     for (const s of x) peak = Math.max(peak, Math.abs(s))
     const i = x.findIndex((s) => Math.abs(s) >= peak * 1e-3)
-    return Math.max(0, i - Math.round(0.002 * RATE))
+    return Math.max(0, i - Math.round(0.002 * rate))
   }
   const ref = reference.subarray(onset(reference))
   const can = candidate.subarray(onset(candidate))
   const n = Math.min(ref.length, can.length)
   const r = ref.subarray(0, n)
   const c = M.levelMatch(r, can.subarray(0, n))
-  const out = { mrstft: M.mrstft(r, c), lsd: M.lsd(r, c), attack: Math.abs(M.attackTime(r, RATE) - M.attackTime(c, RATE)), smear: Math.abs(M.smear(r, RATE, 1000) - M.smear(c, RATE, 1000)) }
+  const out = { mrstft: M.mrstft(r, c), lsd: M.lsd(r, c), attack: Math.abs(M.attackTime(r, rate) - M.attackTime(c, rate)), smear: Math.abs(M.smear(r, rate, rate > 20000 ? 2000 : 1000) - M.smear(c, rate, rate > 20000 ? 2000 : 1000)) }
   if (f0) out.f0 = await f0Error(r, c)
   return out
 }
@@ -427,15 +427,18 @@ async function velocity() {
       for (const to of group) {
         if (to === from) continue
         const target = audio(to.name)
-        const y = await play(result.bytes, Math.round(69 + 12 * Math.log2(result.model.rootHz / 440)), to.velocity, target.length / RATE)
+        const key = Math.round(69 + 12 * Math.log2(result.model.rootHz / 440))
+        const y = await play(result.bytes, key, to.velocity, target.length / RATE)
+        // The same model with Vel→Bright at 0: does the measured tilt help at all?
+        const flat = await play(result.bytes, key, to.velocity, target.length / RATE, { 13: 0 })
         // The gain-only sampler: the learned recording, rescaled (level matching does that).
-        rows.push({ instrument, from: from.velocity, to: to.velocity, c: M.lsd(target, M.levelMatch(target, y)), s: M.lsd(target, M.levelMatch(target, x)) })
+        rows.push({ instrument, from: from.velocity, to: to.velocity, c: M.lsd(target, M.levelMatch(target, y)), c0: M.lsd(target, M.levelMatch(target, flat)), s: M.lsd(target, M.levelMatch(target, x)) })
       }
       process.stdout.write(".")
     }
   }
   writeFileSync(`${RESULTS}/velocity.json`, JSON.stringify(rows, null, 2))
-  console.log(`\nvelocity: n ${rows.length}, LSD Cathulhu ${fmt(median(rows.map((r) => r.c)))} vs gain-only ${fmt(median(rows.map((r) => r.s)))} dB, wins ${share(rows, (r) => r.c < r.s)}`)
+  console.log(`\nvelocity: n ${rows.length}, LSD Cathulhu ${fmt(median(rows.map((r) => r.c)))} vs gain-only ${fmt(median(rows.map((r) => r.s)))} dB, wins ${share(rows, (r) => r.c < r.s)}; Vel→Bright off ${fmt(median(rows.map((r) => r.c0)))} dB (tilt helps in ${share(rows, (r) => r.c < r.c0)})`)
 }
 
 const SHAPES = [
@@ -476,7 +479,7 @@ async function chords(limit = 40) {
   for (const c of picked) {
     const names = (d) => c.shape.map((s) => note(c.instrument, c.root + s + d, c.velocity)?.name)
     const x = mixNotes(names(0))
-    const apart = await learnNote(x, { tier: "C" })
+    const apart = await learnNote(x, { tier: "C", chord: "apart" })
     const one = await learnNote(x, { tier: "C", chord: "one" })
     const natural = apart.features
     const found = apart.model.sources.map((s) => s.rootHz)
@@ -542,10 +545,136 @@ async function mallets() {
   )
 }
 
+// ── N and G gates ─────────────────────────────────────────────────────────────
+
+/** Onset times (s): spectral flux peaks on a 1024-point STFT, hop 128, as in learn.js. */
+function onsetTimes(x, rate) {
+  const size = 1024
+  const hop = 128
+  const { frames, bins, mag } = M.stft(x, size, hop)
+  const flux = new Float64Array(frames)
+  for (let f = 1; f < frames; f++) {
+    let s = 0
+    for (let k = 0; k < bins; k++) {
+      const d = Math.log10(mag[f * bins + k] + 1e-9) - Math.log10(mag[(f - 1) * bins + k] + 1e-9)
+      if (d > 0) s += d * mag[f * bins + k]
+    }
+    flux[f] = s
+  }
+  const peak = Math.max(...flux)
+  const out = []
+  for (let f = 1; f + 1 < frames; f++) {
+    if (flux[f] < flux[f - 1] || flux[f] < flux[f + 1] || flux[f] < 0.15 * peak) continue
+    const local = median(Array.from(flux.subarray(Math.max(0, f - 40), f + 40)))
+    if (flux[f] > 2.5 * local && (!out.length || (f * hop) / rate - out[out.length - 1] > 0.05)) out.push(((f * hop) / rate))
+  }
+  return out
+}
+
+/** Median |Δt| (ms) from each reference onset to the nearest candidate onset, and how many are within 10 ms. */
+function onsetError(reference, candidate, rate) {
+  const a = onsetTimes(reference, rate)
+  const b = onsetTimes(candidate, rate)
+  if (!a.length || !b.length) return { median: NaN, within: 0, count: a.length }
+  const d = a.map((t) => Math.min(...b.map((u) => Math.abs(u - t))) * 1000)
+  return { median: median(d), within: d.filter((v) => v <= 10).length, count: a.length }
+}
+
+/** Synthetic hits: noise bursts with known band shapes and decays, some with body modes. */
+async function hits() {
+  const rows = []
+  let seed = 7
+  const random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)
+  for (let i = 0; i < 20; i++) {
+    const n = Math.round(0.8 * RATE)
+    const x = new Float32Array(n)
+    const decay = 20 + 60 * random()
+    // White noise through a resonant band, plus up to two decaying modes.
+    const centre = 300 + 4000 * random()
+    const q = 0.7 + 2 * random()
+    const w0 = (2 * Math.PI * centre) / RATE
+    const alpha = Math.sin(w0) / (2 * q)
+    const [b0, a1, a2] = [alpha / (1 + alpha), (-2 * Math.cos(w0)) / (1 + alpha), (1 - alpha) / (1 + alpha)]
+    let [x1, x2, y1, y2] = [0, 0, 0, 0]
+    const modes = Array.from({ length: i % 3 }, () => ({ hz: 80 + 400 * random(), amp: 0.3 * random(), decay: 10 + 30 * random() }))
+    for (let k = 0; k < n; k++) {
+      const t = k / RATE
+      const white = random() * 2 - 1
+      const y = b0 * white - b0 * x2 - a1 * y1 - a2 * y2
+      x2 = x1
+      x1 = white
+      y2 = y1
+      y1 = y
+      let s = y * Math.min(1, t / 0.001) * 10 ** ((-decay * t) / 20)
+      for (const m of modes) s += m.amp * Math.sin(2 * Math.PI * m.hz * t) * Math.min(1, t / 0.001) * 10 ** ((-m.decay * t) / 20)
+      x[k] = s
+    }
+    const learned = await learnNote(x)
+    const prepared = learned.prepared.x
+    const y = await play(learned.bytes, 60, 100, prepared.length / RATE)
+    rows.push({ tier: learned.model.tier, ...prefix(await measure(prepared, y, { f0: false }), "c_"), ...prefix(await measure(prepared, lowAnchor(prepared, RATE), { f0: false }), "a_") })
+    process.stdout.write(".")
+  }
+  writeFileSync(`${RESULTS}/hits.json`, JSON.stringify(rows, null, 2))
+  console.log(
+    `\nN (synthetic hits): n ${rows.length}, tiers ${JSON.stringify(count(rows.map((r) => r.tier)))}; MR-STFT ${fmt(median(rows.map((r) => r.c_mrstft)))} vs anchor ${fmt(median(rows.map((r) => r.a_mrstft)))} (below ${share(rows, (r) => r.c_mrstft < r.a_mrstft)}); attack ${fmt(median(rows.map((r) => r.c_attack)))} ms; smear ${fmt(median(rows.map((r) => r.c_smear)))} ms`,
+  )
+}
+
+/** Loops and mixes at the root: NSynth sequences (known content) and FMA excerpts. */
+async function loops() {
+  const { held } = halves()
+  const rows = []
+  // Ten 10 s sequences of eight held-out notes, 1.25 s each with a 20 ms fade.
+  let seed = 11
+  const random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)
+  for (let s = 0; s < 10; s++) {
+    const instrument = held[Math.floor(random() * held.length)]
+    const notes = byInstrument.get(instrument)
+    const out = new Float32Array(10 * RATE)
+    const piece = Math.round(1.25 * RATE)
+    for (let i = 0; i < 8; i++) {
+      const n = notes[Math.floor(random() * notes.length)]
+      const x = audio(n.name)
+      let peak = 0
+      for (let k = 0; k < piece; k++) peak = Math.max(peak, Math.abs(x[k]))
+      for (let k = 0; k < piece; k++) out[i * piece + k] = (x[k] / (peak || 1)) * 0.5 * Math.min(1, (piece - k) / (0.02 * RATE))
+    }
+    rows.push(await loopRow(`sequence ${s} (${instrument})`, out, RATE))
+    process.stdout.write(".")
+  }
+  const dir = `${DATA}/loops`
+  for (const file of existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".wav")).sort() : []) {
+    const { samples, rate } = readWav(`${dir}/${file}`)
+    rows.push(await loopRow(`FMA ${file}`, samples, rate))
+    process.stdout.write(".")
+  }
+  writeFileSync(`${RESULTS}/loops.json`, JSON.stringify(rows, null, 2))
+  for (const kind of ["sequence", "FMA"]) {
+    const list = rows.filter((r) => r.name.startsWith(kind))
+    if (!list.length) continue
+    console.log(
+      `\nG ${kind}: n ${list.length}, tiers ${JSON.stringify(count(list.map((r) => r.tier)))}; MR-STFT ${fmt(median(list.map((r) => r.c_mrstft)))} vs 1.5 × anchor ${fmt(1.5 * median(list.map((r) => r.a_mrstft)))} (below 1.5 × anchor ${share(list, (r) => r.c_mrstft < 1.5 * r.a_mrstft)}); LSD ${fmt(median(list.map((r) => r.c_lsd)))} dB (≤ 10: ${share(list, (r) => r.c_lsd <= 10)}); onsets ${fmt(median(list.map((r) => r.onsets.median)))} ms median, ${list.reduce((s, r) => s + r.onsets.within, 0)}/${list.reduce((s, r) => s + r.onsets.count, 0)} within 10 ms; ε ${fmt(median(list.map((r) => r.epsilon)), 1)} dB, ${fmt(median(list.map((r) => r.bytes)), 0)} B`,
+    )
+  }
+}
+
+async function loopRow(name, x, rate) {
+  const learned = await L.learn(x, rate, { passes: 8 })
+  const prepared = learned.prepared.x
+  const key = Math.round(69 + 12 * Math.log2(learned.model.rootHz / 440))
+  const y = await play(learned.bytes, key, 100, prepared.length / rate, {}, rate)
+  // The model plays at the key nearest its root; a non-integer root is off by < 50 cents,
+  // so the reference is the model's own root pitch: play exactly at the root ratio.
+  const c = await measure(prepared, y, { f0: false, rate })
+  const a = await measure(prepared, lowAnchor(prepared, rate), { f0: false, rate })
+  return { name, tier: learned.model.tier, bytes: learned.bytes.length, epsilon: learned.epsilon, ...prefix(c, "c_"), ...prefix(a, "a_"), onsets: onsetError(prepared, M.levelMatch(prepared, y), rate) }
+}
+
 export { audio, byInstrument, halves, lowAnchor, measure, midiHz, note, play, sampler }
 
 const [command, arg] = process.argv.slice(2)
-const commands = { split, fit, fitvelocity: fitVelocityOnly, notes: () => notes(arg ? +arg : Infinity), velocity, chords: () => chords(arg ? +arg : 40), mallets }
+const commands = { hits, loops, split, fit, fitvelocity: fitVelocityOnly, notes: () => notes(arg ? +arg : Infinity), velocity, chords: () => chords(arg ? +arg : 40), mallets }
 const main = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 if (main && commands[command]) await commands[command]()
 else if (main && command) console.error(`unknown command ${command}`)

@@ -27,25 +27,32 @@ const BAND_GROUPS: usize = NB / 4;
 pub const VELOCITY_GAIN_EXPONENT: f32 = 1.0;
 pub const VELOCITY_TILT_PER_6DB: f32 = 0.47;
 
-/// sin(2πq) for q in [−0.5, 0.5]: an odd degree-11 polynomial, fitted for minimum
-/// maximum error (9.7e-8, −140 dB; about −120 dB in f32 arithmetic).
-const SINE: [f32; 6] = [
-    6.283_182_8,
-    -41.341_42,
-    81.596_14,
-    -76.579_674,
-    41.203_682,
-    -12.268_762,
-];
+/// sin(2πq) for q in [−0.5, 0.5]: an odd degree-9 polynomial, fitted for minimum
+/// maximum error (6e-6, −104.5 dB). Degree 11 reached −140 dB but cost two more
+/// operations per four oscillators, about a tenth of the voice loop.
+const SINE: [f32; 5] = [6.283_054, -41.331_12, 81.365_47, -74.470_79, 32.768_53];
 
 #[inline(always)]
 fn sine4(q: F4) -> F4 {
     let q2 = q * q;
-    let mut p = F4::splat(SINE[5]);
-    for &c in SINE[..5].iter().rev() {
+    let mut p = F4::splat(SINE[4]);
+    for &c in SINE[..4].iter().rev() {
         p = p * q2 + F4::splat(c);
     }
     p * q
+}
+
+/// 2^x for the amplitude path (relative error 2e-7): exponent bits plus a degree-5
+/// polynomial on the fraction. Frequencies never go through it.
+#[inline(always)]
+fn exp2(x: f32) -> f32 {
+    let x = x.clamp(-126.0, 126.0);
+    let whole = x.floor();
+    let t = x - whole;
+    let p = 1.0
+        + t * (0.693_156_2
+            + t * (0.240_134_9 + t * (0.055_869_54 + t * (0.008_947_277 + t * 0.001_892_067))));
+    p * f32::from_bits(((whole as i32 + 127) as u32) << 23)
 }
 
 /// Scalar version, for tests.
@@ -144,6 +151,9 @@ pub struct Voice {
     step: [F4; GROUPS],
     target: [f32; MAX_HARMONICS],
     groups: usize,
+    /// Groups with sound in this chunk; the rest are skipped (their phases restart
+    /// from `phase64` next chunk anyway).
+    live: [bool; GROUPS],
     bands: [BandGroup; BAND_GROUPS],
     band_targets: [f32; NB],
     left: usize,
@@ -176,6 +186,7 @@ impl Default for Voice {
             step: [F4::default(); GROUPS],
             target: [0.0; MAX_HARMONICS],
             groups: 0,
+            live: [false; GROUPS],
             bands: [BandGroup::default(); BAND_GROUPS],
             band_targets: [0.0; NB],
             left: 0,
@@ -208,22 +219,40 @@ fn db(x: f32) -> f32 {
     if x > 0.0 { 20.0 * x.log10() } else { FLOOR_DB }
 }
 
+/// 10^(d/20), with silence at the floor.
 fn from_db(d: f32) -> f32 {
-    if d <= FLOOR_DB { 0.0 } else { 10f32.powf(d / 20.0) }
+    if d <= FLOOR_DB {
+        0.0
+    } else {
+        exp2(d * 0.166_096_4)
+    }
 }
 
-/// A band envelope's value at `hz`, interpolated between band centres on log f.
-fn envelope_at(row: &[f32], centres: &[f32; NB], hz: f32) -> f32 {
+/// Where `hz` falls between the band centres, on log f: (band, fraction towards the
+/// next). Located once and read on several envelope rows.
+fn envelope_point(tables: &Tables, hz: f32) -> (usize, f32) {
+    let centres = &tables.centres;
     if hz <= centres[0] {
-        return row[0];
+        return (0, 0.0);
     }
-    for b in 0..NB - 1 {
-        if hz <= centres[b + 1] {
-            let u = (hz / centres[b]).ln() / (centres[b + 1] / centres[b]).ln();
-            return row[b] + (row[b + 1] - row[b]) * u;
-        }
+    let b = centres[1..].partition_point(|&c| c < hz);
+    if b >= NB - 1 {
+        return (NB - 1, 0.0);
     }
-    row[NB - 1]
+    (
+        b,
+        (hz.ln() - tables.log_centres[b]) * tables.inverse_spans[b],
+    )
+}
+
+/// A band envelope's value at a located point.
+#[inline(always)]
+fn envelope_at(row: &[f32], (b, u): (usize, f32)) -> f32 {
+    if b + 1 < NB {
+        row[b] + (row[b + 1] - row[b]) * u
+    } else {
+        row[b]
+    }
 }
 
 /// Constants for every voice at one sample rate.
@@ -231,22 +260,44 @@ pub struct Tables {
     pub rate: f32,
     edges: [f32; NB + 1],
     centres: [f32; NB],
+    log_centres: [f32; NB],
+    /// 1 / ln(centre[b + 1] / centre[b]).
+    inverse_spans: [f32; NB],
+    /// log2(k) for harmonic k (index k), for the brightness tilt.
+    log2_k: [f32; MAX_HARMONICS + 1],
 }
 
 impl Tables {
     pub fn new(rate: f32) -> Self {
         let edges = band_edges();
+        let centres: [f32; NB] = core::array::from_fn(|b| (edges[b] * edges[b + 1]).sqrt());
         Self {
             rate,
             edges,
-            centres: core::array::from_fn(|b| (edges[b] * edges[b + 1]).sqrt()),
+            centres,
+            log_centres: core::array::from_fn(|b| centres[b].ln()),
+            inverse_spans: core::array::from_fn(|b| {
+                if b + 1 < NB {
+                    1.0 / (centres[b + 1] / centres[b]).ln()
+                } else {
+                    0.0
+                }
+            }),
+            log2_k: core::array::from_fn(|k| if k == 0 { 0.0 } else { (k as f32).log2() }),
         }
     }
 }
 
 impl Voice {
     /// Starts a note. `ratio` is the pitch ratio against the model's root.
-    pub fn start(&mut self, model: &Model, settings: &Settings, tables: &Tables, ratio: f64, seed: u32) {
+    pub fn start(
+        &mut self,
+        model: &Model,
+        settings: &Settings,
+        tables: &Tables,
+        ratio: f64,
+        seed: u32,
+    ) {
         let fresh = !self.envelope.is_active();
         self.ratio = ratio;
         self.noise_ratio = (ratio as f32).powf(settings.noise_follow);
@@ -295,7 +346,8 @@ impl Voice {
                 let stage = (hi - lo) / 0.6436;
                 g[i] = (core::f32::consts::PI * fc / rate).tan();
                 k[i] = stage / fc;
-                norm[i] = (rate / (2.0 * core::f32::consts::FRAC_PI_4 * stage)).sqrt() * 3f32.sqrt();
+                norm[i] =
+                    (rate / (2.0 * core::f32::consts::FRAC_PI_4 * stage)).sqrt() * 3f32.sqrt();
             }
             let a1: [f32; 4] = core::array::from_fn(|i| 1.0 / (1.0 + g[i] * (g[i] + k[i])));
             group.g = g.into();
@@ -320,7 +372,16 @@ impl Voice {
 
     /// Adds this voice into `out`.
     #[allow(clippy::too_many_arguments)]
-    pub fn render(&mut self, out: &mut [f32], model: &Model, settings: &Settings, tables: &Tables, adsr: &Adsr, velocity_db: f32, wobble: Wobble) {
+    pub fn render(
+        &mut self,
+        out: &mut [f32],
+        model: &Model,
+        settings: &Settings,
+        tables: &Tables,
+        adsr: &Adsr,
+        velocity_db: f32,
+        wobble: Wobble,
+    ) {
         let mut i = 0;
         let mut energy = 0.0;
         while i < out.len() {
@@ -331,6 +392,9 @@ impl Voice {
             for sample in &mut out[i..i + n] {
                 let mut sum = F4::default();
                 for g in 0..self.groups {
+                    if !self.live[g] {
+                        continue;
+                    }
                     // Step first: the ramp reaches its target on the chunk's last sample (as learn.js).
                     self.amp[g] = self.amp[g] + self.step[g];
                     sum = sum + self.amp[g] * sine4(self.phase[g]);
@@ -367,7 +431,15 @@ impl Voice {
     }
 
     /// One control update: model time, then targets for every oscillator and band.
-    fn control(&mut self, model: &Model, s: &Settings, tables: &Tables, velocity_db: f32, wobble: Wobble) {
+    #[allow(clippy::needless_range_loop)] // k is the harmonic number, not just an index
+    fn control(
+        &mut self,
+        model: &Model,
+        s: &Settings,
+        tables: &Tables,
+        velocity_db: f32,
+        wobble: Wobble,
+    ) {
         let rate = tables.rate;
         let n = CONTROL;
         // Land exactly on the targets, and move every phase a whole chunk on in f64.
@@ -409,7 +481,11 @@ impl Voice {
         }
         let last = model.frames - 1;
         let next = (j + 1).min(last);
-        let attack_db = if tau < 0.05 { s.attack * 12.0 * (1.0 - tau / 0.05) } else { 0.0 };
+        let attack_db = if tau < 0.05 {
+            s.attack * 12.0 * (1.0 - tau / 0.05)
+        } else {
+            0.0
+        };
         let tone_db = if s.tone > 0.0 { db(1.0 - s.tone) } else { 0.0 };
         let air_db = if s.tone < 0.0 { db(1.0 + s.tone) } else { 0.0 };
         let velocity_tilt = VELOCITY_TILT_PER_6DB * s.velocity_bright * (velocity_db / 6.0);
@@ -419,20 +495,34 @@ impl Voice {
         let rate64 = rate as f64;
         let fade_lo = 0.4 * rate64;
         let fade_hi = 0.45 * rate64;
-        let fade = |hz: f64| if hz > fade_lo { ((fade_hi - hz) / (fade_hi - fade_lo)) as f32 } else { 1.0 };
+        let fade = |hz: f64| {
+            if hz > fade_lo {
+                ((fade_hi - hz) / (fade_hi - fade_lo)) as f32
+            } else {
+                1.0
+            }
+        };
         let u64 = u as f64;
 
         self.target.fill(0.0);
         let mut o = 0;
         let sources = model.source_count;
-        if sources > 0 {
-            let per_source = MAX_HARMONICS / sources;
+        if let Some(per_source) = MAX_HARMONICS.checked_div(sources) {
             let scale = (self.ratio.powf(1.0 - s.follow as f64) / 2f64.powf(s.shift as f64)) as f32;
             for (si, source) in model.sources[..sources].iter().enumerate() {
                 let at = si * MAX_FRAMES;
                 let (f0a, f0b) = (model.f0[at + j], model.f0[at + next]);
-                let f0 = if f0a > 0.0 && f0b > 0.0 { f0a * (f0b / f0a).powf(u64) } else { f0a.max(f0b) };
-                let b = (if s.stretch < 0.0 { source.b * (1.0 + s.stretch) } else { source.b + s.stretch * s.stretch * 2e-3 }) as f64;
+                // Linear in Hz between breakpoints (≤ 255 ms apart), as learn.js.
+                let f0 = if f0a > 0.0 && f0b > 0.0 {
+                    f0a + (f0b - f0a) * u64
+                } else {
+                    f0a.max(f0b)
+                };
+                let b = (if s.stretch < 0.0 {
+                    source.b * (1.0 + s.stretch)
+                } else {
+                    source.b + s.stretch * s.stretch * 2e-3
+                }) as f64;
                 let amps = &model.amps[source.amp_at..];
                 let kk = source.k as f32;
                 for k in 1..=per_source {
@@ -440,7 +530,11 @@ impl Voice {
                     if f0 <= 0.0 {
                         continue;
                     }
-                    let factor = k as f64 * (1.0 + b * (k * k) as f64).sqrt();
+                    let factor = if b == 0.0 {
+                        k as f64
+                    } else {
+                        k as f64 * (1.0 + b * (k * k) as f64).sqrt()
+                    };
                     let hz = ratio * f0 * factor;
                     if hz >= fade_hi {
                         continue;
@@ -462,7 +556,12 @@ impl Voice {
                     if a <= FLOOR_DB + 1.0 {
                         continue;
                     }
-                    let d = a + attack_db + velocity_db + tilt * (factor as f32).log2() + tone_db;
+                    let octaves = if b == 0.0 {
+                        tables.log2_k[k]
+                    } else {
+                        (factor as f32).log2()
+                    };
+                    let d = a + attack_db + velocity_db + tilt * octaves + tone_db;
                     self.target[slot] = from_db(d) * fade(hz);
                     self.increments64[slot] = hz / rate64;
                 }
@@ -470,16 +569,30 @@ impl Voice {
             }
         }
         let lanes = model.lanes;
-        if lanes > 0 && matches!(model.tier, Tier::Inharmonic | Tier::Noisy | Tier::Generic | Tier::ChordAsOne) {
+        if lanes > 0
+            && matches!(
+                model.tier,
+                Tier::Inharmonic | Tier::Noisy | Tier::Generic | Tier::ChordAsOne
+            )
+        {
             let row = &model.lane_env[j * NB..(j + 1) * NB];
             let row_next = &model.lane_env[next * NB..(next + 1) * NB];
             let amps = &model.amps[model.lane_at..];
             let follow = self.ratio.powf(s.follow as f64) * 2f64.powf(s.shift as f64);
             for l in 0..lanes.min(MAX_HARMONICS - o) {
                 let slot = o + l;
-                let (fa, fb) = (model.lane_freq[j * lanes + l], model.lane_freq[next * lanes + l]);
-                let f = fa * (fb / fa).powf(u64);
-                let hz = ratio * f * if s.stretch != 0.0 { (f / 40.0).powf(0.05 * s.stretch as f64) } else { 1.0 };
+                let (fa, fb) = (
+                    model.lane_freq[j * lanes + l],
+                    model.lane_freq[next * lanes + l],
+                );
+                let f = fa + (fb - fa) * u64;
+                let hz = ratio
+                    * f
+                    * if s.stretch != 0.0 {
+                        (f / 40.0).powf(0.05 * s.stretch as f64)
+                    } else {
+                        1.0
+                    };
                 if hz >= fade_hi {
                     continue;
                 }
@@ -489,12 +602,19 @@ impl Voice {
                 }
                 if s.follow < 1.0 || s.shift != 0.0 {
                     // Interpolated between the two breakpoints, so it never steps.
-                    let (q, at) = ((hz / follow) as f32, f as f32);
-                    let now = envelope_at(row, &tables.centres, q) - envelope_at(row, &tables.centres, at);
-                    let then = envelope_at(row_next, &tables.centres, q) - envelope_at(row_next, &tables.centres, at);
+                    let (q, at) = (
+                        envelope_point(tables, (hz / follow) as f32),
+                        envelope_point(tables, f as f32),
+                    );
+                    let now = envelope_at(row, q) - envelope_at(row, at);
+                    let then = envelope_at(row_next, q) - envelope_at(row_next, at);
                     a += now + (then - now) * u;
                 }
-                let d = a + attack_db + velocity_db + tilt * (hz.max(20.0) as f32 / 500.0).log2() + tone_db;
+                let d = a
+                    + attack_db
+                    + velocity_db
+                    + tilt * (hz.max(20.0) as f32 / 500.0).log2()
+                    + tone_db;
                 self.target[slot] = from_db(d) * fade(hz);
                 self.increments64[slot] = hz / rate64;
             }
@@ -507,18 +627,30 @@ impl Voice {
             let inc: [f32; 4] = core::array::from_fn(|i| self.increments64[g * 4 + i] as f32);
             let phase: [f32; 4] = core::array::from_fn(|i| self.phase64[g * 4 + i] as f32);
             self.step[g] = (F4::from(t) - self.amp[g]) * F4::splat(inv);
+            let [a, b, c, d] = self.amp[g].to_array();
+            self.live[g] =
+                t.iter().any(|&v| v != 0.0) || a != 0.0 || b != 0.0 || c != 0.0 || d != 0.0;
             self.incr[g] = inc.into();
             self.phase[g] = phase.into();
         }
 
-        let pivot = if sources > 0 && model.f0[j] > 0.0 { (model.f0[j] * self.ratio) as f32 } else { 500.0 };
+        let pivot = if sources > 0 && model.f0[j] > 0.0 {
+            (model.f0[j] * self.ratio) as f32
+        } else {
+            500.0
+        };
         for b in 0..NB {
             let d = taps.value(&model.noise, NB, last, b);
             let centre = tables.centres[b] * self.noise_ratio;
             self.band_targets[b] = if d <= FLOOR_DB + 1.0 || centre as f64 >= fade_hi {
                 0.0
             } else {
-                from_db(d + attack_db + velocity_db + (tilt * (centre / pivot).max(1e-3).log2()).max(-60.0) + air_db)
+                from_db(
+                    d + attack_db
+                        + velocity_db
+                        + (tilt * (centre / pivot).max(1e-3).log2()).max(-60.0)
+                        + air_db,
+                )
             };
         }
         for (gi, group) in self.bands.iter_mut().enumerate() {
@@ -541,12 +673,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_polynomial_sine_is_within_minus_110_db() {
+    fn the_polynomial_sine_is_within_minus_100_db() {
         let mut worst = 0.0_f32;
         for i in 0..=100_000 {
             let q = -0.5 + i as f32 / 100_000.0;
             worst = worst.max((sine(q) - (core::f32::consts::TAU * q).sin()).abs());
         }
-        assert!(worst < 3e-6, "max error {worst}");
+        assert!(worst < 1e-5, "max error {worst}");
     }
 }

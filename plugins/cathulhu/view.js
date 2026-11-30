@@ -10,7 +10,7 @@
   // State keys besides the model; the DSP reads only "model".
   const STATE_LIMIT = 65536
   const DECODE_RATE = 44100
-  const TIER_WORDS = { H: "a note", I: "a bell", C: "a chord", c: "a chord, as one sound", N: "a hit", G: "a texture" }
+  const TIER_WORDS = { H: "a note", I: "a bell", C: "a chord", c: "a chord", N: "a hit", G: "a texture" }
 
   const display = document.querySelector(".model")
   const canvas = display.querySelector("canvas")
@@ -57,7 +57,8 @@
     const lossText = message.querySelector(".loss")
     try {
       const result = await L.learn(audio.signal, audio.rate, {
-        tier,
+        tier: tier === "c" ? "C" : tier,
+        chord: tier === "C" ? "apart" : "one",
         progress: (f) => (bar().style.width = `${Math.round(100 * f)}%`),
         pause: () => new Promise((resolve) => setTimeout(resolve, 0)),
         onLoss: (history) => {
