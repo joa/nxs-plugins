@@ -9,6 +9,7 @@
 //! - every method works for any block size,
 //! - outputs stay finite for finite inputs.
 
+pub mod apu;
 pub mod biquad;
 pub mod blep;
 pub mod compressor;

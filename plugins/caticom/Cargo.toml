@@ -1,0 +1,18 @@
+[package]
+name = "nxs-caticom"
+description = "Caticom: an 8-voice chiptune instrument on a register-level Ricoh 2A03, with labelled modern departures (drive, crush, width, filter)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# rlib too, so the native budget tests in tests/ can drive the engine directly.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true
