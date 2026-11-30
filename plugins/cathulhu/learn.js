@@ -316,7 +316,7 @@
   }
 
   /** Fits B on the voiced frames by a grid search, re-fitting f0 per frame. */
-  function fitInharmonicity(frames, f0, voiced, rate) {
+  async function fitInharmonicity(frames, f0, voiced, rate, tick = async () => {}) {
     const candidates = [0]
     for (let e = -6; e <= -2.0001; e += 0.1) candidates.push(10 ** e)
     const used = []
@@ -341,6 +341,7 @@
     let best = 0
     let bestScore = score(0)
     for (const B of candidates) {
+      await tick()
       const s = score(B)
       if (s < bestScore * 0.98) {
         best = B
@@ -352,6 +353,7 @@
       let lo = Math.log10(best) - 0.1
       let hi = Math.log10(best) + 0.1
       for (let i = 0; i < 12; i++) {
+        await tick()
         const a = lo + (hi - lo) * 0.382
         const b = lo + (hi - lo) * 0.618
         if (score(10 ** a) < score(10 ** b)) hi = b
@@ -369,10 +371,12 @@
    * max(1.5 %, 1.5 bins); unclaimed peaks above −70 dB re the frame's loudest start new
    * tracks; a track ends after 2 missed frames. Returns tracks { start, freq[], amp[] }.
    */
-  function track(frames, binHz, minDb = -70) {
+  async function track(frames, binHz, minDb = -70, tick = async () => {}) {
     const tracks = []
     let live = []
-    frames.forEach((frame, f) => {
+    for (let f = 0; f < frames.length; f++) {
+      const frame = frames[f]
+      if (f % 64 === 0) await tick()
       const peaks = frame.peaks
       const claimed = new Uint8Array(peaks.length)
       let loudest = 0
@@ -426,7 +430,7 @@
         next.push({ start: f, freq: [p.freq], amp: [p.amp], last: p.amp, missed: 0 })
       })
       live = next
-    })
+    }
     for (const t of live) {
       for (let g = 0; g < t.missed; g++) {
         t.freq.pop()
@@ -686,11 +690,11 @@
     const totalPower = survey.frames.reduce((s, fr) => s + fr.total, 0)
 
     // Harmonic share E_H with one f0.
-    const fitted = hasPitch ? harmonicFit(survey, coarse, voicedYin, rate) : { B: 0, f0: new Float64Array(frames), power: 0, loose: 0, jumps: 0, fill: 0, fundamental: false, plateaus: 0 }
+    const fitted = hasPitch ? await harmonicFit(survey, coarse, voicedYin, rate, () => tick(0.45)) : { B: 0, f0: new Float64Array(frames), power: 0, loose: 0, jumps: 0, fill: 0, fundamental: false, plateaus: 0 }
     const harmonicShare = fitted.power / Math.max(totalPower, 1e-30)
 
     // The stable-sinusoid share E_S.
-    const surveyTracks = track(survey.frames, survey.binHz)
+    const surveyTracks = await track(survey.frames, survey.binHz, -70, () => tick(0.45))
     const stableShare = stablePower(surveyTracks, survey.binHz) / Math.max(totalPower, 1e-30)
 
     // Multi-f0 on the long-window average spectrum.
@@ -761,16 +765,20 @@
     let model = { spec: survey, tracks: surveyTracks, fitted }
     if (modelLength !== surveyLength) {
       const spec2 = await spectra(x, rate, hop, frames, modelLength, stage(0.55, 0.95))
-      model = { spec: spec2, tracks: tier === "H" || tier === "C" ? [] : track(spec2.frames, spec2.binHz), fitted: tier === "H" ? harmonicFit(spec2, coarse, voicedYin, rate) : fitted }
+      model = {
+        spec: spec2,
+        tracks: tier === "H" || tier === "C" ? [] : await track(spec2.frames, spec2.binHz, -70, () => tick(0.95)),
+        fitted: tier === "H" ? await harmonicFit(spec2, coarse, voicedYin, rate, () => tick(0.95)) : fitted,
+      }
     }
     void spec
     return { rate, hop, frames, x, spec: model.spec, pitch, f0: model.fitted.f0, B: model.fitted.B, tracks: model.tracks, poly, onsetFrames, level, features, tier }
   }
 
   /** f0 per frame and B from one spectrogram; the power the harmonics explain; jumps. */
-  function harmonicFit(spec, coarse, voiced, rate) {
+  async function harmonicFit(spec, coarse, voiced, rate, tick = async () => {}) {
     const frames = spec.frames.length
-    const B = fitInharmonicity(spec.frames, coarse, voiced, rate)
+    const B = await fitInharmonicity(spec.frames, coarse, voiced, rate, tick)
     const f0 = new Float64Array(frames)
     for (let f = 0; f < frames; f++) {
       if (!voiced[f]) continue
@@ -1141,41 +1149,64 @@
    * kept frames stays within `epsilon` dB RMS of every dropped frame. Onsets keep every
    * frame for 50 ms; gaps never exceed 255 ms.
    */
-  function thin(model, epsilon, onsetFrames = []) {
+  function thin(model, epsilon, onsetFrames = [], vectors = frameVectors(model)) {
     const F = model.times.length
-    const vectors = Array.from({ length: F }, (_, f) => frameVector(model, f).values)
     const dense = new Uint8Array(F)
     for (const o of [0, ...onsetFrames]) for (let f = o; f < Math.min(F, o + Math.round(0.05 / HOP_SECONDS)); f++) dense[f] = 1
+    const maxGap = Math.floor(0.255 / HOP_SECONDS)
+    // Does linear interpolation from a to c stay within ε of every frame between?
+    const fits = (a, c) => {
+      const va = vectors[a]
+      const vc = vectors[c]
+      for (let i = a + 1; i < c; i++) {
+        const u = (i - a) / (c - a)
+        const vi = vectors[i]
+        let s = 0
+        for (let j = 0; j < vi.length; j++) {
+          const d = vi[j] - (va[j] + (vc[j] - va[j]) * u)
+          s += d * d
+        }
+        if (s > epsilon * epsilon * vi.length) return false
+      }
+      return true
+    }
     const keep = [0]
     let a = 0
-    const maxGap = Math.floor(0.255 / HOP_SECONDS)
     while (a < F - 1) {
       let b = a + 1
       if (!dense[a]) {
-        for (let c = a + 2; c < F && c - a <= maxGap; c++) {
-          if (dense[c - 1]) break
-          let ok = true
-          for (let i = a + 1; i < c && ok; i++) {
-            const u = (i - a) / (c - a)
-            let s = 0
-            const va = vectors[a]
-            const vc = vectors[c]
-            const vi = vectors[i]
-            for (let j = 0; j < vi.length; j++) {
-              const d = vi[j] - (va[j] + (vc[j] - va[j]) * u)
-              s += d * d
-            }
-            if (Math.sqrt(s / vi.length) > epsilon) ok = false
+        // The furthest reachable frame: the first dense frame, the gap limit or the end.
+        let limit = a + 1
+        while (limit + 1 < F && limit + 1 - a <= maxGap && !dense[limit]) limit++
+        // Grow the gap by doubling, then bisect between the last fit and the first miss.
+        let good = a + 1
+        let bad = limit + 1
+        for (let c = a + 2; c <= limit; c = a + 2 * (c - a)) {
+          if (fits(a, c)) good = c
+          else {
+            bad = c
+            break
           }
-          if (!ok) break
-          b = c
         }
+        // Doubling never missed: try the limit itself.
+        if (bad === limit + 1 && good < limit) {
+          if (fits(a, limit)) good = limit
+          else bad = limit
+        }
+        while (bad - good > 1) {
+          const mid = (good + bad) >> 1
+          if (mid <= limit && fits(a, mid)) good = mid
+          else bad = mid
+        }
+        b = good
       }
       keep.push(b)
       a = b
     }
     return select(model, keep)
   }
+
+  const frameVectors = (model) => Array.from({ length: model.times.length }, (_, f) => frameVector(model, f).values)
 
   /** A model with only the frames in `keep`. */
   function select(model, keep) {
@@ -1453,7 +1484,7 @@
    * every 32 samples, linear amplitude ramps, phases in [−0.5, 0.5) that always
    * advance, one white-noise sample per output sample through two SVFs per band.
    */
-  function render(model, { rate, ratio = 1, velocity, seconds, gate = Infinity, params = {}, seed = 1 } = {}) {
+  function renderer(model, { rate, ratio = 1, velocity, seconds, gate = Infinity, params = {}, seed = 1 } = {}) {
     const p = { ...DEFAULTS, ...params }
     const v = model.refVelocity ?? 100
     velocity ??= v
@@ -1523,7 +1554,10 @@
       return sum / taps.length
     }
 
-    for (let start = 0; start < frames; start += CONTROL) {
+    // Resumable: step(n) renders up to n more control chunks and says whether it is done.
+    let start = 0
+    function step(chunks) {
+      for (let done = 0; start < frames && done < chunks; start += CONTROL, done++) {
       const n = Math.min(CONTROL, frames - start)
       const gated = start / rate < gate
       // ── Model time ──
@@ -1637,7 +1671,23 @@
       for (let q = 0; q < oscCount; q++) ampNow[q] = ampTarget[q]
       for (const band of svf) band.gainNow = band.gainTarget
     }
-    return out
+      return start >= frames
+    }
+    return { out, step }
+  }
+
+  /** Renders a whole note at once (see `renderer`). */
+  function render(model, options) {
+    const r = renderer(model, options)
+    r.step(Infinity)
+    return r.out
+  }
+
+  /** The same, yielding to the page about every 1.4 s of audio at 44.1 kHz. */
+  async function renderAsync(model, options, tick) {
+    const r = renderer(model, options)
+    while (!r.step(2000)) await tick()
+    return r.out
   }
 
   // ── Analysis by synthesis ────────────────────────────────────────────────────
@@ -1654,11 +1704,15 @@
     const binHz = rate / size
     const bins = target.bins
     let current = model
-    let loss = M.mrstft(x, render(current, { rate, seconds: x.length / rate }))
+    let fraction = 0
+    const pace = () => tick(fraction)
+    // One render per pass: the render that judges a pass is the next pass's input.
+    let y = await renderAsync(current, { rate, seconds: x.length / rate }, pace)
+    let loss = M.mrstft(x, y)
     const history = [loss]
     onLoss?.(history)
     for (let pass = 0; pass < passes; pass++) {
-      const y = render(current, { rate, seconds: x.length / rate })
+      fraction = pass / passes
       const ours = M.stft(y, size, hop, "hann")
       const next = clone(current)
       const F = current.times.length
@@ -1749,11 +1803,13 @@
         const r = accR[noiseSlot][i]
         if (next.noise[i] > FLOOR_DB && t > 0 && r > 0) next.noise[i] = Math.max(FLOOR_DB + 1, next.noise[i] + clamp(0.5 * 10 * Math.log10(t / r), -6, 6))
       }
-      const nextLoss = M.mrstft(x, render(next, { rate, seconds: x.length / rate }))
+      const yNext = await renderAsync(next, { rate, seconds: x.length / rate }, pace)
+      const nextLoss = M.mrstft(x, yNext)
       await tick((pass + 1) / passes)
       if (nextLoss < loss) {
         const gain = (loss - nextLoss) / loss
         current = next
+        y = yNext
         loss = nextLoss
         history.push(loss)
         onLoss?.(history)
@@ -1773,7 +1829,7 @@
    * energy within ±2.5 ms of it. A pass is kept only if the MR-STFT loss doesn't rise
    * by more than 1 %.
    */
-  function sharpen(model, x, rate, { passes = 4, onsets = [0] } = {}) {
+  async function sharpen(model, x, rate, { passes = 4, onsets = [0], tick = async () => {} } = {}) {
     // Each onset to the sample: the first point (1 ms RMS) within 20 dB of the next
     // 30 ms's peak, searched ±10 ms around the detected frame. Breakpoints go in just
     // before it and at it, so the model can step where the sound steps (Δt ≥ 1 ms).
@@ -1814,11 +1870,31 @@
       if (Math.min(after, before || after) <= 0.0055) dense.push(j)
     }
     if (!dense.length) return model
-    const seconds = x.length / rate
+    // The model is causal, so only the stretch up to the last onset region needs
+    // rendering, and the loss only looks at the onset regions (−50 ms … +150 ms).
+    const last = Math.max(...dense.map((j) => model.times[j]))
+    const seconds = Math.min(x.length / rate, last + 0.2)
+    const regions = []
+    for (const j of dense) {
+      const from = Math.max(0, Math.round((model.times[j] - 0.05) * rate))
+      const to = Math.min(Math.round(seconds * rate), Math.round((model.times[j] + 0.15) * rate))
+      if (regions.length && from <= regions[regions.length - 1][1]) regions[regions.length - 1][1] = Math.max(regions[regions.length - 1][1], to)
+      else regions.push([from, to])
+    }
+    const gather = (signal) => {
+      const out = new Float32Array(regions.reduce((s, [a, b]) => s + b - a, 0))
+      let at = 0
+      for (const [a, b] of regions) {
+        out.set(signal.subarray(a, b), at)
+        at += b - a
+      }
+      return out
+    }
+    const reference = gather(x)
     let current = model
-    let loss = M.mrstft(x, render(current, { rate, seconds }))
+    let y = await renderAsync(current, { rate, seconds }, tick)
+    let loss = M.mrstft(reference, gather(y))
     for (let pass = 0; pass < passes; pass++) {
-      const y = render(current, { rate, seconds })
       const next = clone(current)
       const shift = (array, width, j, delta) => {
         for (let i = j * width; i < (j + 1) * width; i++) if (array[i] > FLOOR_DB) array[i] = clamp(array[i] + delta, FLOOR_DB + 1, 20)
@@ -1833,9 +1909,11 @@
         if (next.lanes) shift(next.lanes.amp, next.lanes.L, j, delta)
         shift(next.noise, NB, j, delta)
       }
-      const nextLoss = M.mrstft(x, render(next, { rate, seconds }))
+      const yNext = await renderAsync(next, { rate, seconds }, tick)
+      const nextLoss = M.mrstft(reference, gather(yNext))
       if (nextLoss > loss * 1.01) break
       current = next
+      y = yNext
       loss = Math.min(loss, nextLoss)
     }
     return current
@@ -1884,13 +1962,15 @@
   }
 
   /** Thins with ε doubling from 0.5 dB, then drops the weakest lanes or harmonics, until it fits. */
-  function fit(model, onsetFrames, budget = MAX_BYTES) {
+  async function fit(model, onsetFrames, budget = MAX_BYTES, tick = async () => {}) {
     let current = model
     for (let attempt = 0; attempt < 6; attempt++) {
+      const vectors = frameVectors(current)
       for (let epsilon = 0.5; epsilon <= 8; epsilon *= 2) {
-        const thinned = thin(current, epsilon, onsetFrames)
+        const thinned = thin(current, epsilon, onsetFrames, vectors)
         const bytes = encode(thinned)
         if (bytes.length <= budget) return { model: thinned, epsilon, bytes }
+        await tick()
       }
       current = shrink(current)
     }
@@ -1940,14 +2020,17 @@
     const tick = pacer(progress, pause)
     const prepared = prepare(signal, rate)
     const analysis = await analyse(prepared.x, rate, { ...options, progress: (f) => progress?.(f * 0.5) })
+    await tick(0.5)
     const frameLevel = frameModel(analysis)
+    await tick(0.5)
     frameLevel.refVelocity = refVelocity
     frameLevel.hold = holdRegion(frameLevel)
-    let { model, epsilon } = fit(frameLevel, analysis.onsetFrames)
+    await tick(0.5)
+    let { model, epsilon } = await fit(frameLevel, analysis.onsetFrames, MAX_BYTES, () => tick(0.5))
     const refined = passes ? await refine(decode(encode(model)), prepared.x, rate, { passes, tick: (f) => tick(0.5 + 0.45 * f), onLoss: options.onLoss }) : { model, history: [] }
     if (passes) {
       const onsets = [0, ...analysis.onsetFrames.map((f) => f * HOP_SECONDS)]
-      const sharp = sharpen(refined.model, prepared.x, rate, { onsets })
+      const sharp = await sharpen(refined.model, prepared.x, rate, { onsets, tick: () => tick(0.97) })
       // The onset breakpoints cost a few bytes; a model at the limit keeps its old onsets.
       if (encode(sharp).length <= MAX_BYTES) refined.model = sharp
     }

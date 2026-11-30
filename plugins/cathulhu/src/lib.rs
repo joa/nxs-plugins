@@ -167,7 +167,6 @@ impl Plugin for Cathulhu {
         self.adsr.set(ENVELOPE.read(host, self.rate), self.rate);
         self.volume
             .set_target(db_to_gain(host.param(params::VOLUME)));
-        let seconds = frames as f32 / self.rate;
 
         // A new model replaces the old one once every voice has faded out.
         if self.pending {
@@ -186,55 +185,64 @@ impl Plugin for Cathulhu {
             }
         }
 
-        // The shared LFO: locked to the song while synced and playing, else free.
+        // The shared LFO: locked to the song while synced and playing, else free. It
+        // steps every SUB samples, not once a block: at block 4096 a vibrato would
+        // otherwise move 12 times a second.
+        const SUB: usize = 128;
         let lfo = LFO.read(host);
-        match lfo.song_phase(&host.transport()) {
-            Some(phase) if !lfo.retrigger => self.lfo.set_phase(phase),
-            _ => self.lfo.advance(lfo.hz, seconds),
-        }
         let depth_cents = host.param(params::LFO_PITCH).clamp(0.0, 100.0);
         let depth_position = host.param(params::LFO_POSITION).clamp(0.0, 1.0);
         let depth_bright = host.param(params::LFO_BRIGHT).clamp(0.0, 12.0);
-        let smoothing = lfo.smoothing(seconds);
 
         let out = &mut self.scratch[..frames];
         out.fill(0.0);
         let mut newest: Option<(usize, u64)> = None;
-        for (i, voice) in self.voices.iter_mut().enumerate() {
-            if !voice.is_active() {
-                continue;
+        let mut start = 0;
+        while start < frames {
+            let end = (start + SUB).min(frames);
+            let step = (end - start) as f32 / self.rate;
+            match lfo.song_phase(&host.transport()) {
+                Some(phase) if !lfo.retrigger && start == 0 => self.lfo.set_phase(phase),
+                _ => self.lfo.advance(lfo.hz, step),
             }
-            let phase_lfo = if lfo.retrigger {
-                self.voice_lfos[i].advance(lfo.hz, seconds);
-                &self.voice_lfos[i]
-            } else {
-                &self.lfo
-            };
-            self.onsets[i].advance(seconds);
-            let raw = lfo.polarise(phase_lfo.value(lfo.shape, lfo.phase_offset))
-                * self.onsets[i].depth(lfo.delay, lfo.fade);
-            self.lfo_now[i] += (raw - self.lfo_now[i]) * smoothing;
-            let value = self.lfo_now[i];
-            let wobble = Wobble {
-                cents: value * depth_cents,
-                position: value * depth_position,
-                bright: value * depth_bright,
-            };
-            let velocity_db = 20.0
-                * VELOCITY_GAIN_EXPONENT
-                * (voice.velocity.max(1) as f32 / self.model.ref_velocity).log10();
-            voice.render(
-                out,
-                &self.model,
-                &self.settings,
-                &self.tables,
-                &self.adsr,
-                velocity_db,
-                wobble,
-            );
-            if newest.is_none_or(|(_, started)| started < voice.started) {
-                newest = Some((i, voice.started));
+            let smoothing = lfo.smoothing(step);
+            for (i, voice) in self.voices.iter_mut().enumerate() {
+                if !voice.is_active() {
+                    continue;
+                }
+                let phase_lfo = if lfo.retrigger {
+                    self.voice_lfos[i].advance(lfo.hz, step);
+                    &self.voice_lfos[i]
+                } else {
+                    &self.lfo
+                };
+                self.onsets[i].advance(step);
+                let raw = lfo.polarise(phase_lfo.value(lfo.shape, lfo.phase_offset))
+                    * self.onsets[i].depth(lfo.delay, lfo.fade);
+                self.lfo_now[i] += (raw - self.lfo_now[i]) * smoothing;
+                let value = self.lfo_now[i];
+                let wobble = Wobble {
+                    cents: value * depth_cents,
+                    position: value * depth_position,
+                    bright: value * depth_bright,
+                };
+                let velocity_db = 20.0
+                    * VELOCITY_GAIN_EXPONENT
+                    * (voice.velocity.max(1) as f32 / self.model.ref_velocity).log10();
+                voice.render(
+                    &mut out[start..end],
+                    &self.model,
+                    &self.settings,
+                    &self.tables,
+                    &self.adsr,
+                    velocity_db,
+                    wobble,
+                );
+                if newest.is_none_or(|(_, started)| started < voice.started) {
+                    newest = Some((i, voice.started));
+                }
             }
+            start = end;
         }
         for (i, sample) in out.iter_mut().enumerate() {
             let y = *sample * self.volume.tick();
@@ -305,6 +313,10 @@ impl Plugin for Cathulhu {
                 core::mem::swap(&mut self.model, &mut self.spare);
                 self.pending = false;
             }
+        } else {
+            // The spare is half-overwritten now: a model waiting in it is gone, so the
+            // swap is off and the current model stays.
+            self.pending = false;
         }
     }
 }
