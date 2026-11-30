@@ -113,8 +113,22 @@ function inlineIcon(dir, page) {
   return page.replace(ICON_MARKER, () => svg)
 }
 
+// A plugin's own scripts: `<script src="name.js"></script>` in ui.html, with name.js
+// beside it, is inlined, so the UI stays one document and node tests can load the
+// same file. Nothing else may be fetched (the UI has no network).
+function inlineScripts(dir, page) {
+  return page.replace(/<script src="([\w.-]+\.js)"><\/script>/g, (_, name) => {
+    const file = join(dir, name)
+    if (!existsSync(file)) fail(`${dir}/ui.html loads ${name}, but ${file} is missing.`)
+    const source = readFileSync(file, "utf8")
+    if (/<\/script/i.test(source)) fail(`${file} contains "</script", which would end the inlined script early.`)
+    return `<script>\n${source}\n</script>`
+  })
+}
+
 function buildHtml(dir, manifest, params) {
-  const page = inlineIcon(dir, readFileSync(join(dir, "ui.html"), "utf8"))
+  const page = inlineScripts(dir, inlineIcon(dir, readFileSync(join(dir, "ui.html"), "utf8")))
+  if (/<script[^>]*\ssrc=/i.test(page)) fail(`${dir}/ui.html: only plugin-local scripts (<script src="name.js">) can be inlined.`)
   const marker = "<!-- @nxs-kit -->"
   if (!page.includes(marker)) fail(`${dir}/ui.html needs a ${marker} line in <head>.`)
   // Every header is the same: the plugin's logo and its name, nothing else (AGENTS.md).
