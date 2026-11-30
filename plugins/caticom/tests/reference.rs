@@ -191,8 +191,10 @@ fn measure_reference() {
     for (i, (name, _, guess)) in all.iter().enumerate() {
         let bytes = std::fs::read(work().join("out").join(format!("{name}.f32"))).unwrap();
         let samples: Vec<f32> = bytes
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
             .collect();
         let (f0, levels) = measure(&samples, *guess);
         let list: Vec<String> = levels.iter().map(|l| format!("{l:.4}")).collect();
