@@ -16,7 +16,7 @@
        * Every box has a fixed size, so nothing can move when a value does.
        */
       .nxs-plugin {
-        gap: 14px;
+        gap: 18px;
         padding: 14px 32px 16px;
       }
       .nxs-header .spacer {
@@ -26,24 +26,32 @@
         display: grid;
         grid-template-columns: 88px 1fr 88px;
         gap: 16px;
-        height: 178px;
+        height: 172px;
         flex: none;
       }
+      /* A meter and its knob, inside the scope row's 172 px (they ran into the band
+         panels below while the meter's name sat between them). */
       .side {
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: space-between;
+        height: 100%;
+        overflow: hidden;
       }
       /* In and Out: one glass strip each, the level as a bar, the peak as a line. */
       .io-meter {
         width: 64px;
-        height: 92px;
-        padding: 8px 10px 6px;
+        height: 84px;
+        padding: 6px 10px 4px;
         display: grid;
-        grid-template-rows: 1fr auto;
+        grid-template-rows: auto 1fr auto;
+        justify-items: center;
         gap: 4px;
         border-radius: var(--nxs-radius-small);
+      }
+      .io-meter .well {
+        width: 100%;
       }
       .io-meter .well,
       .band-meter .well {
@@ -75,8 +83,8 @@
         background: var(--nxs-ink);
       }
       .meter-text {
-        font: 600 14px/18px var(--nxs-font-mono);
-        height: 18px;
+        font: 600 14px/16px var(--nxs-font-mono);
+        height: 16px;
         font-variant-numeric: tabular-nums;
         text-align: center;
         color: var(--nxs-ink);
@@ -244,10 +252,10 @@
       <section class="scope">
         <div class="side">
           <div class="nxs-display io-meter" id="in-meter">
+            <span class="meter-name">In</span>
             <div class="well"><div class="fill"></div><div class="hold"></div></div>
             <div class="meter-text" data-layout-text>-∞</div>
           </div>
-          <span class="meter-name">In</span>
           <div data-nxs-knob="14" data-nxs-size="small"></div>
         </div>
         <div class="nxs-display rings">
@@ -267,10 +275,10 @@
         </div>
         <div class="side">
           <div class="nxs-display io-meter" id="out-meter">
+            <span class="meter-name">Out</span>
             <div class="well"><div class="fill"></div><div class="hold"></div></div>
             <div class="meter-text" data-layout-text>-∞</div>
           </div>
-          <span class="meter-name">Out</span>
           <div data-nxs-knob="15" data-nxs-size="small"></div>
         </div>
       </section>
@@ -381,8 +389,8 @@
         bandMeters.forEach((set, b) => set(m[4 + 2 * b], m[5 + 2 * b]))
         matchText.textContent = `${m[11] >= 0 ? "+" : "−"}${Math.abs(m[11]).toFixed(1)} dB`
         if (m[10] !== head) {
-          head = m[10]
-          if (lastRings) draw(lastRings)
+          observeHead(m[10])
+          animate()
         }
       })
 
@@ -391,6 +399,7 @@
       // inside. Each band's output is filled in its heat, its input drawn over it as
       // a pale outline, so both stay visible. The DSP fades every slot towards its
       // ring behind the write head; each ring is scaled to its own loudest slot.
+      // Between buffers the frames below carry the head and the fade on.
       const canvas = document.getElementById("rings")
       const ctx = canvas.getContext("2d")
       const scale = window.devicePixelRatio || 1
@@ -419,7 +428,50 @@
         return path
       }
 
-      function draw(rings) {
+      // ---------- Motion between buffers ----------
+      // The host sends buffers about 30 times a second. In between, each frame moves
+      // the head on at the speed it has been measured to move and lets the rings
+      // fade on as the DSP fades them (one bar's time constant), so the sweep is
+      // smooth. The frames run only while new buffers keep changing: 250 ms after the
+      // last change the loop stops, so nothing animates in silence or when stopped.
+      let arrived = performance.now() // when the newest rings or head came in
+      let turnsPerMs = 0 // measured head speed (a bar is one turn)
+      let lastHeadAt = 0
+      let running = false
+
+      function observeHead(value) {
+        const now = performance.now()
+        if (head >= 0 && lastHeadAt > 0) {
+          const moved = (value - head + 1) % 1
+          const dt = now - lastHeadAt
+          // A seek or a loop jumps; only steady movement counts.
+          if (moved < 0.25 && dt > 0) {
+            const speed = moved / dt
+            turnsPerMs = turnsPerMs > 0 ? turnsPerMs + 0.3 * (speed - turnsPerMs) : speed
+          }
+        }
+        head = value
+        lastHeadAt = now
+        arrived = now
+      }
+
+      function animate() {
+        if (running) return
+        running = true
+        requestAnimationFrame(frame)
+      }
+
+      function frame(now) {
+        const since = now - arrived
+        const live = since < 250
+        // Never predict further than one buffer's worth past what arrived.
+        const ahead = Math.min(since, 60)
+        if (lastRings) draw(lastRings, (head + turnsPerMs * ahead) % 1, turnsPerMs > 0 ? Math.exp(-ahead * turnsPerMs) : 1)
+        if (live) requestAnimationFrame(frame)
+        else running = false
+      }
+
+      function draw(rings, at = head, fade = 1) {
         ctx.clearRect(0, 0, W, H)
         // Beats.
         for (let beat = 0; beat < 4; beat++) {
@@ -436,7 +488,8 @@
           const [dryMin, dryMax, wetMin, wetMax] = [0, 1, 2, 3].map(row)
           let peak = 0
           for (let k = b * 4 * N; k < (b + 1) * 4 * N; k++) peak = Math.max(peak, Math.abs(rings[k]))
-          const gain = 1 / Math.max(peak, 0.02)
+          // Scaled to the newest buffer's peak; the fade since then shows as shrinking.
+          const gain = fade / Math.max(peak, 0.02)
           ctx.beginPath()
           ctx.arc(CX, CY, RINGS[b], 0, 2 * Math.PI)
           ctx.strokeStyle = "rgb(255 236 220 / 0.12)"
@@ -451,8 +504,8 @@
           ctx.stroke(band(RINGS[b], dryMin, dryMax, gain))
         }
         // The write head.
-        if (head >= 0 && rings.some((v) => v !== 0)) {
-          const a = -Math.PI / 2 + 2 * Math.PI * head
+        if (at >= 0 && rings.some((v) => v !== 0)) {
+          const a = -Math.PI / 2 + 2 * Math.PI * at
           ctx.beginPath()
           ctx.moveTo(CX + 18 * Math.cos(a), CY + 18 * Math.sin(a))
           ctx.lineTo(CX + 86 * Math.cos(a), CY + 86 * Math.sin(a))
@@ -465,7 +518,9 @@
       NXS.onBuffer("rings", (data) => {
         if (lastRings && lastRings.length === data.length && lastRings.every((v, i) => v === data[i])) return
         lastRings = Array.from(data)
+        arrived = performance.now()
         draw(lastRings)
+        animate()
       })
       draw(new Array(3 * 4 * N).fill(0))
     </script>
