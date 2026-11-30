@@ -757,6 +757,24 @@ impl Apu {
         }
     }
 
+    /// Departure: sets a pulse's or the triangle's timer period directly, with a
+    /// fraction. A register write of the high bits would restart the pulse's
+    /// sequencer; this doesn't, so a pitch can move continuously.
+    pub fn set_period(&mut self, channel: usize, period: u16, fraction: f64) {
+        let period = period.min(0x7FF);
+        match channel {
+            0 | 1 => {
+                self.pulses[channel].period = period;
+                self.pulses[channel].fine = fraction;
+            }
+            _ => {
+                self.triangle.period = period;
+                self.triangle.fine = fraction;
+                self.triangle.schedule(self.now);
+            }
+        }
+    }
+
     /// Departure: a continuous duty (0.03..0.97) for a pulse, or `None` for the chip's
     /// four. Takes effect at the pulse's next step.
     pub fn set_width(&mut self, pulse: usize, width: Option<f32>) {

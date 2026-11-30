@@ -1,0 +1,128 @@
+{
+  "name": "Caticom",
+  "type": "vst_instrument",
+  "theme": "caticom",
+  "params": [
+    { "id": 0, "name": "Volume", "min": -60, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB" },
+    {
+      "id": 1, "name": "Preset", "min": 0, "max": 5, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false,
+      "choices": ["Cat Lead", "Tri Bass", "Kick", "Snare", "Hat", "Dirty Wide Lead"]
+    },
+    { "id": 2, "name": "Voices", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Poly 8", "Mono"] },
+    { "id": 3, "name": "Glide", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "Legato", "Slide"] },
+    { "id": 4, "name": "Slide Speed", "min": 1, "max": 64, "default": 8, "step": 1, "curve": "squared", "stepped": true, "unit": "none", "label": "/tick" },
+    { "id": 5, "name": "Tick", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["60 Hz", "50 Hz", "Sync"] },
+    {
+      "id": 6, "name": "Ticks per Beat", "min": 0, "max": 7, "default": 5, "step": 1, "curve": "linear", "stepped": true,
+      "choices": ["4", "6", "8", "12", "16", "24", "32", "48"]
+    },
+    { "id": 7, "name": "Arp Mode", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "Macro", "Chord"] },
+    { "id": 8, "name": "Arp Speed", "min": 1, "max": 16, "default": 1, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "ticks" },
+    { "id": 9, "name": "Velocity", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+
+    { "id": 10, "name": "P1 Level", "min": 0, "max": 15, "default": 15, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "" },
+    { "id": 11, "name": "P1 Duty", "min": 0, "max": 3, "default": 2, "step": 1, "curve": "linear", "stepped": true, "choices": ["12.5%", "25%", "50%", "75%"] },
+    { "id": 12, "name": "P2 Level", "min": 0, "max": 15, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "" },
+    { "id": 13, "name": "P2 Duty", "min": 0, "max": 3, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["12.5%", "25%", "50%", "75%"] },
+    { "id": 14, "name": "P2 Detune", "min": -16, "max": 16, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "" },
+    { "id": 15, "name": "P2 Octave", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["−1", "0", "+1"] },
+    { "id": 16, "name": "Triangle", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On"] },
+    { "id": 17, "name": "Tri Octave", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["−2", "−1", "0"] },
+    { "id": 18, "name": "Noise Level", "min": 0, "max": 15, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "" },
+    { "id": 19, "name": "Noise Mode", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Long", "Short"] },
+    { "id": 20, "name": "Noise Pitch", "min": 0, "max": 15, "default": 8, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "" },
+    { "id": 21, "name": "Noise Key", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Fixed", "Key"] },
+    { "id": 22, "name": "Sweep", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "P1", "P2", "Both"] },
+    { "id": 23, "name": "Sweep Period", "min": 0, "max": 7, "default": 3, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "" },
+    { "id": 24, "name": "Sweep Shift", "min": 0, "max": 7, "default": 3, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "" },
+    { "id": 25, "name": "Sweep Dir", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Down", "Up"] },
+    { "id": 26, "name": "Mixer", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Non-linear", "Linear"] },
+    { "id": 27, "name": "Console Filter", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "Famicom", "NES"] },
+    { "id": 28, "name": "Amp Path", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Register", "Smooth"] },
+    { "id": 29, "name": "Fine Pitch", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On"] },
+
+    { "id": 30, "name": "PW Mode", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Chip", "Continuous"] },
+    { "id": 31, "name": "Pulse Width", "min": 3, "max": 97, "default": 50, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
+    { "id": 32, "name": "Drive", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 33, "name": "Drive Bias", "min": 0, "max": 1, "default": 0.3, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 34, "name": "Crush", "min": 2, "max": 16, "default": 16, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "bit" },
+    { "id": 35, "name": "Downsample", "min": 1, "max": 32, "default": 1, "step": 1, "curve": "squared", "stepped": true, "unit": "none", "label": "×" },
+    { "id": 36, "name": "Voice Spread", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 37, "name": "Pulse Split", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 38, "name": "Width", "min": 0, "max": 2, "default": 1, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 39, "name": "Mono Below", "min": 40, "max": 400, "default": 120, "step": 1, "curve": "exponential", "unit": "none", "label": "Hz" },
+
+    { "id": 40, "name": "Filter", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "LP", "BP", "HP"] },
+    { "id": 41, "name": "Cutoff", "min": 20, "max": 20000, "default": 8000, "step": 1, "curve": "exponential", "unit": "none", "label": "Hz" },
+    { "id": 42, "name": "Resonance", "min": 0, "max": 1, "default": 0.2, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 43, "name": "Env Range", "min": -7, "max": 7, "default": 0, "step": 0.1, "curve": "linear", "unit": "none", "label": "oct" },
+    { "id": 44, "name": "Key Track", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 45, "name": "LFO 1 Pitch", "min": 0, "max": 100, "default": 0, "step": 1, "curve": "squared", "unit": "none", "label": "ct" },
+    { "id": 46, "name": "LFO 1 PW", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 47, "name": "LFO 2 Cutoff", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+
+    { "id": 86, "name": "Vol Targets", "min": 0, "max": 15, "default": 15, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "unit": "none", "label": "" },
+    { "id": 87, "name": "Arp Targets", "min": 0, "max": 15, "default": 7, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "unit": "none", "label": "" },
+    { "id": 88, "name": "Pitch Targets", "min": 0, "max": 15, "default": 7, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "unit": "none", "label": "" },
+    { "id": 89, "name": "Duty Targets", "min": 0, "max": 15, "default": 3, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "unit": "none", "label": "" }
+  ],
+  "envelopes": [
+    {
+      "base": 48, "title": "Amp", "loop": true,
+      "attack": 0.001, "decay": 0.3, "sustain": 1, "release": 0.15,
+      "attackSync": "0", "decaySync": "1/8", "releaseSync": "1/16"
+    },
+    {
+      "base": 57, "title": "Filter", "prefix": "Filter ", "loop": true,
+      "attack": 0.001, "decay": 0.35, "sustain": 0.3, "release": 0.2,
+      "attackSync": "0", "decaySync": "1/8", "releaseSync": "1/16"
+    }
+  ],
+  "lfos": [
+    { "base": 66, "title": "LFO 1", "prefix": "LFO 1 ", "rate": 5.5, "min": 0.1, "max": 20, "step": 0.01, "rateSync": "1/16", "shape": "sine", "delay": 0.25, "fade": 0.3 },
+    { "base": 76, "title": "LFO 2", "prefix": "LFO 2 ", "rate": 0.5, "min": 0.05, "max": 20, "step": 0.01, "rateSync": "1/2", "shape": "triangle" }
+  ],
+  "presets": [
+    {
+      "name": "Cat Lead",
+      "about": "The default: one 50 % pulse that opens to 25 %, a volume macro that settles and a delayed vibrato. Chip-exact.",
+      "macros": { "vol": "15 14 13 12 | 11 / 9 7 5 3 1 0", "arp": "", "pitch": "", "duty": "2 2 2 1" },
+      "values": { "Preset": 0, "LFO 1 Pitch": 20 }
+    },
+    {
+      "name": "Tri Bass",
+      "about": "The triangle as the bass, with a thin 12.5 % pulse on top for the attack. Chip-exact.",
+      "macros": { "vol": "15 13 11 10 | 9 / 0", "arp": "", "pitch": "", "duty": "0" },
+      "values": { "Preset": 1, "P1 Level": 4, "P1 Duty": 0, "Triangle": 1, "Tri Octave": 2, "Release": 0.05 }
+    },
+    {
+      "name": "Kick",
+      "about": "The triangle kick: an arpeggio drops the triangle's pitch over seven ticks under a burst of long noise. Play around C3. Chip-exact.",
+      "macros": { "vol": "15 15 13 10 6 0", "arp": "0 -5 -10 -14 -17 -19 -21", "pitch": "", "duty": "" },
+      "values": { "Preset": 2, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 10, "Noise Pitch": 3, "Vol Targets": 12, "Arp Targets": 4, "Release": 0.02 }
+    },
+    {
+      "name": "Snare",
+      "about": "Long noise decaying over ten ticks, the triangle dropping underneath. Chip-exact.",
+      "macros": { "vol": "15 14 12 10 8 6 5 4 3 2 1 0", "arp": "0 -4 -8 -12 -14", "pitch": "", "duty": "" },
+      "values": { "Preset": 3, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 15, "Noise Pitch": 9, "Vol Targets": 12, "Arp Targets": 4, "Release": 0.02 }
+    },
+    {
+      "name": "Hat",
+      "about": "Short (metallic) noise at the top of its range, four ticks. Chip-exact.",
+      "macros": { "vol": "12 8 4 2 0", "arp": "", "pitch": "", "duty": "" },
+      "values": { "Preset": 4, "P1 Level": 0, "Noise Level": 15, "Noise Mode": 1, "Noise Pitch": 14, "Vol Targets": 8, "Release": 0.02 }
+    },
+    {
+      "name": "Dirty Wide Lead",
+      "about": "Two detuned pulses split left and right, sliding in Mono, through the growl, a 7-bit crush and a resonant filter sweep. Every departure on.",
+      "macros": { "vol": "15 14 13 | 12 / 8 4 2 0", "arp": "12 12 0", "pitch": "", "duty": "1 1 0 0 1 | 2 2 1 1" },
+      "values": {
+        "Preset": 5, "Voices": 1, "Glide": 2, "Slide Speed": 12, "P1 Duty": 1, "P2 Level": 15, "P2 Duty": 2, "P2 Detune": 3,
+        "Pulse Split": 0.7, "Width": 1.4, "Drive": 0.45, "Drive Bias": 0.5, "Crush": 7,
+        "Filter": 1, "Cutoff": 2500, "Resonance": 0.45, "Env Range": 3.5, "LFO 1 Pitch": 15,
+        "Duty Targets": 1, "Arp Targets": 3, "Release": 0.2
+      }
+    }
+  ]
+}
