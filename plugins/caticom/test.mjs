@@ -123,3 +123,125 @@ test("CPU: 8 voices stay under the ceilings at block sizes 1 and 4096", async ()
   writeFileSync(`${budgets}caticom-cpu.txt`, lines.join("\n") + "\n")
   assert.deepEqual(failures, [])
 })
+
+const valuesOf = (preset) => Object.fromEntries(Object.entries(preset.values).map(([name, v]) => [idOf(name), v]))
+
+test("the presets are the Preset param's choices, name real params and stay in range", () => {
+  const byName = new Map(loadParams().map((p) => [p.name, p]))
+  const names = manifest.params.find((p) => p.name === "Preset").choices
+  assert.deepEqual(manifest.presets.map((p) => p.name), names, "the Preset choices are the presets, in order")
+  manifest.presets.forEach((preset, i) => {
+    assert.equal(preset.values.Preset, i, `${preset.name} selects itself`)
+    assert.deepEqual(Object.keys(preset.macros).sort(), ["arp", "duty", "pitch", "vol"])
+    for (const [name, value] of Object.entries(preset.values)) {
+      const p = byName.get(name)
+      assert.ok(p, `${preset.name}: no param "${name}"`)
+      assert.ok(value >= p.min && value <= p.max, `${preset.name}: ${name} ${value} outside ${p.min}..${p.max}`)
+      assert.notEqual(name, "Volume", `${preset.name} must not set Volume`)
+    }
+  })
+})
+
+test("every preset plays a chord in random block sizes within the runtime rules", async () => {
+  const lines = ["headroom: each preset, a four-note chord struck in one block at velocity 110, Volume 0 dB"]
+  for (const preset of manifest.presets) {
+    const plugin = await loadPlugin(fmx, { sampleRate: RATE, values: valuesOf(preset) })
+    for (const key of [48, 55, 64, 71]) plugin.noteOn(key, 110)
+    const [left, right] = plugin.render(RATE) // throws on faults, host writes, growth, non-finite
+    for (const key of [48, 55, 64, 71]) plugin.noteOff(key)
+    plugin.render(RATE / 2)
+    const loudest = Math.max(peak(left), peak(right))
+    lines.push(`  ${preset.name}: peak ${(20 * Math.log10(loudest)).toFixed(1)} dBFS`)
+    assert.ok(loudest > 0.01, `${preset.name} is audible`)
+    assert.ok(loudest < 1, `${preset.name} clips: ${loudest.toFixed(2)}`)
+  }
+  console.log(lines.join("\n"))
+  mkdirSync(budgets, { recursive: true })
+  writeFileSync(`${budgets}caticom-headroom.txt`, lines.join("\n") + "\n")
+})
+
+/** Seconds from note-on until the output first goes quiet for good (> −60 dBFS before). */
+function soundingSeconds(left) {
+  let last = 0
+  for (let i = 0; i < left.length; i++) if (Math.abs(left[i]) > 1e-3) last = i
+  return last / RATE
+}
+
+test("custom state: empty uses the preset's factory macros, written state wins, and reading it never grows memory", async () => {
+  // Hat's factory volume macro dies after four ticks; a held macro sustains.
+  const hat = manifest.presets.find((p) => p.name === "Hat")
+  const factory = await loadPlugin(fmx, { sampleRate: RATE, values: valuesOf(hat) })
+  factory.noteOn(60, 127)
+  const short = soundingSeconds(factory.render(RATE / 2)[0])
+  assert.ok(short < 0.12, `the factory hat is short: ${short.toFixed(3)} s`)
+
+  const custom = await loadPlugin(fmx, { sampleRate: RATE, values: valuesOf(hat), state: { vol: "15" } })
+  custom.noteOn(60, 127)
+  const long = soundingSeconds(custom.render(RATE / 2)[0])
+  assert.ok(long > 0.4, `the custom macro holds: ${long.toFixed(3)} s`)
+
+  // Changing state at runtime: longest texts, junk, and back to empty; never grows.
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE })
+  const long64 = Array.from({ length: 80 }, (_, i) => String((i * 7) % 16)).join(" ")
+  for (const state of [{ vol: long64, arp: "-96 | 96 / 0", pitch: "x y z", duty: "3 2 1 0" }, { vol: 15 }, {}, undefined]) {
+    plugin.setState(state) // throws if onStateChanged grows memory or reads outside it
+    plugin.noteOn(60, 100)
+    plugin.render(RATE / 10)
+    plugin.noteOff(60)
+  }
+})
+
+test("the buffers stay inside the host's limits", async () => {
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE })
+  const total = [...plugin.exposed.values()].reduce((n, b) => n + b.floatCount, 0)
+  assert.ok(plugin.exposed.size <= 16 && total <= 2048, `${plugin.exposed.size} buffers, ${total} floats`)
+  plugin.noteOn(60, 100)
+  plugin.render(RATE / 4)
+  const chip = plugin.buffer("chip")
+  assert.equal(chip[0], 11, "Pulse 1 at the Cat Lead's held volume (15 × macro 11)")
+  assert.equal(chip[4], 1, "sounding")
+  assert.ok(plugin.buffer("macro-pos")[0] >= 0, "the volume macro is playing")
+  assert.ok(plugin.buffer("peaks").some((p) => p > 0))
+})
+
+const LIVE = ["env-48", "env-57", "lfo-66", "lfo-76", "modulation", "macro-pos", "chip", "peaks", "scope"]
+
+test("silence is still: once the notes have died away every buffer stops changing", async () => {
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, values: { [idOf("Filter")]: 1, [idOf("Drive")]: 0.5 } })
+  plugin.noteOn(60, 100)
+  plugin.noteOn(67, 100)
+  plugin.render(RATE / 4)
+  plugin.noteOff(60)
+  plugin.noteOff(67)
+  plugin.render(RATE * 4)
+  const before = LIVE.map((name) => plugin.buffer(name))
+  const [left] = plugin.render(RATE)
+  const after = LIVE.map((name) => plugin.buffer(name))
+  assert.deepEqual(after, before, "bit-identical buffers")
+  assert.ok(left.every((s) => s === 0), "exact silence")
+  assert.deepEqual(after[4], new Float32Array([-1, 0, -1, 0]), "no modulation shown")
+  assert.ok(after[5].every((x) => x === -1), "no macro playing")
+})
+
+test("the modulation view shows the cutoff the newest voice plays", async () => {
+  const values = {
+    [idOf("Filter")]: 1, [idOf("Cutoff")]: 1000, [idOf("Env Range")]: 2, [idOf("Key Track")]: 0,
+    [idOf("Filter Attack")]: 0.001, [idOf("Filter Sustain")]: 1,
+  }
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, values })
+  plugin.noteOn(60, 100)
+  plugin.render(RATE / 5)
+  const m = plugin.buffer("modulation")
+  assert.equal(m[0], idOf("Cutoff"))
+  assert.ok(Math.abs(m[1] - 4000) < 40, `cutoff now ${m[1]} Hz`)
+  assert.equal(m[2], -1, "pulse width isn't modulated in Chip PW mode")
+})
+
+test("reset silences every voice", async () => {
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE })
+  for (const key of [48, 52, 55]) plugin.noteOn(key, 100)
+  plugin.render(RATE / 4)
+  plugin.reset()
+  const [left] = plugin.render(RATE / 10)
+  assert.ok(peak(left) < 1e-6, `${peak(left)}`)
+})

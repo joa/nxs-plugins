@@ -699,10 +699,27 @@ impl Apu {
         ]
     }
 
-    /// True while the triangle's sequencer runs (both its counters non-zero). Halted,
-    /// it holds a level that is only a DC offset.
-    pub fn triangle_running(&self) -> bool {
-        self.triangle.running()
+    /// Each channel's volume right now (0..=15), whatever its waveform is doing: 0
+    /// while a channel is silenced (length counter out, a muted pulse), and for the
+    /// triangle, which has no volume, 15 while it runs.
+    pub fn volumes(&self) -> Levels {
+        let pulse = |p: &Pulse| {
+            if p.length == 0 || p.muted() {
+                0.0
+            } else {
+                p.envelope.volume() as f32
+            }
+        };
+        [
+            pulse(&self.pulses[0]),
+            pulse(&self.pulses[1]),
+            if self.triangle.running() { 15.0 } else { 0.0 },
+            if self.noise.length == 0 {
+                0.0
+            } else {
+                self.noise.envelope.volume() as f32
+            },
+        ]
     }
 
     /// A pulse's or the triangle's 11-bit timer period, as the chip holds it now (the
