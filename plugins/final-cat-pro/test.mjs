@@ -88,10 +88,111 @@ test("a saved spectrum comes back through the custom state", async () => {
   fresh.render(4800)
 })
 
-test("the Genre param lists exactly the genres that ship with a table", () => {
+test("the Genre param lists exactly the genres that ship with a table, then Custom", () => {
   const spec = JSON.parse(readFileSync(new URL("./plugin.json", import.meta.url), "utf8"))
-  const genres = spec.params.find((p) => p.name === "Genre").choices
+  const choices = spec.params.find((p) => p.name === "Genre").choices
+  assert.equal(choices.at(-1), "Custom")
+  const genres = choices.slice(0, -1)
   const provenance = JSON.parse(readFileSync(new URL("./docs/genre-provenance.json", import.meta.url), "utf8"))
   const shipped = Object.entries(provenance.genres).filter(([, g]) => g.shipped).map(([name]) => name)
   assert.deepEqual(genres, shipped)
+})
+
+// ---------- Custom: a reference track ----------
+// The UI measures the user's track with reference.js; these tests load the same file.
+
+await import(new URL("./reference.js", import.meta.url).href)
+const { measure } = globalThis.FinalCatReference
+
+test("reference.js measures ltas-1 like the plugin and the genre tables", async () => {
+  // fixture_signal() in tools/genre-tables/ltas.py; the Rust analyser checks the same.
+  const fixture = readFileSync(new URL("../../crates/dsp/src/ltas-1.fixture", import.meta.url), "utf8")
+  const row = (name) => fixture.split("\n").find((l) => l.startsWith(name + " ")).trim().split(/\s+/).slice(1).map(Number)
+  const noise = (seed, length) => {
+    let s = (Math.imul(seed, 2654435761) + 1) >>> 0
+    return Float64Array.from({ length }, () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) >>> 8) / (1 << 24) - 0.5)
+  }
+  const n = RATE * 6
+  const [n1, n2] = [noise(1, n), noise(2, n)]
+  const left = new Float32Array(n)
+  const right = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const t = i / RATE
+    const tone = 0.3 * Math.sin(2 * Math.PI * 997 * t)
+    left[i] = n1[i] + tone
+    right[i] = 0.5 * n2[i] + tone + 0.2 * Math.sin(2 * Math.PI * 60 * t)
+  }
+  const result = await measure(left, right, RATE)
+  for (const [name, values] of [["mid", result.mid], ["side", result.side]]) {
+    const want = row(name)
+    values.forEach((v, b) => assert.ok(Math.abs(v - want[b]) < 0.01, `${name} band ${b}: ${v} vs ${want[b]}`))
+  }
+  assert.equal(await measure(new Float32Array(RATE * 2), new Float32Array(RATE * 2), RATE), null, "silence")
+})
+
+// The mix, darkened: a one-pole low-pass at about 1 kHz on both channels.
+function dark([left, right]) {
+  const k = 1 - Math.exp((-2 * Math.PI * 1000) / RATE)
+  const lowPass = (x) => {
+    let y = 0
+    return x.map((v) => (y += k * (v - y)))
+  }
+  return [lowPass(left), lowPass(right)]
+}
+
+const asState = (result) => [...result.mid, ...result.side].map((v) => v.toFixed(2)).join(",")
+const CUSTOM =
+  JSON.parse(readFileSync(new URL("./plugin.json", import.meta.url), "utf8")).params.find((p) => p.name === "Genre").choices.length - 1
+const largest = (values) => Math.max(...Array.from(values, Math.abs))
+
+test("Custom without a reference leaves the mix alone", async () => {
+  const probe = await loadPlugin(fmx, { sampleRate: RATE })
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, values: { [id(probe.params, "Genre")]: CUSTOM } })
+  const [l, r] = mix(12, 5)
+  plugin.render(l.length, l, r)
+  assert.ok(largest(plugin.buffer("curve")) < 1e-6, `curve ${largest(plugin.buffer("curve"))} dB`)
+  assert.equal(plugin.buffer("meters")[14], 0, "no tracks behind the target")
+})
+
+test("Custom matches the reference in the state, and nothing when the mix already is it", async () => {
+  const probe = await loadPlugin(fmx, { sampleRate: RATE })
+  const genre = id(probe.params, "Genre")
+  const [l, r] = mix(20, 7)
+
+  // A bright mix against a dark reference: more bottom, less top.
+  const reference = asState(await measure(...dark(mix(20, 8)), RATE))
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, values: { [genre]: CUSTOM }, state: { reference } })
+  plugin.render(l.length, l, r)
+  const [sub, , , air] = plugin.buffer("eq")
+  assert.ok(sub > 2 && air < -2, `Sub ${sub} dB, Air ${air} dB`)
+  assert.equal(plugin.buffer("meters")[14], 1, "one track behind the target")
+
+  // A Learn-off save puts the learned spectrum next to the reference; the reference
+  // stays.
+  plugin.setState({ reference, learned: Array.from(plugin.buffer("learned"), (v) => v.toFixed(2)).join(",") })
+  plugin.render(4800, l.subarray(0, 4800), r.subarray(0, 4800))
+  assert.ok(plugin.buffer("eq")[0] > 2, "still matching the reference")
+
+  // Clearing the reference clears the match.
+  plugin.setState({})
+  plugin.render(4800)
+  assert.ok(largest(plugin.buffer("eq").slice(0, 8)) < 1e-6, "no reference, no EQ")
+
+  // The mix as its own reference: nothing to do.
+  const self = asState(await measure(l, r, RATE))
+  const same = await loadPlugin(fmx, { sampleRate: RATE, values: { [genre]: CUSTOM }, state: { reference: self } })
+  same.render(l.length, l, r)
+  assert.ok(largest(same.buffer("curve")) < 0.5, `own reference: EQ up to ${largest(same.buffer("curve"))} dB (limit 0.5)`)
+})
+
+test("a mono reference matches the mid only", async () => {
+  const probe = await loadPlugin(fmx, { sampleRate: RATE })
+  const [m] = dark(mix(20, 9))
+  const reference = asState(await measure(m, m, RATE))
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, values: { [id(probe.params, "Genre")]: CUSTOM }, state: { reference } })
+  const [l, r] = mix(20, 10)
+  plugin.render(l.length, l, r)
+  const eq = plugin.buffer("eq")
+  assert.ok(largest(eq.slice(0, 4)) > 2, `mid ${Array.from(eq.slice(0, 4))}`)
+  assert.ok(largest(eq.slice(4, 8)) < 1e-6, `side ${Array.from(eq.slice(4, 8))}`)
 })

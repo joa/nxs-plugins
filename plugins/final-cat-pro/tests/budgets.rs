@@ -69,7 +69,8 @@ fn genre_mix(
 #[test]
 fn the_genre_param_lists_exactly_the_tables() {
     // Genre choice i reads GENRES[i]: same names, same order, and only genres with
-    // a table (the rest were left out of the plugin; docs/genre-tables.md).
+    // a table (the rest were left out of the plugin; docs/genre-tables.md). The last
+    // choice, Custom, matches a reference track instead.
     let m = manifest();
     let p = m
         .get("params")
@@ -78,8 +79,10 @@ fn the_genre_param_lists_exactly_the_tables() {
         .find(|p| p.get("name").text() == "Genre")
         .unwrap();
     let choices: Vec<&str> = p.get("choices").list().iter().map(|c| c.text()).collect();
-    let tables: Vec<&str> = GENRES.iter().map(|g| g.name).collect();
+    let mut tables: Vec<&str> = GENRES.iter().map(|g| g.name).collect();
+    tables.push("Custom");
     assert_eq!(choices, tables);
+    assert_eq!(choices.len() - 1, nxs_final_cat_pro::params::CUSTOM);
     assert!(GENRES.iter().all(|g| g.tracks >= 30));
 }
 
