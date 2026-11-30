@@ -1,0 +1,118 @@
+{
+  "name": "Boots & Cats Machine",
+  "type": "vst_instrument",
+  "theme": "boots-and-cats",
+  "params": [
+    {"id": 0, "name": "Level", "min": -60, "max": 6, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB"},
+    {"id": 1, "name": "Saturate", "min": 0, "max": 24, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB"},
+    {"id": 2, "name": "Pattern", "min": 0, "max": 7, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Boots and Cats", "Four to the Floor", "Berlin Rumble", "Beatbox Break", "Minimal Techno", "Main Stage", "Hypnotic", "Slow Spiral"], "automatable": false},
+    {"id": 3, "name": "Swing", "min": 50, "max": 75, "default": 50, "step": 0.1, "curve": "linear", "unit": "none", "label": "%"},
+    {"id": 4, "name": "Length", "min": 1, "max": 16, "default": 16, "step": 1, "curve": "linear", "unit": "none", "label": "", "stepped": true},
+    {"id": 5, "name": "Boots Morph", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 6, "name": "Boots Pitch", "min": 30, "max": 90, "default": 45, "step": 1, "curve": "exponential", "unit": "none", "label": "Hz"},
+    {"id": 7, "name": "Boots Boom", "min": 0.05, "max": 2, "default": 0.5, "step": 0.001, "curve": "exponential", "unit": "seconds", "label": "s"},
+    {"id": 8, "name": "Boots Punch", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 9, "name": "Boots Drive", "min": 0, "max": 1, "default": 0.2, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 10, "name": "Boots Rumble", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 11, "name": "And Morph", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 12, "name": "And Tone", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 13, "name": "And Decay", "min": 0.02, "max": 1, "default": 0.05, "step": 0.001, "curve": "exponential", "unit": "seconds", "label": "s"},
+    {"id": 14, "name": "And Open", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Closed", "Open"]},
+    {"id": 15, "name": "Cats Morph", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 16, "name": "Cats Tone", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 17, "name": "Cats Snap", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 18, "name": "Cats Decay", "min": 0.05, "max": 1, "default": 0.2, "step": 0.001, "curve": "exponential", "unit": "seconds", "label": "s"},
+    {"id": 19, "name": "Cats Room", "min": 0, "max": 1, "default": 0.2, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 28, "name": "Boots 1", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 29, "name": "Boots 2", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 30, "name": "Boots 3", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 31, "name": "Boots 4", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 32, "name": "Boots 5", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 33, "name": "Boots 6", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 34, "name": "Boots 7", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 35, "name": "Boots 8", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 36, "name": "Boots 9", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 37, "name": "Boots 10", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 38, "name": "Boots 11", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 39, "name": "Boots 12", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 40, "name": "Boots 13", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 41, "name": "Boots 14", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 42, "name": "Boots 15", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 43, "name": "Boots 16", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 44, "name": "And 1", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 45, "name": "And 2", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 46, "name": "And 3", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 47, "name": "And 4", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 48, "name": "And 5", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 49, "name": "And 6", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 50, "name": "And 7", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 51, "name": "And 8", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 52, "name": "And 9", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 53, "name": "And 10", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 54, "name": "And 11", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 55, "name": "And 12", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 56, "name": "And 13", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 57, "name": "And 14", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 58, "name": "And 15", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 59, "name": "And 16", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 60, "name": "Cats 1", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 61, "name": "Cats 2", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 62, "name": "Cats 3", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 63, "name": "Cats 4", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 64, "name": "Cats 5", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 65, "name": "Cats 6", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 66, "name": "Cats 7", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 67, "name": "Cats 8", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 68, "name": "Cats 9", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 69, "name": "Cats 10", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 70, "name": "Cats 11", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 71, "name": "Cats 12", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 72, "name": "Cats 13", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 73, "name": "Cats 14", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 74, "name": "Cats 15", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]},
+    {"id": 75, "name": "Cats 16", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On", "Accent"]}
+  ],
+  "envelope": {"base": 20, "title": "Shape", "attack": 0.001, "decay": 0.5, "sustain": 1, "release": 20, "attackSync": "0", "decaySync": "1/8", "releaseSync": "4/1"},
+  "presets": [
+    {
+      "name": "Boots and Cats",
+      "about": "The phrase itself, said with a mouth: kick, hat, snare, hat.",
+      "values": {"Boots Morph": 0, "And Morph": 0, "Cats Morph": 0, "Boots 1": 1, "Boots 2": 0, "Boots 3": 0, "Boots 4": 0, "Boots 5": 0, "Boots 6": 0, "Boots 7": 0, "Boots 8": 0, "Boots 9": 1, "Boots 10": 0, "Boots 11": 0, "Boots 12": 0, "Boots 13": 0, "Boots 14": 0, "Boots 15": 0, "Boots 16": 0, "And 1": 0, "And 2": 0, "And 3": 1, "And 4": 0, "And 5": 0, "And 6": 0, "And 7": 1, "And 8": 0, "And 9": 0, "And 10": 0, "And 11": 1, "And 12": 0, "And 13": 0, "And 14": 0, "And 15": 1, "And 16": 0, "Cats 1": 0, "Cats 2": 0, "Cats 3": 0, "Cats 4": 0, "Cats 5": 1, "Cats 6": 0, "Cats 7": 0, "Cats 8": 0, "Cats 9": 0, "Cats 10": 0, "Cats 11": 0, "Cats 12": 0, "Cats 13": 1, "Cats 14": 0, "Cats 15": 0, "Cats 16": 0}
+    },
+    {
+      "name": "Four to the Floor",
+      "about": "A kick on every beat, the snare on two and four, open hats on the off-beats.",
+      "values": {"Boots Morph": 1, "And Morph": 1, "Cats Morph": 1, "And Open": 1, "And Decay": 0.25, "Boots Punch": 0.6, "Cats Room": 0.25, "Boots 1": 1, "Boots 2": 0, "Boots 3": 0, "Boots 4": 0, "Boots 5": 1, "Boots 6": 0, "Boots 7": 0, "Boots 8": 0, "Boots 9": 1, "Boots 10": 0, "Boots 11": 0, "Boots 12": 0, "Boots 13": 1, "Boots 14": 0, "Boots 15": 0, "Boots 16": 0, "And 1": 0, "And 2": 0, "And 3": 1, "And 4": 0, "And 5": 0, "And 6": 0, "And 7": 1, "And 8": 0, "And 9": 0, "And 10": 0, "And 11": 1, "And 12": 0, "And 13": 0, "And 14": 0, "And 15": 1, "And 16": 0, "Cats 1": 0, "Cats 2": 0, "Cats 3": 0, "Cats 4": 0, "Cats 5": 1, "Cats 6": 0, "Cats 7": 0, "Cats 8": 0, "Cats 9": 0, "Cats 10": 0, "Cats 11": 0, "Cats 12": 0, "Cats 13": 1, "Cats 14": 0, "Cats 15": 0, "Cats 16": 0}
+    },
+    {
+      "name": "Berlin Rumble",
+      "about": "Four-on-the-floor kick into a dark, ducked rumble, closed hats driving sixteenths.",
+      "values": {"Boots Morph": 1, "And Morph": 0.8, "Cats Morph": 0.7, "Boots Rumble": 0.7, "Boots Drive": 0.5, "Boots Pitch": 42, "Boots Boom": 0.7, "And Decay": 0.05, "And Tone": 0.65, "Cats Room": 0.4, "Swing": 54, "Saturate": 6, "Boots 1": 1, "Boots 2": 0, "Boots 3": 0, "Boots 4": 0, "Boots 5": 1, "Boots 6": 0, "Boots 7": 0, "Boots 8": 0, "Boots 9": 1, "Boots 10": 0, "Boots 11": 0, "Boots 12": 0, "Boots 13": 1, "Boots 14": 0, "Boots 15": 0, "Boots 16": 0, "And 1": 1, "And 2": 1, "And 3": 2, "And 4": 1, "And 5": 1, "And 6": 1, "And 7": 2, "And 8": 1, "And 9": 1, "And 10": 1, "And 11": 2, "And 12": 1, "And 13": 1, "And 14": 1, "And 15": 2, "And 16": 1, "Cats 1": 0, "Cats 2": 0, "Cats 3": 0, "Cats 4": 0, "Cats 5": 0, "Cats 6": 0, "Cats 7": 0, "Cats 8": 0, "Cats 9": 0, "Cats 10": 0, "Cats 11": 0, "Cats 12": 0, "Cats 13": 1, "Cats 14": 0, "Cats 15": 0, "Cats 16": 0}
+    },
+    {
+      "name": "Beatbox Break",
+      "about": "A swung, broken beat between mouth and machine.",
+      "values": {"Boots Morph": 0.35, "And Morph": 0.25, "Cats Morph": 0.4, "Swing": 62, "Boots Pitch": 52, "Boots Boom": 0.35, "Cats Decay": 0.25, "Cats Snap": 0.65, "Boots 1": 2, "Boots 2": 0, "Boots 3": 0, "Boots 4": 1, "Boots 5": 0, "Boots 6": 0, "Boots 7": 0, "Boots 8": 0, "Boots 9": 0, "Boots 10": 0, "Boots 11": 1, "Boots 12": 0, "Boots 13": 0, "Boots 14": 0, "Boots 15": 0, "Boots 16": 0, "And 1": 1, "And 2": 0, "And 3": 2, "And 4": 0, "And 5": 1, "And 6": 0, "And 7": 1, "And 8": 0, "And 9": 1, "And 10": 0, "And 11": 2, "And 12": 0, "And 13": 1, "And 14": 0, "And 15": 1, "And 16": 0, "Cats 1": 0, "Cats 2": 0, "Cats 3": 0, "Cats 4": 0, "Cats 5": 1, "Cats 6": 0, "Cats 7": 0, "Cats 8": 0, "Cats 9": 0, "Cats 10": 0, "Cats 11": 0, "Cats 12": 0, "Cats 13": 2, "Cats 14": 0, "Cats 15": 0, "Cats 16": 0}
+    },
+    {
+      "name": "Minimal Techno",
+      "about": "Dry and tight: a short kick on every beat, ticking closed hats, a rimshot-like snare off the grid.",
+      "values": {"Boots Morph": 1, "And Morph": 1, "Cats Morph": 0.85, "Boots Boom": 0.25, "Boots Pitch": 50, "Boots Punch": 0.7, "Boots Drive": 0.1, "And Decay": 0.03, "And Tone": 0.7, "Cats Tone": 0.8, "Cats Snap": 0.8, "Cats Decay": 0.08, "Cats Room": 0.35, "Swing": 53, "Boots 1": 1, "Boots 2": 0, "Boots 3": 0, "Boots 4": 0, "Boots 5": 1, "Boots 6": 0, "Boots 7": 0, "Boots 8": 0, "Boots 9": 1, "Boots 10": 0, "Boots 11": 0, "Boots 12": 0, "Boots 13": 1, "Boots 14": 0, "Boots 15": 0, "Boots 16": 0, "And 1": 0, "And 2": 0, "And 3": 2, "And 4": 0, "And 5": 0, "And 6": 0, "And 7": 1, "And 8": 0, "And 9": 0, "And 10": 0, "And 11": 2, "And 12": 0, "And 13": 0, "And 14": 0, "And 15": 1, "And 16": 1, "Cats 1": 0, "Cats 2": 0, "Cats 3": 0, "Cats 4": 0, "Cats 5": 0, "Cats 6": 0, "Cats 7": 0, "Cats 8": 1, "Cats 9": 0, "Cats 10": 0, "Cats 11": 0, "Cats 12": 0, "Cats 13": 0, "Cats 14": 0, "Cats 15": 1, "Cats 16": 0}
+    },
+    {
+      "name": "Main Stage",
+      "about": "Big-room EDM: a fat, driven kick, a clap-like snare on two and four, open hats on the off-beats, everything loud.",
+      "values": {"Boots Morph": 1, "And Morph": 1, "Cats Morph": 1, "Boots Pitch": 52, "Boots Boom": 0.6, "Boots Punch": 1, "Boots Drive": 0.6, "And Open": 1, "And Decay": 0.04, "And Tone": 0.75, "Cats Tone": 0.6, "Cats Snap": 1, "Cats Decay": 0.3, "Cats Room": 0.45, "Saturate": 6, "Boots 1": 2, "Boots 2": 0, "Boots 3": 0, "Boots 4": 0, "Boots 5": 1, "Boots 6": 0, "Boots 7": 0, "Boots 8": 0, "Boots 9": 1, "Boots 10": 0, "Boots 11": 0, "Boots 12": 0, "Boots 13": 1, "Boots 14": 0, "Boots 15": 0, "Boots 16": 0, "And 1": 0, "And 2": 0, "And 3": 1, "And 4": 0, "And 5": 0, "And 6": 0, "And 7": 1, "And 8": 0, "And 9": 0, "And 10": 0, "And 11": 1, "And 12": 0, "And 13": 0, "And 14": 0, "And 15": 1, "And 16": 0, "Cats 1": 0, "Cats 2": 0, "Cats 3": 0, "Cats 4": 0, "Cats 5": 2, "Cats 6": 0, "Cats 7": 0, "Cats 8": 0, "Cats 9": 0, "Cats 10": 0, "Cats 11": 0, "Cats 12": 0, "Cats 13": 2, "Cats 14": 0, "Cats 15": 0, "Cats 16": 0}
+    },
+    {
+      "name": "Hypnotic",
+      "about": "Dark and industrial: a low, distorted kick, metallic sixteenth hats, one snare in a big room, a rumble underneath.",
+      "values": {"Boots Morph": 1, "And Morph": 1, "Cats Morph": 0.9, "Boots Pitch": 38, "Boots Boom": 0.9, "Boots Punch": 0.4, "Boots Drive": 0.85, "Boots Rumble": 0.45, "And Decay": 0.025, "And Tone": 0.3, "Cats Tone": 0.2, "Cats Snap": 0.4, "Cats Decay": 0.45, "Cats Room": 0.8, "Saturate": 9, "Boots 1": 1, "Boots 2": 0, "Boots 3": 0, "Boots 4": 0, "Boots 5": 1, "Boots 6": 0, "Boots 7": 0, "Boots 8": 0, "Boots 9": 1, "Boots 10": 0, "Boots 11": 0, "Boots 12": 0, "Boots 13": 1, "Boots 14": 0, "Boots 15": 0, "Boots 16": 0, "And 1": 1, "And 2": 1, "And 3": 2, "And 4": 1, "And 5": 1, "And 6": 1, "And 7": 2, "And 8": 1, "And 9": 1, "And 10": 1, "And 11": 2, "And 12": 1, "And 13": 1, "And 14": 1, "And 15": 2, "And 16": 1, "Cats 1": 0, "Cats 2": 0, "Cats 3": 0, "Cats 4": 0, "Cats 5": 0, "Cats 6": 0, "Cats 7": 0, "Cats 8": 0, "Cats 9": 0, "Cats 10": 0, "Cats 11": 0, "Cats 12": 0, "Cats 13": 1, "Cats 14": 0, "Cats 15": 0, "Cats 16": 0}
+    },
+    {
+      "name": "Slow Spiral",
+      "about": "Slow, heavy half-time: a long sub kick, one huge snare on the third beat, sparse swung hats. Made for around 100 BPM.",
+      "values": {"Boots Morph": 1, "And Morph": 0.7, "Cats Morph": 0.8, "Boots Pitch": 36, "Boots Boom": 1.6, "Boots Punch": 0.5, "Boots Drive": 0.7, "Boots Rumble": 0.3, "And Decay": 0.035, "And Tone": 0.4, "Cats Tone": 0.25, "Cats Snap": 0.6, "Cats Decay": 0.6, "Cats Room": 0.6, "Swing": 62, "Saturate": 4, "Boots 1": 2, "Boots 2": 0, "Boots 3": 0, "Boots 4": 0, "Boots 5": 0, "Boots 6": 0, "Boots 7": 0, "Boots 8": 0, "Boots 9": 0, "Boots 10": 0, "Boots 11": 1, "Boots 12": 0, "Boots 13": 0, "Boots 14": 0, "Boots 15": 0, "Boots 16": 0, "And 1": 0, "And 2": 0, "And 3": 1, "And 4": 0, "And 5": 0, "And 6": 0, "And 7": 1, "And 8": 1, "And 9": 0, "And 10": 0, "And 11": 0, "And 12": 0, "And 13": 0, "And 14": 0, "And 15": 1, "And 16": 0, "Cats 1": 0, "Cats 2": 0, "Cats 3": 0, "Cats 4": 0, "Cats 5": 0, "Cats 6": 0, "Cats 7": 0, "Cats 8": 0, "Cats 9": 2, "Cats 10": 0, "Cats 11": 0, "Cats 12": 0, "Cats 13": 0, "Cats 14": 0, "Cats 15": 0, "Cats 16": 0}
+    }
+  ]
+}

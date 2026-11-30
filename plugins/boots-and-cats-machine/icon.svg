@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260">
+  <!-- Boots & Cats Machine: the techno cat, face on, filling the square. Neon line art
+       on a dark club: cyan-to-fuchsia outline, pixel shades with a cyan glint, amber
+       hoop earrings, a fuchsia choker with steel spikes. Two laser beams behind.
+       One big subject that still reads at 44x44. -->
+  <defs>
+    <radialGradient id="bc-club" cx="50%" cy="8%" r="95%">
+      <stop offset="0" stop-color="#3a1838" />
+      <stop offset="0.5" stop-color="#17151c" />
+      <stop offset="1" stop-color="#0d0d10" />
+    </radialGradient>
+    <linearGradient id="bc-neon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3fe6ff" />
+      <stop offset="1" stop-color="#ff3fb8" />
+    </linearGradient>
+    <linearGradient id="bc-fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c2b33" />
+      <stop offset="1" stop-color="#1a191f" />
+    </linearGradient>
+    <linearGradient id="bc-beam-a" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3fe6ff" stop-opacity="0.55" />
+      <stop offset="1" stop-color="#3fe6ff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="bc-beam-b" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff3fb8" stop-opacity="0.55" />
+      <stop offset="1" stop-color="#ff3fb8" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="bc-steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2f4f8" />
+      <stop offset="1" stop-color="#8a8f9c" />
+    </linearGradient>
+  </defs>
+
+  <rect width="260" height="260" fill="url(#bc-club)" />
+  <!-- Lasers from the rig, crossing behind the cat. -->
+  <path d="M0 0 L26 0 L260 190 L260 222 Z" fill="url(#bc-beam-a)" />
+  <path d="M260 0 L234 0 L0 190 L0 222 Z" fill="url(#bc-beam-b)" />
+
+  <!-- Head and ears: one shape, dark fur, a glowing outline (a wide faint pass under
+       a crisp one). -->
+  <g stroke-linejoin="round">
+    <path id="bc-head" d="M30 252 C14 200 18 150 34 112 L26 18 L100 70 C120 64 140 64 160 70 L234 18 L226 112 C242 150 246 200 230 252 Z" fill="url(#bc-fur)" />
+    <use href="#bc-head" fill="none" stroke="url(#bc-neon)" stroke-width="22" stroke-opacity="0.22" />
+    <use href="#bc-head" fill="none" stroke="url(#bc-neon)" stroke-width="8" />
+  </g>
+  <!-- Inner ears. -->
+  <path d="M44 50 L50 100 L84 76 Z M216 50 L210 100 L176 76 Z" fill="#ff3fb8" fill-opacity="0.35" />
+
+  <!-- Hoop earrings, amber, hanging from the ear bases. -->
+  <g fill="none" stroke="#ffb02e" stroke-width="7">
+    <circle cx="36" cy="132" r="15" />
+    <circle cx="224" cy="132" r="15" />
+  </g>
+
+  <!-- Pixel shades: square pixels on a 10 px grid, black lenses, a cyan glint. -->
+  <g shape-rendering="crispEdges">
+    <path d="M50 112 H210 V122 H200 V152 H150 V142 H140 V132 H120 V142 H110 V152 H60 V122 H50 Z" fill="#050507" />
+    <path d="M70 122 H80 V132 H70 Z M80 132 H90 V142 H80 Z M160 122 H170 V132 H160 Z M170 132 H180 V142 H170 Z" fill="#3fe6ff" />
+  </g>
+  <path d="M50 112 H210" stroke="#3fe6ff" stroke-width="3" stroke-opacity="0.6" />
+
+  <!-- Nose and a small smug mouth. -->
+  <path d="M120 174 H140 L130 186 Z" fill="#ff3fb8" />
+  <path d="M130 186 V194 M130 194 Q120 204 110 196 M130 194 Q140 204 150 196" fill="none" stroke="#f2f4f8" stroke-width="4" stroke-linecap="round" />
+
+  
+  <!-- Spiked choker along the bottom edge, spikes down, an amber buckle. -->
+  <path fill="url(#bc-steel)" d="M36 236 L45 260 L54 236 Z M70 236 L79 260 L88 236 Z M104 236 L113 260 L122 236 Z M138 236 L147 260 L156 236 Z M172 236 L181 260 L190 236 Z M206 236 L215 260 L224 236 Z" />
+  <rect x="22" y="214" width="216" height="24" rx="5" fill="#ff3fb8" />
+  <path d="M30 220 H230" stroke="#ffffff" stroke-opacity="0.35" stroke-width="3" />
+  <circle cx="130" cy="226" r="6" fill="#ffb02e" />
+</svg>
