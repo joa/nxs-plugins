@@ -1270,12 +1270,12 @@ mod tests {
 
     #[test]
     fn the_tables_match_the_formulas() {
-        for n in 0..31 {
-            assert!((PULSE_TABLE[n] - pulse_out(n as f32)).abs() < 1e-7);
+        for (n, &value) in PULSE_TABLE.iter().enumerate() {
+            assert!((value - pulse_out(n as f32)).abs() < 1e-7);
         }
-        for i in 0..256 {
+        for (i, &value) in TND_TABLE.iter().enumerate() {
             let (t, n) = ((i / 16) as f32, (i % 16) as f32);
-            assert!((TND_TABLE[i] - tnd_out(t, n)).abs() < 1e-7);
+            assert!((value - tnd_out(t, n)).abs() < 1e-7);
         }
     }
 

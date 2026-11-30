@@ -203,25 +203,47 @@ impl MacroSet {
 
 /// The factory instruments' macros, in the order of the presets in `plugin.json`
 /// (a test checks they match). All written for Caticom; none is taken from a game.
+/// Eight classic chip instruments, then the same eight as modern, wide and growling
+/// versions.
 /// `[volume, arpeggio, pitch, duty]`.
-pub const FACTORY: [[&str; 4]; 6] = [
-    // Cat Lead: a bright attack that settles, held at 10; 50 % opening into 25 %.
+pub const FACTORY: [[&str; 4]; 16] = [
+    // Cat Lead
     ["15 14 13 12 | 11 / 9 7 5 3 1 0", "", "", "2 2 2 1"],
-    // Tri Bass: the triangle (on/off only) with a thin pulse on top that fades.
+    // Tri Bass
     ["15 13 11 10 | 9 / 0", "", "", "0"],
-    // Kick: the triangle's pitch falls (arp on the triangle only) under a noise click.
+    // Chord Arp
+    ["15 14 13 12 | 11 / 8 5 3 1 0", "", "", "1"],
+    // Pulse Pluck
+    ["15 12 10 8 7 6 5 4 3 3 2 2 1 1 0", "", "", "0 0 1"],
+    // Sweep Zap
+    ["15 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0", "", "", "2"],
+    // Kick
     ["15 15 13 10 6 0", "0 -5 -10 -14 -17 -19 -21", "", ""],
-    // Snare: long noise decaying over 10 ticks, the triangle dropping underneath.
+    // Snare
     ["15 14 12 10 8 6 5 4 3 2 1 0", "0 -4 -8 -12 -14", "", ""],
-    // Hat: short (metallic) noise, four ticks.
+    // Hat
     ["12 8 4 2 0", "", "", ""],
-    // Dirty Wide Lead: an octave blip on the attack, the duty wobbling, held at 12.
+    // Dirty Wide Lead
     [
         "15 14 13 | 12 / 8 4 2 0",
         "12 12 0",
         "",
         "1 1 0 0 1 | 2 2 1 1",
     ],
+    // Growl Bass
+    ["15 14 13 | 12 / 0", "", "", "1"],
+    // Wide Arp
+    ["15 14 13 12 | 11 / 8 5 3 1 0", "", "", "1"],
+    // Growl Pluck
+    ["15 12 10 8 7 6 5 4 3 3 2 2 1 1 0", "", "", "0 0 1"],
+    // Laser Wide
+    ["15 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0", "", "", "2"],
+    // Growl Kick
+    ["15 15 13 10 6 0", "0 -5 -10 -14 -17 -19 -21", "", ""],
+    // Crush Snare
+    ["15 14 12 10 8 6 5 4 3 2 1 0", "0 -4 -8 -12 -14", "", ""],
+    // Wide Hat
+    ["12 8 4 2 0", "", "", ""],
 ];
 
 #[cfg(test)]

@@ -304,6 +304,13 @@ impl StepBuffer {
         self.busy = 0;
     }
 
+    /// Starts settled at `level`, as if it had been there forever (no step).
+    pub fn settle_at(&mut self, level: f32) {
+        self.reset();
+        self.integral = level;
+        self.level = level as f64;
+    }
+
     /// Becomes an exact copy of `other` (same length), without allocating.
     pub fn copy_from(&mut self, other: &StepBuffer) {
         self.impulses.copy_from_slice(&other.impulses);

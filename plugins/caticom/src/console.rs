@@ -204,6 +204,11 @@ fn dac_parts(s: &Settings, levels: &Levels) -> DacParts {
     }
 }
 
+/// The chip's one output for these levels (the non-linear DAC).
+fn dac_parts_at(levels: &Levels) -> f32 {
+    apu::pulse_out(levels[0] + levels[1]) + tnd(levels)
+}
+
 /// Combines two 4-bit volumes, as a driver multiplies the instrument's volume by the
 /// channel's: ⌈a·b/15⌉, so two non-zero volumes never make silence. (Caticom's rule;
 /// FamiTracker's own isn't documented in the help we could read.)
@@ -284,7 +289,7 @@ impl Console {
         // Power-up as a driver does it: all four channels on, the 4-step sequence.
         apu.write(0x4015, 0x0F);
         apu.write(0x4017, 0x00);
-        Self {
+        let mut console = Self {
             apu,
             key: 60,
             velocity: 100,
@@ -328,6 +333,21 @@ impl Console {
             ),
             tail: 0.0,
             scratch: [[0.0; 2 * crate::CONTROL]; 3],
+        };
+        console.settle();
+        console
+    }
+
+    /// The console as it has been since power-up: the triangle holds level 15, so the
+    /// DAC sits at a DC level. Starting the step buffer and the DC blocker there means
+    /// the first note doesn't begin with a step from 0 (a thump a real console, long
+    /// switched on, doesn't make).
+    fn settle(&mut self) {
+        let parts = dac_parts_at(&self.apu.levels());
+        self.steps[SHARED].settle_at(parts);
+        self.last_out[SHARED] = parts;
+        for dc in self.dc.iter_mut() {
+            *dc = DcBlock { x: parts, y: 0.0 };
         }
     }
 
@@ -430,6 +450,7 @@ impl Console {
         self.lfo_now = [0.0; 2];
         self.levels_now = [0.0; 4];
         self.tail = 0.0;
+        self.settle();
     }
 
     /// One driver tick: step the macros and write the registers.

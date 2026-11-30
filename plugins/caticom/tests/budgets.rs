@@ -13,6 +13,9 @@ use nxs_analysis::offgrid::off_grid;
 use nxs_analysis::stereo::{band_mono_loss, mono_loss_db};
 
 const CPU_HZ: f64 = 1_789_773.0;
+
+/// Param names and plain values to set.
+type Settings = &'static [(&'static str, f32)];
 /// One driver tick at 60 Hz (NTSC): 29780.5 CPU cycles.
 const TICK: f64 = 29_780.5 / CPU_HZ;
 
@@ -46,7 +49,7 @@ fn budget_aliasing_at_c7_below_minus_80_dbfs() {
         "aliasing, chip-exact path at C7, 48 kHz, 20 Hz–18 kHz (threshold < {ALIASING_DBFS} dBFS)"
     )];
     let mut worst = f64::NEG_INFINITY;
-    let cases: [(&str, &[(&str, f32)], f64); 3] = [
+    let cases: [(&str, Settings, f64); 3] = [
         ("pulse 12.5 %", &[("P1 Duty", 0.0)], pulse_hz(C7)),
         ("pulse 50 %", &[("P1 Duty", 2.0)], pulse_hz(C7)),
         (
@@ -224,7 +227,7 @@ fn budget_no_clicks_at_macro_and_arp_steps() {
     // An arp every 4 ticks and a volume macro stepping every tick, from note-on at 0.
     let steps: Vec<f64> = (4..60).map(|k| k as f64 * TICK).collect();
     let mut worst = f64::NEG_INFINITY;
-    let cases: [(&str, u8, &[(&str, f32)]); 3] = [
+    let cases: [(&str, u8, Settings); 3] = [
         (
             "triangle, arp 0 12 7",
             69,

@@ -17,6 +17,7 @@
  *                                                  current one with arrows, a grid on click
  *   ...data-nxs-notes="10:no data|24:no data"      dims those choices and says why
  *   <canvas data-nxs-scope="scope"></canvas>      a scope for the DSP buffer "scope"
+ *   ...data-nxs-scale="auto"                       scaled to the trace's own peak
  *   <div data-nxs-envelope></div>                  the (first) ADSR block of plugin.json
  *   <div data-nxs-envelope="29"></div>             the ADSR block whose base id is 29
  *   <div data-nxs-lfo="39"></div>                  the LFO block whose base id is 39
@@ -415,6 +416,25 @@
     })
   }
 
+  // ---------- Step buttons ----------
+
+  /**
+   * The icon of a round step button: a chevron (previous, next) or a minus or plus,
+   * drawn on a 12-unit grid so it sits exactly in the middle. A text glyph would sit
+   * where its font puts it, which is never quite the centre.
+   */
+  function stepIcon(kind) {
+    const paths = {
+      previous: "M7.75 2.5 L4.25 6 L7.75 9.5",
+      next: "M4.25 2.5 L7.75 6 L4.25 9.5",
+      minus: "M2.5 6 H9.5",
+      plus: "M2.5 6 H9.5 M6 2.5 V9.5",
+    }
+    const icon = svg("svg", { viewBox: "0 0 12 12", class: "nxs-step-icon", "aria-hidden": "true" })
+    icon.append(svg("path", { d: paths[kind] }))
+    return icon
+  }
+
   // ---------- Menu ----------
 
   /**
@@ -434,8 +454,9 @@
     const pick = (i) => param.set(at(Math.min(choices.length - 1, Math.max(0, i))))
 
     element.classList.add("nxs-menu")
-    const step = (text, delta, name) => {
-      const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, className: "nxs-menu-step" })
+    const step = (icon, delta, name) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "nxs-menu-step" })
+      b.append(stepIcon(icon))
       b.setAttribute("aria-label", name)
       b.addEventListener("click", () => pick(current() + delta))
       return b
@@ -498,9 +519,9 @@
       event.preventDefault()
     })
     element.replaceChildren(
-      step("\u2039", -1, `Previous ${param.spec.name}`),
+      step("previous", -1, `Previous ${param.spec.name}`),
       face,
-      step("\u203a", 1, `Next ${param.spec.name}`),
+      step("next", 1, `Next ${param.spec.name}`),
       grid,
     )
     param.onChange(() => {
@@ -930,7 +951,12 @@
 
   // ---------- Scope ----------
 
-  function scope(canvas, bufferName) {
+  /**
+   * `autoScale`: draw the trace scaled to its own range, so a quiet signal still shows
+   * its shape (a chip voice swings about ±0.08). Ranges under ±0.01 (−40 dBFS) are not
+   * raised further, so silence stays a flat line and hiss isn't blown up.
+   */
+  function scope(canvas, bufferName, { autoScale = false } = {}) {
     canvas.classList.add("nxs-scope")
     const context = canvas.getContext("2d")
     let last = null
@@ -955,12 +981,28 @@
       context.stroke()
       if (!last) return
 
-      const pad = 24
+      // A margin for the glow, in proportion: a fixed one would leave a short display
+      // almost no room for the wave.
+      const pad = Math.min(24, Math.round(height * 0.12))
+      let gain = 1
+      let centre = 0
+      if (autoScale) {
+        // The trace's own range, centred: a slow offset (a high-pass settling after a
+        // note) must not squash the wave.
+        let low = Infinity
+        let high = -Infinity
+        for (const x of last) {
+          low = Math.min(low, x)
+          high = Math.max(high, x)
+        }
+        centre = (high + low) / 2
+        gain = 1 / Math.max((high - low) / 2, 0.01)
+      }
       const amplitude = height / 2 - pad
       context.beginPath()
       for (let i = 0; i < last.length; i++) {
         const x = (i / (last.length - 1)) * width
-        const y = height / 2 - Math.max(-1, Math.min(1, last[i])) * amplitude
+        const y = height / 2 - Math.max(-1, Math.min(1, (last[i] - centre) * gain)) * amplitude
         if (i === 0) context.moveTo(x, y)
         else context.lineTo(x, y)
       }
@@ -1131,8 +1173,10 @@
     input.setAttribute("aria-label", `${key} sequence text`)
     const length = Object.assign(document.createElement("span"), { className: "nxs-seq-length" })
     length.dataset.layoutText = ""
-    const shorter = Object.assign(document.createElement("button"), { type: "button", className: "nxs-menu-step", textContent: "−" })
-    const longer = Object.assign(document.createElement("button"), { type: "button", className: "nxs-menu-step", textContent: "+" })
+    const shorter = Object.assign(document.createElement("button"), { type: "button", className: "nxs-menu-step" })
+    const longer = Object.assign(document.createElement("button"), { type: "button", className: "nxs-menu-step" })
+    shorter.append(stepIcon("minus"))
+    longer.append(stepIcon("plus"))
     shorter.setAttribute("aria-label", "One step shorter")
     longer.setAttribute("aria-label", "One step longer")
     foot.append(input, shorter, length, longer)
@@ -1405,7 +1449,8 @@
       modulated = now
     })
     for (const canvas of root.querySelectorAll("canvas[data-nxs-scope]")) {
-      scopes.set(canvas.dataset.nxsScope, scope(canvas, canvas.dataset.nxsScope))
+      const autoScale = canvas.dataset.nxsScale === "auto"
+      scopes.set(canvas.dataset.nxsScope, scope(canvas, canvas.dataset.nxsScope, { autoScale }))
     }
   }
 
