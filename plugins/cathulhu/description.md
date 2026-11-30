@@ -21,6 +21,8 @@ that mean something.
 1. Click **Learn a sound…** or drop an audio file onto the screen. It is read on your
    computer and never uploaded. Only what Cathulhu learned is saved with your project,
    not the file.
+   Learning takes a moment: up to about 20 seconds for a full 10 second sound. The bar
+   shows how far it is.
 2. The screen shows what it heard: the tones as lines, the noise as a shaded floor,
    and a playhead for every note you play.
 3. Next to the button it tells you what it took the sound for: **a note**, **a bell**,

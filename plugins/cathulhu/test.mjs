@@ -222,3 +222,82 @@ test("CPU: 8 voices on the heaviest models stay under 12 % (block 4096) and 18 %
   writeFileSync(`${dir}cathulhu-cpu.txt`, [title, ...lines].join("\n") + "\n")
   assert.deepEqual(failures, [])
 })
+
+// ── Instrument basics, Hold, swaps and the format's bound ──────────────────────
+
+test("a corrupt state arriving while a new model waits keeps the old model and never faults", async () => {
+  const note = await L.learn(sounds.note(), RATE, { passes: 0 })
+  const bell = await L.learn(sounds.bell(), RATE, { passes: 0 })
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, state: stateOf(note.bytes), values: { [ID.volume]: 0 } })
+  plugin.noteOn(57, 100)
+  plugin.render(RATE / 4)
+  plugin.setState(stateOf(bell.bytes)) // valid: waits for the voice to fade
+  plugin.setState(stateOf(bell.bytes.slice(0, bell.bytes.length >> 1))) // truncated, before the swap
+  plugin.render(RATE / 10)
+  plugin.noteOn(57, 100)
+  const [after] = plugin.render(RATE / 4) // throws on any fault or non-finite sample
+  assert.ok(peak(after) > 0.05)
+})
+
+test("Hold (the default) sustains a held note past the end of the learned sound", async () => {
+  const learned = await L.learn(sounds.note(), RATE, { passes: 0 }) // 1 s, decaying
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, state: stateOf(learned.bytes), values: { [ID.volume]: 0 } })
+  plugin.noteOn(57, 100)
+  const [held] = plugin.render(3 * RATE)
+  const late = rms(held.subarray(2.5 * RATE))
+  const early = rms(held.subarray(0.2 * RATE, 0.5 * RATE))
+  assert.ok(late > early * 0.1, `at 2.5 s the note is ${db(late / early).toFixed(1)} dB under its start`)
+  // With Hold the playhead wanders inside the hold region; without, it runs to the end.
+  const held0 = plugin.buffer("voices")[0]
+  const [h0, h1] = learned.model.hold.map((t) => t / learned.model.duration)
+  assert.ok(held0 >= h0 - 0.01 && held0 <= h1 + 0.01, `playhead ${held0} outside ${h0}..${h1}`)
+  const oneShot = await loadPlugin(fmx, { sampleRate: RATE, state: stateOf(learned.bytes), values: { [ID.hold]: 0 } })
+  oneShot.noteOn(57, 100)
+  oneShot.render(3 * RATE)
+  assert.equal(oneShot.buffer("voices")[0], 1)
+})
+
+test("note-off releases to silence, reset silences at once", async () => {
+  const learned = await L.learn(sounds.breath(), RATE, { passes: 0 })
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, state: stateOf(learned.bytes) })
+  plugin.noteOn(60, 100)
+  plugin.render(RATE / 4)
+  plugin.noteOff(60)
+  const [tail] = plugin.render(RATE) // release 300 ms
+  assert.equal(peak(tail.subarray(RATE / 2)), 0)
+  plugin.noteOn(60, 100)
+  plugin.render(RATE / 4)
+  plugin.reset()
+  const [after] = plugin.render(512)
+  assert.equal(peak(after), 0)
+})
+
+test("the live buffers move: envelope stages, playheads and the LFO's modulation on its knobs", async () => {
+  const learned = await L.learn(sounds.note(), RATE, { passes: 0 })
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, state: stateOf(learned.bytes), values: { 16: 0.3, 17: 6 } })
+  assert.deepEqual(plugin.buffer("modulation").slice(0, 1), Float32Array.of(0)) // silent before any note
+  plugin.noteOn(60, 100)
+  plugin.render(RATE / 2)
+  const env = plugin.buffer("env-18")
+  assert.ok(env[0] >= 1 && env[0] <= 4, `voice 0 in stage ${env[0]}`)
+  const heads = plugin.buffer("voices")
+  assert.ok(heads[0] > 0 && heads[0] <= 1 && heads[1] > 0, `playhead ${heads[0]}, level ${heads[1]}`)
+  const m = plugin.buffer("modulation")
+  assert.deepEqual([m[0], m[2]], [10, 2], "Position and Brightness are shown")
+  plugin.reset()
+  plugin.render(64)
+  assert.equal(plugin.buffer("voices")[0], -1)
+})
+
+test("the model stays parametric: at most 2 values per oscillator, 20 bands and 4 more per breakpoint", async () => {
+  // Design §0: no samples, no STFT bins, no phases. Counted on the decoded format for
+  // the heaviest models and for learned ones.
+  const bound = 2 * L.MAX_HARMONICS + L.NB + 4
+  for (const model of [heaviest("H"), heaviest("G"), (await L.learn(sounds.breath(), RATE, { passes: 0 })).model]) {
+    const decoded = L.decode(L.encode(model))
+    const perSource = decoded.sources.reduce((s, x) => s + 1 + x.K, 0)
+    const perLane = decoded.lanes ? decoded.lanes.L + decoded.lanes.moving.reduce((s, m) => s + m, 0) : 0
+    const values = 1 + perSource + perLane + L.NB
+    assert.ok(values <= bound, `${values} values per breakpoint (bound ${bound})`)
+  }
+})
