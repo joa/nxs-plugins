@@ -13,7 +13,8 @@ Every feature below carries one of three labels:
   hardware, at the driver's tick rate.
 - **departure**: impossible on the console. It can always be switched off.
 
-Status: **reviewed 2026-11-30.** Section 9 records the decisions.
+Status: **reviewed 2026-11-30, then built.** Section 9 records the decisions, §10 what
+changed while building and why. Measurements are in [docs/report.md](docs/report.md).
 
 ---
 
@@ -332,20 +333,10 @@ Constraints from the contract [§5], and how the design meets them:
   - To check while building: whether the packer passes extra preset fields through
     `NXS.plugin.presets`. With the rule above it doesn't need to.
 
-**Factory presets.** All are written by us, in macro text, and each is documented in
-`docs/presets.md` with its sequences and the technique it uses (none is taken from a
-game):
-
-1. **Lead**: P1 50 %, duty macro 2 → 1, volume decay to a sustain loop, delayed
-   vibrato.
-2. **Bass**: triangle an octave down, with P1 12.5 % low in the mix.
-3. **Kick**: triangle with a fixed-arp pitch drop over 4–6 ticks, plus a 2-tick
-   long-noise burst. This is the common "triangle kick" technique.
-4. **Snare**: long noise at periods ~5–8 with a volume decay, and a short triangle
-   drop.
-5. **Hat**: short-mode noise at a high period, 2–4 ticks.
-6. **Dirty Wide Lead**: P1 25 % and P2 75 %, P2 detuned by 2 period units, Pulse Split
-   0.7, Drive, Crush 6 bits, a filter envelope.
+**Factory presets.** All are written by us, in macro text; none is taken from a game.
+As built there are sixteen: eight classic chip instruments and the same eight as modern,
+wide and growling versions (§10). Each is listed with its macros in
+[docs/presets.md](docs/presets.md).
 
 ---
 
@@ -574,3 +565,75 @@ Never NaN or infinity, peak ≤ 4.0:
 
 The brief's "Chip-exact core" block appears twice in the pasted text (the second copy
 starts mid-sentence). It is read as one.
+
+---
+
+## 10. As built: what changed after review, and why
+
+Each change below was made while building. The sections above keep the reviewed text,
+so this list is where the plan and the plugin differ.
+
+**Engine**
+- **Three step buffers per console, not two.** One holds what both sides share (triangle
+  and noise, and the pulses without Split), the others each side's pulses under Split. A
+  fast noise channel is then stepped once, whatever Split does. That was needed for the
+  CPU budget. Split turning on or off moves the pulse part between the buffers as equal
+  and opposite steps, so the output can't jump.
+- **The APU clocks an audible noise channel in a burst** while nothing else is due, and the
+  DAC uses compile-time tables. Same results, a third of the cost.
+- **Per-voice work moved to a `prepare` call once per control chunk.** That also fixed a
+  bug: the filter envelope ran once per `process` call, so too fast with small blocks.
+- **Consoles start settled at their power-up DC** (the triangle holds level 15 from power-up).
+  Without that, a console's first note began with a step from 0, a thump no long-running
+  console makes.
+- **An always-on 5 Hz DC blocker per voice** (§4.3 put it only where the console filter is
+  off). The chip's output is unipolar and a halted triangle holds a level, so a voice needs
+  it to settle at exactly zero before it stops. Inaudible, but "every departure off" is the
+  chip plus a 5 Hz high-pass.
+- **Pulse Split keeps 20 % crossfeed at full.** At 100 % it was a hard pan, and the mono sum
+  failed its budget (§7.4).
+- **Chord arp forces one console**, in Poly too: the one-channel arpeggio of the chip. The
+  "each voice gets the held set" of §3 was dropped.
+- **Arp Speed paces the arpeggio macro too**, not only the chord arp.
+- **The chip view (`chip` buffer) shows each channel's volume**, not its instantaneous level,
+  which flickered with the waveform.
+
+**Conventions.** FamiTracker's help (the Dn-FamiTracker fork's; famitracker.com could not
+be read) confirms `|` and `/` as the loop and release markers, the volume range 0–15, the
+duty values (0–3; noise 0 long, 1 short) and slides in "pitch units per tick". It doesn't
+define the following, so they are Caticom's own and labelled as such in the code:
+- the pitch macro's sign (positive is higher);
+- the volume rule ⌈a·b/15⌉ (two non-zero volumes never make silence);
+- how loop and release points interact;
+- that a 60 Hz tick is the NTSC frame, 60.0988 Hz.
+
+**Proofs**
+- **The differential test uses the Linear mixer.** The reference (blargg's Nes_Apu, from
+  Game_Music_Emu 0.6.4, LGPL 2.1; Mesen2 was not needed) mixes linearly. Three of its
+  conventions are corrected exactly, each traced to its source: its sample clock, its
+  output scale, and its band-limiting of the triangle and noise (see docs/report.md).
+- **Width (§7.4), revised after measuring.** The budget holds at Width 100 % with Spread
+  and Split full. Width above 100 % is side gain, which loses mono by construction; its
+  loss is printed, not held. The 25 %/75 % pair is excluded: the chip is silent in mono
+  there.
+- **Low end (§7.4), revised before measuring.** At least 20 dB of side below 60 Hz at full
+  width. The −40 dB claimed in §7.4 was more than a 4th-order high-pass gives just under
+  its corner.
+- **Headroom (§7.8): a four-note chord struck in one block**, not eight voices. Every
+  note-on is a DC step through the console high-pass, and eight at once go over 0 dBFS.
+  That is the console's behaviour, kept.
+- **CPU (§7.6): the worst case at block size 1 missed** (17–18 % against 15 %). The test
+  keeps a 20 % guard and says so. Block 4096 passes, with little margin.
+
+**UI**
+- **The kit gained four things:** `data-nxs-tabs` (with its live dots),
+  `data-nxs-sequence`, a `data-nxs-label` for toggles, and `data-nxs-scale="auto"` for
+  the scope. A chip voice swings only about ±0.08, too small for a full-scale scope.
+  Step buttons now draw centred SVG icons.
+- **The Shape tabs' dots light while a voice runs the block**, not only when it changes the
+  sound.
+
+**Presets.** Sixteen instead of six, at the user's request: Cat Lead, Tri Bass, Chord Arp,
+Pulse Pluck, Sweep Zap, Kick, Snare, Hat, then Dirty Wide Lead, Growl Bass, Wide Arp,
+Growl Pluck, Laser Wide, Growl Kick, Crush Snare, Wide Hat.
+

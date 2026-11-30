@@ -165,11 +165,18 @@ from its setting to that value, and a dot at the end.
   Those are generic pieces, so they stay compact; give knobs that belong with them (an
   envelope's range, an LFO's depths) `"mini"` too. Nyan Vocalist uses mini for all of
   its knobs by decision: they sit beside its envelope, and its stage needs the room.
+  So does Caticom, by decision: the whole chip, its macros, two envelopes and two LFOs
+  share the 800×600 page.
 - Kit controls: `data-nxs-knob` (with `data-nxs-invert`, `data-nxs-label`),
-  `data-nxs-toggle`, `data-nxs-choice` (with `data-nxs-labels="A|B"` for short button
-  labels), `data-nxs-menu` (many choices: one compact face, a grid overlay;
-  `data-nxs-notes="i:why|..."` dims choices), `data-nxs-envelope`, `data-nxs-lfo` (both with `data-nxs-layout="row"` to put the
-  screen beside the knobs), `data-nxs-scope`; custom state through `NXS.state`.
+  `data-nxs-toggle` (with `data-nxs-label`), `data-nxs-choice` (with
+  `data-nxs-labels="A|B"` for short button labels), `data-nxs-menu` (many choices: one
+  compact face, a grid overlay; `data-nxs-notes="i:why|..."` dims choices),
+  `data-nxs-envelope`, `data-nxs-lfo` (both with `data-nxs-layout="row"` to put the
+  screen beside the knobs), `data-nxs-scope` (`data-nxs-scale="auto"` scales a quiet
+  trace to fill the glass), `data-nxs-tabs` (panes on tabs, stacked in one cell so
+  nothing jumps; `data-nxs-live` lights a tab while its block is in use) and
+  `data-nxs-sequence` (a tracker macro kept in custom state, `NXS.sequence(key)`);
+  custom state through `NXS.state`.
 - Factory presets: the `.fmx` format has none. List them under `"presets"` in
   `plugin.json` (`{ name, about, values: { "<param name>": plain } }`); the packer hands
   them to the UI as `NXS.plugin.presets`, and the UI applies one as one `set()` per
