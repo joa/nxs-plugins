@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260">
+  <!-- Cat-a-pult: an evil cat beside its catapult, the bucket loaded with a
+       fireball. Neon line art on dark steel in the theme's heat colours (ember red,
+       orange, hot yellow). One big face, one diagonal arm, one bright ball: it still
+       reads at 44x44. -->
+  <defs>
+    <radialGradient id="cp-sky" cx="80%" cy="18%" r="100%">
+      <stop offset="0" stop-color="#4a1a0c" />
+      <stop offset="0.45" stop-color="#1a1012" />
+      <stop offset="1" stop-color="#0a0a0c" />
+    </radialGradient>
+    <linearGradient id="cp-heat" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff2a3a" />
+      <stop offset="0.55" stop-color="#ff7a1a" />
+      <stop offset="1" stop-color="#ffd23f" />
+    </linearGradient>
+    <radialGradient id="cp-fire" cx="45%" cy="40%" r="60%">
+      <stop offset="0" stop-color="#fff6c8" />
+      <stop offset="0.35" stop-color="#ffd23f" />
+      <stop offset="0.7" stop-color="#ff6a1a" />
+      <stop offset="1" stop-color="#ff2a3a" />
+    </radialGradient>
+    <radialGradient id="cp-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ff8a1f" stop-opacity="0.55" />
+      <stop offset="1" stop-color="#ff8a1f" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="cp-fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2226" />
+      <stop offset="1" stop-color="#141114" />
+    </linearGradient>
+    <radialGradient id="cp-eye" cx="50%" cy="50%" r="60%">
+      <stop offset="0" stop-color="#fff2a0" />
+      <stop offset="0.6" stop-color="#ffd23f" />
+      <stop offset="1" stop-color="#ff7a1a" />
+    </radialGradient>
+    <filter id="cp-bloom" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="b" />
+      <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="260" height="260" fill="url(#cp-sky)" />
+  <!-- Hazard stripes along the floor. -->
+  <g opacity="0.22">
+    <path d="M0 246 L260 246 L260 260 L0 260 Z" fill="#ff7a1a" />
+    <path d="M10 260 L24 246 L38 246 L24 260 Z M52 260 L66 246 L80 246 L66 260 Z M94 260 L108 246 L122 246 L108 260 Z M136 260 L150 246 L164 246 L150 260 Z M178 260 L192 246 L206 246 L192 260 Z M220 260 L234 246 L248 246 L234 260 Z" fill="#0a0a0c" />
+  </g>
+
+  <!-- The catapult, right of the cat: an A-frame, the arm cocked up to the left with
+       a counterweight behind the pivot, the bucket at the top. -->
+  <g fill="none" stroke="url(#cp-heat)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" filter="url(#cp-bloom)">
+    <path d="M168 248 L208 192 L248 248 M180 232 L236 232" />
+    <path d="M232 222 L150 70" stroke-width="18" stroke="#2a2226" />
+    <path d="M240 216 L158 64 M224 228 L142 76" />
+    <rect x="216" y="206" width="30" height="26" rx="4" transform="rotate(-28 231 219)" fill="#141114" />
+    <circle cx="208" cy="192" r="9" fill="#141114" />
+    <!-- The bucket. -->
+    <path d="M118 66 Q 146 98 182 62" stroke-width="8" />
+  </g>
+  <!-- The fireball. -->
+  <circle cx="150" cy="40" r="48" fill="url(#cp-glow)" />
+  <g filter="url(#cp-bloom)" transform="translate(-68 4)">
+    <path d="M196 56 C 192 34 206 30 204 14 C 214 24 222 18 222 6 C 234 22 248 30 240 50 C 246 46 248 52 246 58 C 240 74 206 78 196 56 Z" fill="url(#cp-fire)" />
+  </g>
+
+  <!-- The cat, bottom left, big. -->
+  <g stroke-linejoin="round" stroke-linecap="round" transform="translate(-28 30) scale(0.9)">
+    <!-- Head with ears: a wide, flat skull that fills the lower half. -->
+    <path d="M58 132 L66 74 L104 112 Q 130 104 156 112 L194 74 L202 132 Q 222 168 204 204 Q 180 242 130 242 Q 80 242 56 204 Q 38 168 58 132 Z"
+          fill="url(#cp-fur)" stroke="url(#cp-heat)" stroke-width="7" filter="url(#cp-bloom)" />
+    <!-- Inner ears. -->
+    <path d="M72 96 L76 122 L94 114 Z M188 96 L184 122 L166 114 Z" fill="#ff2a3a" opacity="0.55" />
+    <!-- Brows slammed down towards the nose: evil. -->
+    <path d="M70 146 L116 162 M190 146 L144 162" stroke="#ffd23f" stroke-width="8" />
+    <!-- Eyes: narrow glowing slits under the brows, slit pupils. -->
+    <path d="M74 158 Q 96 154 116 168 Q 94 180 74 158 Z M186 158 Q 164 154 144 168 Q 166 180 186 158 Z"
+          fill="url(#cp-eye)" filter="url(#cp-bloom)" />
+    <path d="M98 160 L98 174 M162 160 L162 174" stroke="#141114" stroke-width="4" />
+    <!-- Nose. -->
+    <path d="M122 186 L138 186 L130 196 Z" fill="#ff7a1a" />
+    <!-- The grin: wide, with two fangs. -->
+    <path d="M82 202 Q 106 222 130 206 Q 154 222 178 202" fill="none" stroke="url(#cp-heat)" stroke-width="6" />
+    <path d="M100 212 L106 228 L112 214 Z M148 214 L154 228 L160 212 Z" fill="#fff2d0" />
+    <!-- Whiskers. -->
+    <path d="M60 190 L22 182 M60 200 L24 206 M200 190 L238 182 M200 200 L236 206" stroke="#ff7a1a" stroke-width="3" opacity="0.85" />
+  </g>
+</svg>

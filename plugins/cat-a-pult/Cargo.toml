@@ -1,0 +1,17 @@
+[package]
+name = "nxs-cat-a-pult"
+description = "Cat-a-pult: a three-band distortion with five measured types (Exciter, Warmth, Drive, Bite, Crush)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true
