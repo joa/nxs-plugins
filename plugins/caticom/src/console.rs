@@ -182,9 +182,11 @@ fn tnd(levels: &Levels) -> f32 {
 
 #[inline]
 fn dac_parts(s: &Settings, levels: &Levels) -> DacParts {
-    // Pulse Split (departure): each side hears its own pulse and keeps (1 − split) of
-    // the other's. At 0 both sides are the chip's one output.
-    let keep = 1.0 - s.split;
+    // Pulse Split (departure): each side hears its own pulse and keeps (1 − 0.8·split)
+    // of the other's. At 0 both sides are the chip's one output; at full Split each
+    // still keeps 20 % of the other pulse, never a hard pan, so the mono sum holds
+    // (DESIGN.md §7.4).
+    let keep = 1.0 - 0.8 * s.split;
     if s.linear_mixer {
         DacParts {
             mono: 0.00752 * (levels[0] + levels[1]),
@@ -262,8 +264,8 @@ pub struct Console {
     onset: [Onset; 2],
     lfo_smooth: [f32; 2],
     pub lfo_now: [f32; 2],
-    /// Live values for the UI: cutoff (Hz) and pulse width (0..1) right now, the chip's
-    /// four levels, and the macro steps.
+    /// Live values for the UI: cutoff (Hz) and pulse width (0..1) right now, and the
+    /// four channels' volumes.
     pub cutoff_now: f32,
     pub width_now: f32,
     pub levels_now: Levels,
@@ -669,11 +671,7 @@ impl Console {
             })
         };
 
-        self.levels_now = self.apu.levels();
-        if !self.apu.triangle_running() {
-            // A halted triangle holds its level, but nothing moves: show it dark.
-            self.levels_now[2] = 0.0;
-        }
+        self.levels_now = self.apu.volumes();
 
         // Equal-power pan.
         let angle = (self.pan.clamp(-1.0, 1.0) + 1.0) * core::f32::consts::FRAC_PI_4;
