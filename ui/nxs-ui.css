@@ -126,13 +126,21 @@ body {
 
 .nxs-panel {
   position: relative;
-  /* A faceplate: slightly lighter at the top, its top edge catching the light. */
-  background: linear-gradient(180deg, var(--nxs-surface-raised), var(--nxs-surface) 45%);
-  border: 2px solid var(--nxs-line);
+  /* A machined faceplate. The face: a soft sheen from the top left over a gradient
+     that is lighter at the top. The edge: a border-box gradient behind a transparent
+     border, bright along the top and falling into shadow at the bottom. Being a
+     border, it keeps its width all the way round the corners, where an inset shadow
+     thins out and reads as a cheap bevel. Below it, a tight contact shadow and a soft
+     one that lifts the plate off the background. */
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--nxs-highlight) 45%, transparent), transparent 60%) padding-box,
+    linear-gradient(180deg, var(--nxs-surface-raised), var(--nxs-surface) 70%) padding-box,
+    linear-gradient(180deg, var(--nxs-highlight), var(--nxs-line) 35%, rgb(0 0 0 / 0.3)) border-box;
+  border: 2px solid transparent;
   border-radius: var(--nxs-radius);
   box-shadow:
-    inset 0 2px 0 var(--nxs-highlight),
-    0 6px 14px -6px var(--nxs-shadow);
+    0 1px 2px var(--nxs-shadow),
+    0 14px 28px -16px var(--nxs-shadow);
   overflow: hidden;
 }
 
@@ -474,9 +482,11 @@ body {
   justify-content: space-between;
 }
 
+/* At least 48 px; taller when the panel has height to spare, so a stretched panel
+   gets a bigger curve rather than a gap. */
 .nxs-envelope-screen {
   height: 48px;
-  flex: none;
+  flex: 1 0 auto;
   border-width: 2px;
   border-style: solid;
   border-radius: var(--nxs-radius-small);
@@ -676,6 +686,11 @@ body {
   grid-column: 1 / -1;
 }
 
+/* Knobs sit on the panel's bottom line, as in the LFO's row. */
+.nxs-envelope.is-row > .nxs-envelope-knobs {
+  align-self: end;
+}
+
 .nxs-lfo.is-row .nxs-lfo-page {
   flex-direction: row;
   align-items: stretch;
@@ -696,8 +711,9 @@ body {
   flex: 1;
 }
 
-/* The row sets the screen's height, never the curve (an SVG would bring its own). */
-.is-row .nxs-envelope-screen > .nxs-envelope-curve {
+/* The screen sets the curve's size, never the other way round (an SVG would bring
+   its own height). */
+.nxs-envelope-screen > .nxs-envelope-curve {
   position: absolute;
   inset: 0;
 }
