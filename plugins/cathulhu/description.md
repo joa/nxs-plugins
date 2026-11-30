@@ -29,11 +29,15 @@ that mean something.
 
 ## What to expect from each kind of sound
 
-- **Single notes** (keys, plucks, horns, voices, basses) work best. They play in tune,
-  keep their attack, and change colour as you play harder.
-- **Bells and mallets** keep their ringing overtones as you transpose them.
-- **Chords** play as a block that you can move up and down. Expect them to blur a bit
-  more than a single note.
+- **Single notes** (keys, plucks, horns, voices, basses) work best. They play in tune and
+  keep their own length and decay when you move them an octave or two. Close up they
+  are a little softer and smoother than the original, a bit like a good synth patch of
+  it rather than the recording itself. Playing harder makes them slightly brighter.
+- **Bells and mallets** keep their ringing overtones, but moved far from their own pitch
+  they drift from the real instrument more than single notes do.
+- **Chords** play as a block that you can move up and down. They blur more than a single
+  note, and moved up they lose more of their character than moved down. If Cathulhu
+  heard every note right, "chord, note by note" can sound better.
 - **Hits** (drums, clicks, breaths) come back as shaped noise with a little tone. They
   are good for effects, less so as exact copies.
 - **Loops, mixes and speech** turn into a ghostly, smeared copy: you can still
