@@ -62,9 +62,72 @@ impl Saturator {
     }
 }
 
+/// tanh with first-order antiderivative anti-aliasing: the mean of tanh over each
+/// sample interval, (F(x) − F(x₋₁))/(x − x₋₁) with F(x) = ln cosh x (Parker,
+/// Zavalishin & Le Bivic 2016, §5.1, eqs. 19–21). The mean of tanh is always inside
+/// −1..1, so the output is bounded whatever goes in.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TanhAdaa {
+    previous: f32,
+}
+
+/// ln cosh x without overflow: |x| + ln(1 + e^(−2|x|)) − ln 2.
+#[inline]
+fn ln_cosh(x: f32) -> f32 {
+    let a = x.abs();
+    a + (-2.0 * a).exp().ln_1p() - core::f32::consts::LN_2
+}
+
+impl TanhAdaa {
+    #[inline]
+    pub fn tick(&mut self, x: f32) -> f32 {
+        let dx = x - self.previous;
+        let y = if dx.abs() < 1e-3 {
+            // The quotient is 0/0 here; tanh at the midpoint is its limit (error O(dx²)).
+            (0.5 * (x + self.previous)).tanh()
+        } else {
+            (ln_cosh(x) - ln_cosh(self.previous)) / dx
+        };
+        self.previous = x;
+        y.clamp(-1.0, 1.0)
+    }
+
+    /// Records `x` as the last input without computing anything: keeps the state
+    /// current while the saturation is bypassed, so switching it back on can't jump.
+    #[inline]
+    pub fn follow(&mut self, x: f32) {
+        self.previous = x;
+    }
+
+    pub fn reset(&mut self) {
+        self.previous = 0.0;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tanh_adaa_follows_tanh_and_stays_bounded() {
+        let mut t = TanhAdaa::default();
+        let mut worst = 0.0_f32;
+        for i in 0..48000 {
+            let x = 4.0 * (i as f32 * 0.002).sin();
+            let y = t.tick(x);
+            assert!((-1.0..=1.0).contains(&y));
+            // Against tanh half a sample back (the mean over the last interval).
+            let mid = 4.0 * ((i as f32 - 0.5) * 0.002).sin();
+            if i > 0 {
+                worst = worst.max((y - mid.tanh()).abs());
+            }
+        }
+        assert!(worst < 2e-3, "{worst}");
+        let mut t = TanhAdaa::default();
+        for x in [1e6_f32, -1e6, 3.0, 3.0 + 1e-7, 0.0] {
+            assert!(t.tick(x).is_finite());
+        }
+    }
 
     #[test]
     fn integral_matches_the_curve() {

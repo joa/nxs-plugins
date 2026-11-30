@@ -9,10 +9,15 @@
 //! - every method works for any block size,
 //! - outputs stay finite for finite inputs.
 
+pub mod blep;
+pub mod delay;
 pub mod env;
 pub mod fft;
 pub mod glottal;
+pub mod halfband;
+pub mod ladder;
 pub mod lf;
+pub mod lfo;
 pub mod math;
 pub mod noise;
 pub mod osc;
@@ -21,11 +26,11 @@ pub mod simd;
 pub mod smooth;
 pub mod svf;
 
-pub use env::{Adsr, AdsrSettings, Envelope};
+pub use env::{Adsr, AdsrSettings, Envelope, Stage as EnvelopeStage};
 pub use glottal::GlottalTables;
 pub use math::{db_to_gain, lerp, midi_to_hz};
 pub use noise::Noise;
 pub use osc::{Phasor, SteppedSine, sine};
-pub use saturate::Saturator;
+pub use saturate::{Saturator, TanhAdaa};
 pub use smooth::Smoothed;
 pub use svf::{Svf, SvfCoefficients};
