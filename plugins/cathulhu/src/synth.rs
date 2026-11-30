@@ -219,6 +219,18 @@ fn db(x: f32) -> f32 {
     if x > 0.0 { 20.0 * x.log10() } else { FLOOR_DB }
 }
 
+/// log₂ x for the amplitude path (absolute error 2.7e-5: at most 0.0006 dB of tilt):
+/// the exponent bits plus a degree-5 polynomial on the mantissa.
+#[inline(always)]
+fn log2(x: f32) -> f32 {
+    let bits = x.max(1e-30).to_bits();
+    let exponent = ((bits >> 23) & 255) as f32 - 127.0;
+    let m = f32::from_bits((bits & 0x007f_ffff) | 0x3f80_0000) - 1.0;
+    exponent
+        + m * (1.441_837_6
+            + m * (-0.708_757_5 + m * (0.415_577_3 + m * (-0.194_543_2 + m * 0.045_912_56))))
+}
+
 /// 10^(d/20), with silence at the floor.
 fn from_db(d: f32) -> f32 {
     if d <= FLOOR_DB {
@@ -241,7 +253,7 @@ fn envelope_point(tables: &Tables, hz: f32) -> (usize, f32) {
     }
     (
         b,
-        (hz.ln() - tables.log_centres[b]) * tables.inverse_spans[b],
+        (log2(hz) * core::f32::consts::LN_2 - tables.log_centres[b]) * tables.inverse_spans[b],
     )
 }
 
@@ -559,7 +571,7 @@ impl Voice {
                     let octaves = if b == 0.0 {
                         tables.log2_k[k]
                     } else {
-                        (factor as f32).log2()
+                        log2(factor as f32)
                     };
                     let d = a + attack_db + velocity_db + tilt * octaves + tone_db;
                     self.target[slot] = from_db(d) * fade(hz);
@@ -613,7 +625,7 @@ impl Voice {
                 let d = a
                     + attack_db
                     + velocity_db
-                    + tilt * (hz.max(20.0) as f32 / 500.0).log2()
+                    + tilt * log2(hz.max(20.0) as f32 / 500.0)
                     + tone_db;
                 self.target[slot] = from_db(d) * fade(hz);
                 self.increments64[slot] = hz / rate64;
@@ -648,7 +660,7 @@ impl Voice {
                 from_db(
                     d + attack_db
                         + velocity_db
-                        + (tilt * (centre / pivot).max(1e-3).log2()).max(-60.0)
+                        + (tilt * log2((centre / pivot).max(1e-3))).max(-60.0)
                         + air_db,
                 )
             };
