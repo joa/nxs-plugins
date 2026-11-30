@@ -135,7 +135,8 @@ from its setting to that value, and a dot at the end.
 - Knob sizes: default for a plugin's main controls, `data-nxs-size="small"` for dense
   sections, and `"mini"` for the shared blocks (envelopes and LFOs use it themselves).
   Those are generic pieces, so they stay compact; give knobs that belong with them (an
-  envelope's range, an LFO's depths) `"mini"` too.
+  envelope's range, an LFO's depths) `"mini"` too. Nyan Vocalist uses mini for all of
+  its knobs by decision: they sit beside its envelope, and its stage needs the room.
 - Kit controls: `data-nxs-knob` (with `data-nxs-invert`, `data-nxs-label`),
   `data-nxs-toggle`, `data-nxs-choice` (with `data-nxs-labels="A|B"` for short button
   labels), `data-nxs-envelope`, `data-nxs-lfo` (both with `data-nxs-layout="row"` to put the

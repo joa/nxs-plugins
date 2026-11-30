@@ -18,13 +18,19 @@
       .nxs-header .nxs-choice {
         margin-left: auto;
       }
+      /* The stage takes whatever height the controls leave. */
       .stage {
         display: flex;
         gap: 12px;
-        height: 230px;
-      }
-      .scene {
         flex: 1;
+        min-height: 0;
+      }
+      /* The scene keeps its canvas's shape (108x67), so every pixel of the cat is
+         square; the vowel chart takes the rest of the width. */
+      .scene {
+        flex: none;
+        height: 100%;
+        aspect-ratio: 108 / 67;
       }
       .scene canvas {
         position: absolute;
@@ -34,7 +40,7 @@
       }
       .chart {
         position: relative;
-        width: 300px;
+        flex: 1;
         padding: 12px;
       }
       .chart svg {
@@ -97,20 +103,40 @@
         height: 34px;
         cursor: pointer;
       }
+      /* Mini knobs, like the envelope's beside them: the bottom row is as tall as the
+         envelope (title, curve, knobs) and no taller. */
       .bottom {
         display: flex;
         gap: 12px;
-        flex: 1;
-        min-height: 0;
-      }
-      /* The knob grid takes the width its knobs need; the envelope gets the rest. */
-      .bottom .knobs {
-        display: grid;
-        grid-template-columns: repeat(6, auto);
-        align-content: center;
-        gap: 6px 0;
         flex: none;
-        padding: 8px;
+      }
+      /* The knobs take the width they need; the envelope gets the rest. Three groups of
+         four, each titled like the envelope beside them, split by engraved lines. */
+      .bottom .knobs {
+        display: flex;
+        flex: none;
+        padding: 10px 12px;
+      }
+      .group {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .group + .group {
+        margin-left: 10px;
+        padding-left: 10px;
+        border-left: 2px solid var(--nxs-line);
+      }
+      /* As tall as the envelope's Sync pill, so the titles share a line. */
+      .group > .nxs-label {
+        line-height: 30px;
+      }
+      .group-knobs {
+        flex: 1;
+        display: grid;
+        grid-template-columns: repeat(2, auto);
+        align-content: space-evenly;
+        row-gap: 6px;
       }
       .bottom .nxs-envelope {
         flex: 1;
@@ -168,18 +194,33 @@
 
       <div class="bottom">
         <div class="nxs-panel knobs">
-          <div data-nxs-knob="2" data-nxs-size="small" data-nxs-invert data-nxs-label="Tense"></div>
-          <div data-nxs-knob="3" data-nxs-size="small"></div>
-          <div data-nxs-knob="4" data-nxs-size="small"></div>
-          <div data-nxs-knob="5" data-nxs-size="small"></div>
-          <div data-nxs-knob="7" data-nxs-size="small" data-nxs-label="Vibrato"></div>
-          <div data-nxs-knob="6" data-nxs-size="small" data-nxs-label="Rate"></div>
-          <div data-nxs-knob="8" data-nxs-size="small"></div>
-          <div data-nxs-knob="11" data-nxs-size="small"></div>
-          <div data-nxs-knob="9" data-nxs-size="small"></div>
-          <div data-nxs-knob="12" data-nxs-size="small"></div>
-          <div data-nxs-knob="13" data-nxs-size="small"></div>
-          <div data-nxs-knob="0" data-nxs-size="small"></div>
+          <div class="group">
+            <span class="nxs-label">Voice</span>
+            <div class="group-knobs">
+              <div data-nxs-knob="2" data-nxs-size="mini" data-nxs-invert data-nxs-label="Tense"></div>
+              <div data-nxs-knob="3" data-nxs-size="mini"></div>
+              <div data-nxs-knob="4" data-nxs-size="mini"></div>
+              <div data-nxs-knob="5" data-nxs-size="mini"></div>
+            </div>
+          </div>
+          <div class="group">
+            <span class="nxs-label">Pitch</span>
+            <div class="group-knobs">
+              <div data-nxs-knob="7" data-nxs-size="mini" data-nxs-label="Vibrato"></div>
+              <div data-nxs-knob="6" data-nxs-size="mini" data-nxs-label="Rate"></div>
+              <div data-nxs-knob="11" data-nxs-size="mini"></div>
+              <div data-nxs-knob="12" data-nxs-size="mini"></div>
+            </div>
+          </div>
+          <div class="group">
+            <span class="nxs-label">Tone</span>
+            <div class="group-knobs">
+              <div data-nxs-knob="8" data-nxs-size="mini"></div>
+              <div data-nxs-knob="9" data-nxs-size="mini"></div>
+              <div data-nxs-knob="13" data-nxs-size="mini"></div>
+              <div data-nxs-knob="0" data-nxs-size="mini"></div>
+            </div>
+          </div>
         </div>
         <div class="nxs-panel" data-nxs-envelope></div>
       </div>
