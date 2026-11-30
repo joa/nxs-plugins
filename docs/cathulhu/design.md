@@ -510,3 +510,25 @@ claimed before then.
 
 Every pending item above is closed in [report.md](report.md), with its number or with
 the word "missed".
+
+## 11. What changed after measurement
+
+The sections above are the design as it was registered before any code. Building and
+measuring changed the following. Each change is listed with its reason; none moved a
+gate threshold. Where a test signal changed, the report says what the first run gave.
+
+| Where | Registered | Shipped | Why |
+| --- | --- | --- | --- |
+| §1 tier rules | One harmonic share; E_H ≥ θ_H = 0.8 → H | Two shares. A tight one (5 cents + ⅛ bin) for "one clear note" and for telling chords apart; a loose one (1.5 % + ¼ bin), θ_note = 0.4, for every other note. A bell rule (stable share − loose share ≥ 0.15 → I). A phrase needs ≥ 2 pitch plateaus as well as a pitch-set change. | On NSynth dev notes, vibrato and jitter put real harmonics outside the tight window: 145 of 206 notes passed. With the loose share and the fitted θ_note: 174 of 206. The synthetic class gates (A7) still pass. |
+| §1 pitch range | YIN from 40 Hz; windows ≤ 93 ms | From 30 Hz; windows ≤ 150 ms | NSynth goes down to 27.5 Hz; notes below 40 Hz fell to G. |
+| §2 chords | C tier "taken apart" if E2 says so | Chords are coded as one sound (tier `c`); "note by note" is an explicit choice | E2: neither beat the other by 5 %, and multi-f0 found every note in 20 of 40 chords (gate 80 %). |
+| §3 defaults | α, β, velocity "fitted" | Formant Follow 0.9, noise follow 0, tilt 0.47 dB/oct per 6 dB of velocity, gain ∝ velocity | E3b, E3c, E3e on the dev half. NSynth notes are level-normalised, so gain against velocity can't be measured: gain ∝ velocity is a convention, not a fit. |
+| §5.2 format | Lane table 3 B; f0 per breakpoint in cents | Lane table 4 B (frequency, moving flag, a spare byte); f0 as i16 tenths of a cent | Simpler alignment; the cost is 1 B per lane. |
+| §5.3 breakpoints | 5 ms onset grid | Plus two breakpoints at each onset, found to the millisecond: just before it, and at it | The 5 ms grid and the long analysis windows let the model rise early (attack errors twice the original's). |
+| §6.1 synth | Frequencies interpolated in log f | Linear in Hz between breakpoints (≤ 255 ms apart) | `pow` per oscillator per chunk cost about a fifth of the CPU. Breakpoints are close, so the curves differ by well under a cent. |
+| §6.2 oscillators | 5th-order sine, < −90 dB | Degree-9 odd minimax, −104.5 dB; f64 phase accumulators re-synced every 32 samples | Degree 5 doesn't reach −90 dB over a full period. f64 re-sync: f32 increments drifted phases to −55 dB parity over 0.6 s. |
+| §8.2 refinement | Spectral passes only | Plus a temporal pass on onset breakpoints (±2.5 ms energy) | See §5.3. |
+| §8.1 analysis | Noise from excised bins | Plus a leakage correction (Richardson–Lucy on the window's band leakage matrix) and per-band time smoothing over ~2/bandwidth | Bands below 150 Hz are narrower than the main lobe (A5's lowest band read 3 dB low), and short-frame band powers flicker by ±3 dB. |
+| §7 params | "Attack" | "Snap" | The shared envelope owns the name Attack. |
+| §9 A5 signal | 1.2 s noise | 3 s noise | The truth is the nominal band power; 0.4 s of a 65 Hz band strays by ±0.8 dB by itself. The 1.2 s run missed by 0.09 dB (1.59 dB). |
+| §9 metrics | 2 ms block RMS | 2 ms sliding RMS every 0.25 ms; attack climbs to the local maximum | Blocks of 2 ms quantised a 3 ms edge; found when validating on known edges. |
