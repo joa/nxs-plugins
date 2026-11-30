@@ -58,7 +58,7 @@
    * f0 and aperiodicity per hop. Searches 40 Hz to rate/4 (or `maxHz`). Returns
    * { f0: Float64Array (Hz, 0 when no dip), ap: Float64Array (cmnd at the dip) }.
    */
-  async function yin(x, rate, hop, frames, tick, { minHz = 40, maxHz = Math.min(2500, rate / 4), threshold = 0.15 } = {}) {
+  async function yin(x, rate, hop, frames, tick, { minHz = 30, maxHz = Math.min(2500, rate / 4), threshold = 0.15 } = {}) {
     const tauMax = Math.ceil(rate / minHz)
     const tauMin = Math.max(2, Math.floor(rate / maxHz))
     const half = tauMax
@@ -293,7 +293,8 @@
       // Loose while f0 is still being refined; tight (5 cents plus an eighth of a bin)
       // when deciding how much of the sound one f0 explains, so that the tempered
       // third of a chord (14 cents off the root's 5th harmonic) doesn't count.
-      const tolerance = tight ? Math.min(0.25 * f0, 0.003 * hz + tight) : Math.min(0.25 * f0, 0.03 * hz + 0.1 * f0)
+      // (A negative `tight` asks for the loose share's 1.5 % plus |tight|.)
+      const tolerance = tight > 0 ? Math.min(0.25 * f0, 0.003 * hz + tight) : tight < 0 ? Math.min(0.25 * f0, 0.015 * hz - tight) : Math.min(0.25 * f0, 0.03 * hz + 0.1 * f0)
       const p = nearest(peaks, hz, tolerance)
       found.push(p ? { k, freq: p.freq, amp: p.amp } : { k, freq: hz, amp: 0 })
     }
@@ -680,12 +681,12 @@
 
     // The survey: one window for every feature the tier rules read. Long enough to
     // resolve partials 4 bins apart at 46 ms, or five periods of a low f0.
-    const surveyLength = Math.round(clamp(Math.max(0.046 * rate, hasPitch ? (5 * rate) / f0Median : 0), 0.023 * rate, 0.093 * rate))
+    const surveyLength = Math.round(clamp(Math.max(0.046 * rate, hasPitch ? (5 * rate) / f0Median : 0), 0.023 * rate, 0.15 * rate))
     const survey = await spectra(x, rate, hop, frames, surveyLength, stage(0.2, 0.45))
     const totalPower = survey.frames.reduce((s, fr) => s + fr.total, 0)
 
     // Harmonic share E_H with one f0.
-    const fitted = hasPitch ? harmonicFit(survey, coarse, voicedYin, rate) : { B: 0, f0: new Float64Array(frames), power: 0, jumps: 0, fill: 0, fundamental: false }
+    const fitted = hasPitch ? harmonicFit(survey, coarse, voicedYin, rate) : { B: 0, f0: new Float64Array(frames), power: 0, loose: 0, jumps: 0, fill: 0, fundamental: false, plateaus: 0 }
     const harmonicShare = fitted.power / Math.max(totalPower, 1e-30)
 
     // The stable-sinusoid share E_S.
@@ -732,6 +733,8 @@
     })
     const features = {
       harmonicShare,
+      looseShare: fitted.loose / Math.max(totalPower, 1e-30),
+      plateaus: fitted.plateaus,
       jumps: fitted.jumps,
       fill: fitted.fill,
       fundamental: fitted.fundamental,
@@ -752,7 +755,7 @@
     // The model's own window: five periods for a note; long for bells and chords,
     // whose partials sit close together; 46 ms for hits and textures.
     const modelLength = Math.round(
-      tier === "H" ? clamp(hasPitch ? (5 * rate) / f0Median : 0.046 * rate, 0.023 * rate, 0.093 * rate) : tier === "I" ? 0.093 * rate : tier === "C" || tier === "c" ? 0.186 * rate : 0.046 * rate,
+      tier === "H" ? clamp(hasPitch ? (5 * rate) / f0Median : 0.046 * rate, 0.023 * rate, 0.15 * rate) : tier === "I" ? 0.093 * rate : tier === "C" || tier === "c" ? 0.186 * rate : 0.046 * rate,
     )
     let model = { spec: survey, tracks: surveyTracks, fitted }
     if (modelLength !== surveyLength) {
@@ -773,7 +776,11 @@
       const found = matchHarmonics(spec.frames[f].peaks, coarse[f], B, 40, rate)
       f0[f] = refineF0(found, B) || coarse[f]
     }
+    // Two shares: a tight one (5 cents + 1/8 bin), which a chord's tempered third
+    // doesn't pass, and a loose one (1.5 % + 1/4 bin), which a real note with vibrato
+    // and jitter does.
     let power = 0
+    let loose = 0
     const low = new Float64Array(8)
     for (let f = 0; f < frames; f++) {
       if (!f0[f]) continue
@@ -781,6 +788,7 @@
         power += (h.amp * h.amp) / 2
         if (h.k <= 8) low[h.k - 1] += h.amp * h.amp
       }
+      for (const h of matchHarmonics(spec.frames[f].peaks, f0[f], B, MAX_HARMONICS, rate, -spec.binHz / 4)) loose += (h.amp * h.amp) / 2
     }
     // A real note shows its fundamental and most of its first 8 harmonics (within
     // 30 dB of the strongest); the "virtual pitch" under a chord doesn't.
@@ -797,7 +805,21 @@
       previous = f0[f]
       voicedCount++
     }
-    return { B, f0, power, jumps: jumps / Math.max(voicedCount, 1), fill, fundamental }
+    // Pitch plateaus: runs of ≥ 50 ms whose f0 stays within 50 cents, grouped by
+    // pitch. A phrase has several; one note (even with vibrato or a slip of the
+    // tracker at its ends) has one.
+    const plateaus = []
+    let start = -1
+    for (let f = 0; f <= frames; f++) {
+      const same = f < frames && f0[f] > 0 && start >= 0 && Math.abs(1200 * Math.log2(f0[f] / f0[start])) <= 50
+      if (same) continue
+      if (start >= 0 && f - start >= 0.05 / HOP_SECONDS) {
+        const hz = median(f0.subarray(start, f))
+        if (!plateaus.some((p) => Math.abs(1200 * Math.log2(hz / p)) <= 50)) plateaus.push(hz)
+      }
+      start = f < frames && f0[f] > 0 ? f : -1
+    }
+    return { B, f0, power, loose, jumps: jumps / Math.max(voicedCount, 1), fill, fundamental, plateaus: plateaus.length }
   }
 
   /** Energy in sinusoidal tracks (≥ 50 ms, smooth) whose frequency stays within 1 %. */
@@ -811,17 +833,20 @@
     return power
   }
 
-  const THRESHOLDS = { harmonic: 0.8, stable: 0.6 }
+  const THRESHOLDS = { harmonic: 0.8, note: 0.4, stable: 0.6, offHarmonic: 0.15 }
 
   /** The tier rules of design §1, in order. */
   function pickTier(f) {
-    if (f.changes >= 1) return "G"
+    // A phrase: the pitch set changes at an onset, and the f0 sits on several pitches.
+    if (f.changes >= 1 && f.plateaus >= 2) return "G"
     // One clear note: one f0 explains most of the sound, with its fundamental and most
     // low harmonics present. (Vibrato smears partials enough to fool multi-f0.)
     if (f.harmonicShare >= THRESHOLDS.harmonic && f.jumps < 0.1 && f.fundamental && f.fill >= 0.75) return "H"
     // Two or more notes that aren't one note's harmonics, explaining most of the sound.
     if (f.sources >= 2 && f.unrelated && f.chordShare >= THRESHOLDS.harmonic) return "C"
-    if (f.harmonicShare >= THRESHOLDS.harmonic && f.jumps < 0.1) return "H"
+    // A bell: stable partials explain far more of it than any one f0 does.
+    if (f.stableShare >= THRESHOLDS.stable && f.looseShare < f.stableShare - THRESHOLDS.offHarmonic) return "I"
+    if (f.looseShare >= THRESHOLDS.note && f.jumps < 0.1) return "H"
     if (f.stableShare >= THRESHOLDS.stable) return "I"
     if (f.shortDecay) return "N"
     return "G"
@@ -1347,9 +1372,11 @@
   // ── The reference synth (mirrored by plugins/cathulhu/src/synth.rs) ──────────
 
   const CONTROL = 32
-  const DEFAULTS = { tone: 0, bright: 0, follow: 0.5, shift: 0, stretch: 0, snap: 0, speed: 1, position: 0, hold: 0, blur: 0, noiseFollow: 1, velocityBright: 1 }
+  // follow and noiseFollow: the dev-half medians of E3b and E3c (docs/cathulhu/report.md).
+  const DEFAULTS = { tone: 0, bright: 0, follow: 0.9, shift: 0, stretch: 0, snap: 0, speed: 1, position: 0, hold: 0, blur: 0, noiseFollow: 0, velocityBright: 1 }
   // Velocity response measured in E3e (design §3); replaced by the fitted values.
-  const VELOCITY = { gainExponent: 1, tiltPer6dB: 0 }
+  // Gain ∝ velocity is a convention (NSynth is level-normalised); the tilt is E3e's fit.
+  const VELOCITY = { gainExponent: 1, tiltPer6dB: 0.47 }
 
   /** White noise in [−1, 1): xorshift32 read as a signed integer, as nxs_dsp::Noise. */
   function noiseSource(seed) {

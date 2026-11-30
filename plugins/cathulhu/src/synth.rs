@@ -25,7 +25,7 @@ const BAND_GROUPS: usize = NB / 4;
 /// TILT_PER_6DB dB per octave for every 6 dB of that gain. Must match `VELOCITY` in
 /// learn.js.
 pub const VELOCITY_GAIN_EXPONENT: f32 = 1.0;
-pub const VELOCITY_TILT_PER_6DB: f32 = 0.0;
+pub const VELOCITY_TILT_PER_6DB: f32 = 0.47;
 
 /// sin(2πq) for q in [−0.5, 0.5]: an odd degree-11 polynomial, fitted for minimum
 /// maximum error (9.7e-8, −140 dB; about −120 dB in f32 arithmetic).

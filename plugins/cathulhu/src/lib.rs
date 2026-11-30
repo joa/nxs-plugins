@@ -47,7 +47,7 @@ const ENVELOPE: EnvelopeParams = EnvelopeParams::at(params::ENVELOPE).looping();
 const LFO: LfoParams = LfoParams::at(params::LFO);
 const VOICES: usize = 8;
 /// How far the noise colour follows the note (design §3, E3c).
-const NOISE_FOLLOW: f32 = 1.0;
+const NOISE_FOLLOW: f32 = 0.0;
 /// Params the LFO moves, shown on their knobs: (id, value now) pairs.
 const MODULATED: [u32; 2] = [params::POSITION, params::BRIGHT];
 
