@@ -9,7 +9,9 @@
 //! - every method works for any block size,
 //! - outputs stay finite for finite inputs.
 
+pub mod biquad;
 pub mod blep;
+pub mod compressor;
 pub mod delay;
 pub mod env;
 pub mod fft;
@@ -18,19 +20,25 @@ pub mod halfband;
 pub mod ladder;
 pub mod lf;
 pub mod lfo;
+pub mod limiter;
+pub mod loudness;
 pub mod math;
 pub mod noise;
 pub mod osc;
 pub mod saturate;
 pub mod simd;
 pub mod smooth;
+pub mod spectrum;
 pub mod svf;
+pub mod true_peak;
 
 pub use env::{Adsr, AdsrSettings, Envelope, Stage as EnvelopeStage};
 pub use glottal::GlottalTables;
+pub use loudness::{KWeighting, LoudnessMeter};
 pub use math::{db_to_gain, lerp, midi_to_hz};
 pub use noise::Noise;
 pub use osc::{Phasor, SteppedSine, sine};
 pub use saturate::{Saturator, TanhAdaa};
 pub use smooth::Smoothed;
 pub use svf::{Svf, SvfCoefficients};
+pub use true_peak::TruePeak;

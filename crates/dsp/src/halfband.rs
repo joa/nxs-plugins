@@ -108,6 +108,62 @@ impl Decimator {
     }
 }
 
+/// One channel of 1:2 interpolation with the same halfband filter.
+///
+/// Zero-stuffing and filtering with gain 2 splits into two phases: the odd outputs
+/// are the input delayed (only the centre tap meets a non-zero sample), the even
+/// outputs are the filter's non-zero side taps. Delay: 19.5 input samples;
+/// interpolating then decimating delays by 38.5 samples at the low rate.
+#[derive(Clone, Debug)]
+pub struct Interpolator {
+    taps: [f32; PAIRS],
+    /// The last PAIRS·2 inputs, written twice so any window is contiguous.
+    history: [f32; 4 * PAIRS],
+    pos: usize,
+}
+
+impl Default for Interpolator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Interpolator {
+    const LEN: usize = 2 * PAIRS;
+
+    pub fn new() -> Self {
+        Self {
+            taps: design(),
+            history: [0.0; 4 * PAIRS],
+            pos: 0,
+        }
+    }
+
+    /// Takes one sample at the low rate, returns two at the high rate.
+    #[inline]
+    pub fn process(&mut self, x: f32) -> (f32, f32) {
+        self.history[self.pos] = x;
+        self.history[self.pos + Self::LEN] = x;
+        self.pos = (self.pos + 1) % Self::LEN;
+        // w[LEN − 1] is the newest input, w[LEN − 1 − d] is d samples back.
+        let w = &self.history[self.pos..self.pos + Self::LEN];
+        let back = |d: usize| w[Self::LEN - 1 - d];
+        // With m the newest index: y[2m] = 2·Σ taps[i]·(x[m−19+i] + x[m−20−i]),
+        // y[2m+1] = x[m−19]. Offsets from the newest sample: 19 − i and 20 + i.
+        let half = PAIRS - 1; // 19
+        let mut even = 0.0;
+        for (i, &tap) in self.taps.iter().enumerate() {
+            even += tap * (back(half - i) + back(half + 1 + i));
+        }
+        (2.0 * even, back(half))
+    }
+
+    pub fn reset(&mut self) {
+        self.history = [0.0; 4 * PAIRS];
+        self.pos = 0;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,6 +209,24 @@ mod tests {
         for (n, &y) in out.iter().enumerate().skip(100) {
             let expected = x(2 * n + 1 - HALF);
             assert!((y - expected).abs() < 1e-4, "{n}: {} vs {expected}", y);
+        }
+    }
+
+    #[test]
+    fn interpolating_then_decimating_is_a_pure_delay_of_38_and_a_half_samples() {
+        // Interpolation delays by 39 high-rate samples, decimation by 39 more minus
+        // the one its output index skips: 77 high-rate samples, 38.5 at the low rate.
+        let (mut up, mut down) = (Interpolator::new(), Decimator::new());
+        let x = |t: f64| (2.0 * PI * 5000.0 * t / 48000.0).sin() as f32;
+        let out: Vec<f32> = (0..4000)
+            .map(|n| {
+                let (a, b) = up.process(x(n as f64));
+                down.process(a, b)
+            })
+            .collect();
+        for (n, &y) in out.iter().enumerate().skip(200) {
+            let expected = x(n as f64 - 38.5);
+            assert!((y - expected).abs() < 1e-4, "{n}: {y} vs {expected}");
         }
     }
 }
