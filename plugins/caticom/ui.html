@@ -505,23 +505,29 @@
         for (const key of KEYS) NXS.sequence(key)?.setFallback(preset?.macros?.[key] ?? "")
       })
       const presetMenu = document.querySelector('[data-nxs-menu="1"]')
-      // Capture phase: the menu changes the param in its own click handler, so the
-      // value before the click has to be read first.
-      presetMenu.addEventListener("click", () => {
-        const before = Math.round(presetParam.plain)
-        queueMicrotask(() => {
-          const index = Math.round(presetParam.plain)
-          if (index === before) return
-          const preset = NXS.plugin.presets[index]
-          if (!preset) return
-          for (const spec of NXS.plugin.params) {
-            if (spec.name === "Volume" || spec.name === "Preset") continue
-            const value = preset.values[spec.name] ?? spec.default
-            NXS.param(spec.id).set(NXS.toNormalized(spec, value))
-          }
-          NXS.state.set({})
-        })
-      }, true)
+      // A pick in the menu (a click, the arrows, a key) arms `picking` for two seconds;
+      // the Preset param's own change then applies the preset. Changes from elsewhere
+      // (undo, automation) only switch the macros shown, never the other params.
+      let picking = -Infinity
+      let shown = Math.round(presetParam.plain)
+      for (const type of ["pointerdown", "keydown"]) {
+        presetMenu.addEventListener(type, () => (picking = performance.now()), true)
+      }
+      presetParam.onChange((p) => {
+        const index = Math.round(p.plain)
+        if (index === shown) return
+        shown = index
+        if (performance.now() - picking > 2000) return
+        picking = -Infinity
+        const preset = NXS.plugin.presets[index]
+        if (!preset) return
+        for (const spec of NXS.plugin.params) {
+          if (spec.name === "Volume" || spec.name === "Preset") continue
+          const value = preset.values[spec.name] ?? spec.default
+          NXS.param(spec.id).set(NXS.toNormalized(spec, value))
+        }
+        NXS.state.set({})
+      })
 
       // ---------- Live views ----------
       // Redrawn only when a buffer value changes; the DSP holds them at zero in silence.

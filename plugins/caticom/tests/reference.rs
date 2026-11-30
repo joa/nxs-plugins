@@ -34,6 +34,10 @@
 //!   both channels at the same frequency). Triangle and noise harmonics are compared
 //!   up to 7 kHz; the pulses' up to 10 kHz.
 //!
+//! Not covered here, because a steady harmonic comparison can't see them: the hardware
+//! envelope, the length counter, and long-mode noise (no harmonic series). Their logic
+//! has unit tests in crates/dsp/src/apu.rs, against the NESdev pages only.
+//!
 //! Tolerances, and why:
 //! - Pitch within 0.1 cent. Equal periods make equal frequencies; one period step at
 //!   A4 is about 6.8 cents, so any timer error shows by far.
@@ -114,10 +118,24 @@ fn cases() -> Vec<(&'static str, Log, f64)> {
             pulse(1, 1, 15, 0x1AB),
             pulse_hz(427.0),
         ),
+        // The ends of the range: near the longest period, and a short one.
+        (
+            "pulse1-duty2-period2032",
+            pulse(0, 2, 15, 0x7F0),
+            pulse_hz(2032.0),
+        ),
+        (
+            "pulse1-duty1-period32",
+            pulse(0, 1, 15, 0x020),
+            pulse_hz(32.0),
+        ),
     ];
     let mut triangle = start(4);
     triangle.extend([(2, 0x4008, 0xFF), (2, 0x400A, 0xFD), (2, 0x400B, 0x00)]);
     cases.push(("triangle-period253", triangle, cpu / (32.0 * 254.0)));
+    let mut high = start(4);
+    high.extend([(2, 0x4008, 0xFF), (2, 0x400A, 0x30), (2, 0x400B, 0x00)]);
+    cases.push(("triangle-period48", high, cpu / (32.0 * 49.0)));
     // Short ("metallic") noise is periodic: 93 steps of the register from power-up.
     let mut noise = start(8);
     noise.extend([
@@ -126,6 +144,18 @@ fn cases() -> Vec<(&'static str, Log, f64)> {
         (2, 0x400F, 0x00),
     ]);
     cases.push(("noise-short-period202", noise, cpu / (202.0 * 93.0)));
+    for (index, name, period) in [
+        (4u8, "noise-short-period64", 64.0),
+        (10, "noise-short-period380", 380.0),
+    ] {
+        let mut noise = start(8);
+        noise.extend([
+            (2, 0x400C, 0x30 | 15),
+            (2, 0x400E, 0x80 | index),
+            (2, 0x400F, 0x00),
+        ]);
+        cases.push((name, noise, cpu / (period * 93.0)));
+    }
     // Sweeps: up by t >> 4 on Pulse 1; down by t >> 2 on both, where Pulse 1 subtracts
     // one more (ones' complement) than Pulse 2 (two's).
     cases.push(("sweep-up-pulse1", swept(0, 0x100, 0x80 | 1 << 4 | 4), 0.0));

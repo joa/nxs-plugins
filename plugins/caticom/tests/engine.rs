@@ -75,11 +75,10 @@ fn eight_voices_play_and_a_ninth_steals() {
     assert_eq!(rig.plugin.voices_sounding(), 8);
 }
 
-/// A four-note chord struck in one block, every preset: under 0 dBFS. (Eight notes in
-/// one block go over with some presets: every note-on is a DC step, see OUTPUT_GAIN.)
+/// Eight notes struck in one block, every preset: under 0 dBFS (DESIGN.md §7.8).
 #[test]
 fn every_preset_sounds_with_headroom() {
-    let chord = [48u8, 55, 64, 71];
+    let chord = [48u8, 52, 55, 60, 64, 67, 71, 72];
     for name in preset_names() {
         let mut rig = Rig::new(preset(&name));
         let mut peak = 0.0_f32;
@@ -204,5 +203,27 @@ fn output_is_finite_for_extreme_settings_and_any_block_size() {
         }
         let (l, r) = rig.render(0.2);
         assert!(l.iter().chain(&r).all(|s| s.abs() <= 4.0));
+    }
+}
+
+#[test]
+fn switching_to_mono_while_keys_are_held_leaves_no_note_stuck() {
+    for (param, value) in [("Voices", 1.0), ("Arp Mode", 2.0)] {
+        let mut rig = Rig::new(defaults());
+        for k in [60u8, 64, 67] {
+            rig.on(k, 100);
+        }
+        rig.render(0.2);
+        rig.set(param, value);
+        rig.render(0.1);
+        for k in [60u8, 64, 67] {
+            rig.off(k);
+        }
+        rig.render(3.0);
+        assert_eq!(
+            rig.plugin.voices_sounding(),
+            0,
+            "{param}: notes left sounding"
+        );
     }
 }

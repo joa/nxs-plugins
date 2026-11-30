@@ -142,13 +142,14 @@ test("the presets are the Preset param's choices, name real params and stay in r
   })
 })
 
-test("every preset plays a chord in random block sizes within the runtime rules", async () => {
-  const lines = ["headroom: each preset, a four-note chord struck in one block at velocity 110, Volume 0 dB"]
+test("every preset plays eight notes in random block sizes within the runtime rules", async () => {
+  const lines = ["headroom: each preset, eight notes struck in one block at velocity 127, Volume 0 dB"]
   for (const preset of manifest.presets) {
     const plugin = await loadPlugin(fmx, { sampleRate: RATE, values: valuesOf(preset) })
-    for (const key of [48, 55, 64, 71]) plugin.noteOn(key, 110)
+    const keys = [48, 52, 55, 60, 64, 67, 71, 72] // all eight voices at once
+    for (const key of keys) plugin.noteOn(key, 127)
     const [left, right] = plugin.render(RATE) // throws on faults, host writes, growth, non-finite
-    for (const key of [48, 55, 64, 71]) plugin.noteOff(key)
+    for (const key of keys) plugin.noteOff(key)
     plugin.render(RATE / 2)
     const loudest = Math.max(peak(left), peak(right))
     lines.push(`  ${preset.name}: peak ${(20 * Math.log10(loudest)).toFixed(1)} dBFS`)

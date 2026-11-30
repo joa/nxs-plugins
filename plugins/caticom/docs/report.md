@@ -15,15 +15,15 @@ measuring, it says so.
 | Budget | Threshold | Measured | Where |
 | --- | --- | --- | --- |
 | LFSR bit-exact | exact | the first 18 states as worked out by hand; long mode visits all 32 767 non-zero states once; short mode: 352 cycles of 93 steps and one of 31, seed 1 on a 93 | `crates/dsp/src/apu.rs` tests |
-| Differential test against blargg's Nes_Apu (Game_Music_Emu 0.6.4), 11 register logs: four duties, a volume, Pulse 2, triangle, short noise, three sweeps | pitch within 0.1 ct; harmonics within ±0.3 dB (half the smallest 4-bit volume step) | pitch **≤ 0.012 ct** against the reference, **≤ 0.036 ct** against the period formula; harmonics **≤ 0.085 dB** (pulses), **≤ 0.24 dB** (triangle, noise) | `tests/reference.rs`. See "The differential test" below |
+| Differential test against blargg's Nes_Apu (Game_Music_Emu 0.6.4), 16 register logs: four duties, a volume, Pulse 2, the longest and a short pulse period, the triangle at two periods, short noise at three, three sweeps | pitch within 0.1 ct; harmonics within ±0.3 dB (half the smallest 4-bit volume step) | pitch **≤ 0.012 ct** against the reference, **≤ 0.078 ct** against the period formula; harmonics **≤ 0.086 dB** (pulses), **≤ 0.243 dB** (triangle, noise) | `tests/reference.rs`. See "The differential test" below |
 | Aliasing, chip-exact path at C7, 48 kHz, 20 Hz–18 kHz, on the chip's own pitch grid | < −80 dBFS | **−115.0 dBFS** worst (pulse 50 %), −123.3 (12.5 %), −115.2 (triangle) | `budget_aliasing_at_c7_below_minus_80_dbfs` |
 | Width: Spread 100 %, Split 100 %, Width 100 % | broadband < 3 dB, every band within 30 dB of the loudest < 6 dB | **1.91 dB** worst broadband, **4.73 dB** worst band | `budget_width_keeps_the_mono_sum_and_the_low_end`. Revised after measuring, see below |
 | Low end mono: two triangles panned apart at Width 200 % | side < −20 dB re mid below 60 Hz | **−37.7 dB** | same. Revised before measuring (the stated −40 dB couldn't hold just under the corner of a 4th-order high-pass) |
-| Clicks at macro and arp steps | transient excess < 3 dB over neighbours (or −90 dBFS) | **0.09 dB** worst (triangle), −7.3 dB (pulses behind a closed filter) | `budget_no_clicks_at_macro_and_arp_steps` |
+| Clicks at macro and arp steps | transient excess < 3 dB over neighbours (or −90 dBFS) | **0.09 dB** worst (triangle, open) | `budget_no_clicks_at_macro_and_arp_steps`. The pulse rows run behind a closed 300 Hz filter, where even the chip's own high-byte phase reset reads −5.7 dB: they can't tell a click from none. The open triangle is the evidence |
 | CPU, wasm in Node V8, 8 voices: the default | block 4096 < 10 %, block 1 < 15 % | **1.8 %** and **6.9 %** | `test.mjs` |
 | CPU, the worst case: 8 voices, all four channels, long noise at its fastest period, drive, split, crush, filter | block 4096 < 10 %, block 1 < 15 % | **9.0–9.8 %** (passes, with little margin) and **17.0–18.0 %**: **MISSED** | `test.mjs` keeps a 20 % guard so it can't get worse |
 | Never non-finite: random extreme params, 8 notes, malformed macro state, blocks 1–4096, 44.1/48/96 kHz | finite, ≤ 4.0 | finite, peak 2.27 | `output_is_finite_and_bounded_at_every_rate`, `engine.rs` |
-| Headroom: every preset, a four-note chord struck in one block | < 0 dBFS | −3.7 dBFS loudest (Crush Snare) | `test.mjs`. Changed from eight notes, see below |
+| Headroom: every preset, eight notes struck in one block | < 0 dBFS | about −1 dBFS loudest (the drums); see the test output | `test.mjs`, `engine.rs` |
 | Stillness | buffers bit-identical in silence, output exactly 0 | yes | `test.mjs` |
 | Layout | `ui-layout-check.js` `{ ok: true }` on every tab | yes, all four tabs of both tab groups | browser |
 
@@ -49,6 +49,10 @@ cause in the reference's source:
 - Its band-limiting: Nes_Oscs.h renders the triangle and noise with a medium-quality
   `Blip_Synth`, whose response rises above about 7.5 kHz. Those two channels are compared
   up to 7 kHz, the pulses up to 10 kHz.
+
+Not covered by the differential test, because a steady harmonic comparison can't see
+them: the hardware envelope, the length counter and long-mode noise. Their logic is unit
+tested against the NESdev pages only.
 
 `make apu-reference` downloads the reference at a pinned hash into `target/`, builds it
 with clang++, and commits only the measured numbers (`tests/reference.json`).
@@ -79,9 +83,9 @@ Stated plainly:
 6. **An always-on 5 Hz DC blocker per voice.** The chip's output is unipolar and a halted
    triangle holds a level; the blocker lets a voice settle at exactly zero. Inaudible, but
    it means "every departure off" is the chip plus a 5 Hz high-pass.
-7. **Note-on is a DC step.** The chip's output is unipolar, so notes struck together thump
-   through the console high-pass. Kept, because the console does it; the headroom budget is
-   therefore a four-note chord in one block, not eight.
+7. **Note-on is a DC step.** The chip's output is unipolar, so every note-on steps the DC
+   through the console high-pass: about 2 dB over the steady level. Kept, because the
+   console does it.
 8. **Driver conventions that are Caticom's own:** the volume rule (⌈a·b/15⌉, never 0 from
    two non-zero volumes), the pitch macro's sign (positive is higher), loop and release
    interplay in the macros, and Arp Speed pacing the arpeggio macro too. FamiTracker's help
@@ -94,3 +98,6 @@ Stated plainly:
     sound (an LFO at depth 0 still lights).
 12. **The 50 Hz tick is the PAL frame rate on an NTSC chip** (a departure); a PAL machine
     also has a different clock and noise table.
+13. **Changing Preset from outside the UI (automation, the host's param list) switches the
+    factory macros but not the other params.** A preset's params are applied by the UI,
+    as the `.fmx` format has no presets; the DSP only knows each preset's macros.
