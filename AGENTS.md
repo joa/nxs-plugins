@@ -122,6 +122,17 @@ from its setting to that value, and a dot at the end.
 - Don't edit `scripts/vendor/validate.mjs`. It is an unmodified copy of the skill's
   validator; to update it, copy the skill's version over it.
 
+### Effects have a bypass
+
+Every effect has a Bypass param (`"choices": ["Off", "On"]`, default Off) and a toggle for it
+in the header (`<button data-nxs-toggle="<id>"></button>`):
+
+- Bypassed, it plays the input delayed by the plugin's own latency, so switching compares
+  sound and never timing, and it crossfades (about 20 ms) so the switch can't click.
+- Presets never change it: the preset code skips Bypass, like Preset itself.
+- The host's own bypass is no substitute: it isn't in the plugin's UI, and it drops the
+  latency, so the comparison jumps in time.
+
 ### UI
 
 - One self-contained document: no external URLs, fonts or images (use inline SVG, `data:`).
