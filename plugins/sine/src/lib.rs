@@ -14,7 +14,7 @@
 //!                                                                           scope (UI)
 //! ```
 
-use nxs::{Audio, EnvelopeParams, Host, Instrument, Plugin, Scope};
+use nxs::{Audio, EnvelopeParams, EnvelopeView, Host, Instrument, Plugin, Scope};
 use nxs_dsp::{Adsr, Envelope, Phasor, Smoothed, SteppedSine, db_to_gain, lerp, midi_to_hz, sine};
 
 /// Param ids. They must match `plugin.json`.
@@ -42,6 +42,8 @@ pub struct Sine {
     level: Smoothed,
     alias: Smoothed,
     scope: Scope,
+    /// Where each voice is on the envelope, for the UI's curve.
+    envelope_view: EnvelopeView,
 }
 
 #[derive(Clone, Copy)]
@@ -75,6 +77,7 @@ impl Plugin for Sine {
             level: Smoothed::new(level, SMOOTHING_SECONDS, sample_rate),
             alias: Smoothed::new(alias, SMOOTHING_SECONDS, sample_rate),
             scope: Scope::new("scope", SCOPE_LEN),
+            envelope_view: EnvelopeView::new(ENVELOPE, VOICES),
         }
     }
 
@@ -104,6 +107,10 @@ impl Plugin for Sine {
         }
         // The plugin is mono; both channels get the same signal.
         audio.out_right.copy_from_slice(audio.out_left);
+
+        for (slot, voice) in self.voices.iter().enumerate() {
+            self.envelope_view.show(slot, &voice.envelope, &self.adsr);
+        }
     }
 
     fn reset(&mut self) {

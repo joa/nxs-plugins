@@ -2,7 +2,6 @@
   "name": "Nyan Vocalist",
   "type": "vst_instrument",
   "theme": "nyan",
-  "tagline": "a space cat that sings",
   "params": [
     {
       "id": 0, "name": "Level", "min": -60, "max": 12, "default": 0, "step": 0.1,

@@ -2,7 +2,6 @@
   "name": "{{Title}}",
   "type": "vst_effect",
   "theme": "{{name}}",
-  "tagline": "",
   "params": [
     {
       "id": 0,

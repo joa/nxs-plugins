@@ -14,7 +14,9 @@
  *
  * Materials (a light touch of skeuomorphism)
  * - Panels are faceplates: a top edge catching the light, a shadow below.
- * - Displays (`.nxs-display`: scopes, screens) are recessed glass.
+ * - Displays (`.nxs-display`: meters, scopes, screens) are recessed glass: a dark
+ *   bezel, a faint scanline texture and a reflection across the top. They show data
+ *   and take no input, and the look says so: nothing on a display looks pressable.
  * - Knobs are caps lit from the top left, with an LED ring for the value.
  * - Buttons are raised; pressed toggles sink and light an LED.
  * All of it is static gradients and shadows: no images, nothing animated.
@@ -46,6 +48,11 @@
   --nxs-cap-light: #4a4e58;
   --nxs-cap-dark: #1b1d22;
   --nxs-glass: rgb(255 255 255 / 0.05);
+  /* Displays: the glass's own tint (a faint glow of the accent from behind) and the
+     strength of its scanlines. */
+  --nxs-display-bg: var(--nxs-bg);
+  --nxs-display-tint: color-mix(in srgb, var(--nxs-accent) 7%, transparent);
+  --nxs-scanline: rgb(0 0 0 / 0.16);
 
   /* Shape and type. */
   --nxs-radius: 32px;
@@ -92,21 +99,28 @@ body {
   padding: 24px 32px;
 }
 
+/* Every plugin's header is the same: its logo, its name, then whatever controls the
+   plugin puts there (a preset choice, a meter, Volume). No tagline. One compact row,
+   so the page goes to the controls. */
 .nxs-header {
   display: flex;
-  align-items: baseline;
-  gap: 16px;
+  align-items: center;
+  gap: 14px;
+  height: 56px;
+  flex: none;
+}
+
+.nxs-logo {
+  width: 52px;
+  height: 52px;
+  flex: none;
 }
 
 .nxs-title {
   margin: 0;
-  font: 700 36px/1 var(--nxs-font-display);
-  letter-spacing: -0.02em;
-}
-
-.nxs-tagline {
-  color: var(--nxs-ink-dim);
-  font-size: 20px;
+  font: 700 30px/1 var(--nxs-font-display);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 
@@ -122,12 +136,23 @@ body {
   overflow: hidden;
 }
 
-/* A display set into the panel: recessed, with a faint glass sheen on top. */
+/* A display set into the panel: a screen behind glass. From the back: the screen,
+   lit faintly from behind; the plugin's content; then, on top and transparent to the
+   pointer, scanlines, a darker rim (vignette) and a reflection whose sharp lower edge
+   reads as a pane of glass. The dark bezel and the inner shadow sink it into the
+   faceplate. */
 .nxs-display {
-  background: var(--nxs-bg);
+  position: relative;
+  background:
+    radial-gradient(120% 90% at 50% 0%, var(--nxs-display-tint), transparent 70%),
+    var(--nxs-display-bg);
+  border-color: rgb(0 0 0 / 0.55);
   box-shadow:
-    inset 0 4px 10px var(--nxs-shadow),
+    0 0 0 1px var(--nxs-highlight),
+    inset 0 0 0 2px rgb(0 0 0 / 0.35),
+    inset 0 6px 14px var(--nxs-shadow),
     inset 0 -1px 0 var(--nxs-highlight);
+  cursor: default;
 }
 
 .nxs-display::after {
@@ -135,7 +160,10 @@ body {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(170deg, var(--nxs-glass), transparent 40%);
+  background:
+    linear-gradient(165deg, var(--nxs-glass) 0%, color-mix(in srgb, var(--nxs-glass) 35%, transparent) 34%, transparent 34.5%),
+    radial-gradient(130% 110% at 50% 45%, transparent 60%, rgb(0 0 0 / 0.35)),
+    repeating-linear-gradient(0deg, var(--nxs-scanline) 0 1px, transparent 1px 4px);
   pointer-events: none;
 }
 
@@ -189,6 +217,22 @@ body {
 
 .nxs-knob .value {
   stroke: var(--knob-color);
+}
+
+/* Modulation: where the DSP has the value right now (an envelope or LFO stacked on the
+   knob's setting), as a thin bright arc from the setting and a dot at its end. */
+.nxs-knob .mod {
+  fill: none;
+  stroke: var(--nxs-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.nxs-knob .mod-dot {
+  fill: var(--nxs-ink);
+  stroke: var(--knob-color);
+  stroke-width: 2;
 }
 
 /* The LED ring's glow: the same arc, wider and faint. */
@@ -262,6 +306,7 @@ body {
   white-space: nowrap;
   font: 600 20px/1 var(--nxs-font-mono);
   font-variant-numeric: tabular-nums;
+  text-align: center;
   transition: color var(--nxs-quick) var(--nxs-ease);
 }
 
@@ -294,6 +339,25 @@ body {
 
 .nxs-knob.is-small .readout {
   font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+/* Mini: the knobs of the shared blocks (envelopes, LFOs). They are generic pieces that
+   sit in every plugin, so they stay compact and leave the room to the plugin's own
+   controls. A plugin uses it for knobs that belong with them (an envelope's range, an
+   LFO's depths). */
+.nxs-knob.is-mini {
+  --knob-size: 34px;
+  gap: 1px;
+  min-width: calc(var(--knob-size) + 8px);
+}
+
+.nxs-knob.is-mini .name {
+  font-size: 13px;
+}
+
+.nxs-knob.is-mini .readout {
+  font-size: 13px;
   letter-spacing: -0.02em;
 }
 
@@ -410,33 +474,82 @@ body {
   justify-content: space-between;
 }
 
+.nxs-envelope-screen {
+  height: 48px;
+  flex: none;
+  border-width: 2px;
+  border-style: solid;
+  border-radius: var(--nxs-radius-small);
+  overflow: hidden;
+}
+
 .nxs-envelope-curve {
   display: block;
   width: 100%;
-  height: 48px;
-  overflow: visible;
-  /* A small display. */
-  border-radius: var(--nxs-radius-small);
-  background: var(--nxs-bg);
-  box-shadow: inset 0 3px 8px var(--nxs-shadow);
+  height: 100%;
 }
 
-.nxs-envelope-curve .line {
+/* Curves (envelopes, LFOs): a thin line in the curve's colour (`color`, so a theme sets
+   one property), a soft gradient of it below, and the stage the sound is in lit up. */
+.nxs-envelope-curve {
+  color: var(--nxs-accent);
+}
+
+.nxs-envelope-curve .seg {
   fill: none;
-  stroke: var(--nxs-accent);
-  stroke-width: 3;
+  stroke: currentColor;
+  stroke-width: 1.6;
   stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.75;
+  transition: opacity var(--nxs-quick) var(--nxs-ease);
 }
 
-.nxs-envelope-curve .fill {
-  fill: var(--nxs-accent);
-  opacity: 0.1;
+.nxs-envelope-curve .seg.is-live {
+  stroke-width: 2.2;
+  opacity: 1;
+  filter: drop-shadow(0 0 3px currentColor);
 }
 
-.nxs-envelope-curve .dot {
-  fill: var(--nxs-surface);
-  stroke: var(--nxs-accent);
-  stroke-width: 2.5;
+/* Looping never reaches the sustain: it stays drawn, faintly, for the Sustain knob. */
+.nxs-envelope.is-looping .nxs-envelope-curve .seg.sustain {
+  opacity: 0.3;
+  stroke-dasharray: 2 3;
+}
+
+.nxs-envelope-curve .centre {
+  stroke: var(--nxs-line);
+  stroke-width: 1;
+}
+
+.nxs-envelope-curve .loop {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+
+.nxs-envelope-curve .stage-label {
+  fill: var(--nxs-ink-dim);
+  font: 600 9px/1 var(--nxs-font-mono);
+  opacity: 0.6;
+}
+
+.nxs-envelope-curve .stage-label.is-live {
+  fill: currentColor;
+  opacity: 1;
+}
+
+/* A voice's position: a small ring with a lit core. */
+.nxs-envelope-curve .marker .ring {
+  fill: var(--nxs-display-bg);
+  stroke: var(--nxs-ink);
+  stroke-width: 1.4;
+}
+
+.nxs-envelope-curve .marker .core {
+  fill: currentColor;
 }
 
 .nxs-envelope-knobs {
@@ -444,14 +557,149 @@ body {
   justify-content: space-between;
 }
 
-/* Show either the free (seconds) or the synced (note length) time knobs. */
+.nxs-pills {
+  display: flex;
+  gap: 6px;
+}
+
+/* Show either the free (seconds, Hz) or the synced (note length) knobs. */
 .nxs-envelope [data-mode="sync"],
-.nxs-envelope.is-synced [data-mode="free"] {
+.nxs-envelope.is-synced [data-mode="free"],
+.nxs-lfo [data-mode="sync"],
+.nxs-lfo.is-synced [data-mode="free"] {
   display: none;
 }
 
-.nxs-envelope.is-synced [data-mode="sync"] {
+.nxs-envelope.is-synced [data-mode="sync"],
+.nxs-lfo.is-synced [data-mode="sync"] {
   display: flex;
+}
+
+.nxs-lfo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+/* Two tabs: only the chosen page, and the pills that belong to it, show. */
+.nxs-lfo[data-tab="wave"] [data-tab="more"],
+.nxs-lfo[data-tab="more"] [data-tab="wave"] {
+  display: none;
+}
+
+.nxs-lfo-page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+
+.nxs-lfo-view {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.nxs-lfo .nxs-envelope-knobs {
+  justify-content: space-around;
+}
+
+/* The tab switch: a small segmented control (not a param, so no LED). */
+.nxs-tabs {
+  display: inline-flex;
+  padding: 1px;
+  gap: 2px;
+  border: 2px solid var(--nxs-line);
+  border-radius: 999px;
+  background: var(--nxs-bg);
+  box-shadow: inset 0 2px 4px var(--nxs-shadow);
+  margin-right: auto;
+  margin-left: 8px;
+}
+
+.nxs-tabs button {
+  padding: 1px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--nxs-ink-dim);
+  font: 600 13px/1.2 var(--nxs-font);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.nxs-tabs button[aria-selected="true"] {
+  background: var(--nxs-surface-raised);
+  color: var(--nxs-ink);
+  box-shadow: inset 0 1px 0 var(--nxs-highlight), 0 1px 3px var(--nxs-shadow);
+}
+
+/* The shape buttons: icons in a segmented row. */
+.nxs-lfo-shapes {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px;
+}
+
+.nxs-lfo .nxs-lfo-shapes button {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+.nxs-lfo-shapes svg {
+  width: 20px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* data-nxs-layout="row": the screen beside the knobs, as tall as they are. For rows
+   with height to spare but width to give. */
+.nxs-envelope.is-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr;
+  column-gap: 8px;
+}
+
+.nxs-envelope.is-row > .nxs-envelope-head {
+  grid-column: 1 / -1;
+}
+
+.nxs-lfo.is-row .nxs-lfo-page {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+/* Knobs sit on the panel's bottom line, level with any knobs the plugin puts beside. */
+.nxs-lfo.is-row .nxs-lfo-page > .nxs-envelope-knobs {
+  align-self: flex-end;
+}
+
+.nxs-lfo.is-row .nxs-lfo-page[data-tab="more"] > .nxs-envelope-knobs {
+  flex: 1;
+}
+
+.is-row .nxs-envelope-screen {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+/* The row sets the screen's height, never the curve (an SVG would bring its own). */
+.is-row .nxs-envelope-screen > .nxs-envelope-curve {
+  position: absolute;
+  inset: 0;
 }
 
 /* ---------- Scope ---------- */

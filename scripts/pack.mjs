@@ -18,7 +18,8 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { gzipSync } from "node:zlib"
 
-import { envelopeParams } from "./envelope.mjs"
+import { envelopeBlocks, envelopeParams } from "./envelope.mjs"
+import { lfoParams } from "./lfo.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const wasmDir = join(root, "target", "wasm32-unknown-unknown", "release")
@@ -78,15 +79,19 @@ function pack(name) {
   console.log(`packed ${out}  (html ${kib(html.length)}, wasm ${kib(wasm.length)})`)
 }
 
-// The params as the host sees them: plugin.json's own, plus the expanded envelope block.
+// The params as the host sees them: plugin.json's own, plus the expanded envelope blocks.
 function expandParams(name, manifest) {
   const own = manifest.params ?? []
-  const envelope = manifest.envelope ? envelopeParams(manifest.envelope) : []
-  const params = [...own, ...envelope].map((p) => ({ ...PARAM_DEFAULTS, ...p }))
+  const envelopes = envelopeBlocks(manifest).flatMap((block) => envelopeParams(block))
+  const lfos = (manifest.lfos ?? []).flatMap((block) => lfoParams(block))
+  const params = [...own, ...envelopes, ...lfos].map((p) => ({ ...PARAM_DEFAULTS, ...p }))
   const ids = new Set()
+  const names = new Set()
   for (const p of params) {
-    if (ids.has(p.id)) fail(`${name}: param id ${p.id} is used twice (check envelope.base)`)
+    if (ids.has(p.id)) fail(`${name}: param id ${p.id} is used twice (check the envelope bases)`)
+    if (names.has(p.name)) fail(`${name}: param name "${p.name}" is used twice (give each envelope a prefix)`)
     ids.add(p.id)
+    names.add(p.name)
   }
   return params.sort((a, b) => a.id - b.id)
 }
@@ -100,6 +105,9 @@ function buildHtml(dir, manifest, params) {
   const page = readFileSync(join(dir, "ui.html"), "utf8")
   const marker = "<!-- @nxs-kit -->"
   if (!page.includes(marker)) fail(`${dir}/ui.html needs a ${marker} line in <head>.`)
+  // Every header is the same: the plugin's logo and its name, nothing else (AGENTS.md).
+  if (!/class="nxs-logo[ "]/.test(page)) fail(`${dir}/ui.html: the header needs a logo (an inline <svg class="nxs-logo">).`)
+  if (manifest.tagline !== undefined || page.includes("tagline")) fail(`${dir}: plugins have no tagline; remove it from plugin.json and ui.html.`)
 
   const ui = (file) => readFileSync(join(root, "ui", file), "utf8")
   const themeFile = `themes/${manifest.theme}.css`
@@ -108,9 +116,12 @@ function buildHtml(dir, manifest, params) {
   // What the UI needs to know about the plugin; the host sends no param metadata.
   const plugin = {
     name: manifest.name,
-    tagline: manifest.tagline ?? "",
     theme: manifest.theme,
-    envelope: manifest.envelope ? { base: manifest.envelope.base } : null,
+    envelopes: envelopeBlocks(manifest).map((block) => ({ base: block.base, title: block.title ?? "Envelope", loop: !!block.loop })),
+    lfos: (manifest.lfos ?? []).map((block) => ({ base: block.base, title: block.title ?? "LFO" })),
+    // Factory presets are param sets the UI applies (the .fmx format has no preset
+    // field). Each is { name, about, values: { "<param name>": plain value } }.
+    presets: manifest.presets ?? [],
     params,
   }
   // `<` is escaped so a string can never close the script tag early.

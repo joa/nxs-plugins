@@ -23,7 +23,9 @@ pub mod source;
 pub mod tract;
 pub mod voice;
 
-use nxs::{Audio, EnvelopeParams, Host, Instrument, Plugin, Scope, SharedBuffer, State};
+use nxs::{
+    Audio, EnvelopeParams, EnvelopeView, Host, Instrument, Plugin, Scope, SharedBuffer, State,
+};
 use nxs_dsp::glottal::GlottalTables;
 use nxs_dsp::{Adsr, Saturator, Smoothed, db_to_gain};
 use phonemes::{Phoneme, Targets};
@@ -168,6 +170,8 @@ pub struct NyanVocalist {
 
     scope: Scope,
     telemetry: SharedBuffer,
+    /// Where each voice is on the envelope, for the UI's curve.
+    envelope_view: EnvelopeView,
     meter: f32,
     sounding_seconds: f32,
 }
@@ -225,6 +229,7 @@ impl Plugin for NyanVocalist {
             sounding_step: -1,
             scope: Scope::new("wave", WAVE_LEN),
             telemetry: SharedBuffer::expose("voice", TELEMETRY_LEN).0,
+            envelope_view: EnvelopeView::new(ENVELOPE, VOICES),
             meter: 0.0,
             sounding_seconds: 0.0,
         }
@@ -256,6 +261,9 @@ impl Plugin for NyanVocalist {
 
         for voice in &mut self.voices {
             voice.flush();
+        }
+        for (slot, voice) in self.voices.iter().enumerate() {
+            self.envelope_view.show(slot, voice.envelope(), &self.adsr);
         }
         self.scope.write(audio.out_left);
         self.update_telemetry(audio.out_left);

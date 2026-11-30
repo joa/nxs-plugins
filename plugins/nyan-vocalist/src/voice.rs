@@ -233,6 +233,11 @@ impl Voice {
         }
     }
 
+    /// Where the voice is on its envelope (for the UI).
+    pub fn envelope(&self) -> &Envelope {
+        &self.envelope
+    }
+
     pub fn is_active(&self) -> bool {
         self.envelope.is_active()
     }

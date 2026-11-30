@@ -5,13 +5,24 @@
  * mounted by `NXS.mount()`:
  *
  *   <div data-nxs-knob="0"></div>                 a knob for param 0
- *   <div data-nxs-knob="0" data-nxs-size="small">  a small knob
+ *   <div data-nxs-knob="0" data-nxs-size="small">  a small knob ("mini": the size envelopes
+ *                                                  and LFOs use, for knobs beside them)
  *   <div data-nxs-knob="2" data-nxs-invert>        turning right lowers the value
  *   <div data-nxs-knob="2" data-nxs-label="Tense">  a knob with its own label
  *   <button data-nxs-toggle="4"></button>          an on/off pill for a two-choice param
  *   <div data-nxs-choice="10"></div>               one button per choice (segmented)
+ *   <div data-nxs-choice="1" data-nxs-labels="A|B">  ...with short button labels
  *   <canvas data-nxs-scope="scope"></canvas>      a scope for the DSP buffer "scope"
- *   <div data-nxs-envelope></div>                  the ADSR block (plugin.json "envelope")
+ *   <div data-nxs-envelope></div>                  the (first) ADSR block of plugin.json
+ *   <div data-nxs-envelope="29"></div>             the ADSR block whose base id is 29
+ *   <div data-nxs-lfo="39"></div>                  the LFO block whose base id is 39
+ *   ...data-nxs-layout="row"                       (envelope or LFO) screen beside the knobs
+ *
+ * Live state from the DSP, drawn by the controls themselves:
+ *   - buffer "env-<base>": where each voice is on an envelope (nxs::EnvelopeView)
+ *   - buffer "lfo-<base>": each voice's LFO phase (nxs::LfoView)
+ *   - buffer "modulation": [id, plain, id, plain, ...] the value a modulated param has
+ *     right now (an id below 0 is an empty slot); its knob shows it on the ring
  *
  * Plugin-specific behaviour hooks in through the same API the controls use:
  *
@@ -66,9 +77,10 @@
       case "percent":
         return `${Math.round(v * 100)}%`
       case "seconds":
-        if (v < 0.01) return `${(v * 1000).toFixed(1)} ms`
-        if (v < 1) return `${Math.round(v * 1000)} ms`
-        if (v < 10) return `${v.toFixed(2)} s`
+        if (v < 0.00995) return `${(v * 1000).toFixed(1)} ms`
+        // The thresholds sit where rounding would carry ("10.0 ms", "1000 ms", "10.00 s").
+        if (v < 0.9995) return `${Math.round(v * 1000)} ms`
+        if (v < 9.995) return `${v.toFixed(2)} s`
         return `${v.toFixed(1)} s`
       default: {
         const decimals = spec.step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(spec.step)))
@@ -94,6 +106,19 @@
       this.normalized = normalized
       this.gesture = false
       this.listeners = []
+      this.modulationListeners = []
+      this.modulated = null
+    }
+
+    /** The value the DSP plays right now (plain), or null when nothing modulates it. */
+    modulate(plain) {
+      if (plain === this.modulated) return
+      this.modulated = plain
+      for (const listener of this.modulationListeners) listener(plain)
+    }
+
+    onModulation(listener) {
+      this.modulationListeners.push(listener)
     }
 
     get plain() {
@@ -216,10 +241,18 @@
       svg("line", { x1: 50, y1: 23, x2: 50, y2: 35, class: "groove" }),
       svg("line", { x1: 51.2, y1: 23.6, x2: 51.2, y2: 35.6, class: "edge" }),
     )
-    icon.append(track, glow, value, shadow, body, rim, pointer)
+    // Modulation: a thin arc from the set value to where the DSP is right now, and a
+    // dot at its end, both on the ring. Hidden while nothing modulates the param.
+    const modArc = svg("circle", { ...ring, class: "mod" })
+    const modDot = svg("circle", { r: 5.5, class: "mod-dot" })
+    modArc.style.display = modDot.style.display = "none"
+    icon.append(track, glow, value, modArc, shadow, body, rim, pointer, modDot)
 
     const name = Object.assign(document.createElement("div"), { className: "name", textContent: label })
     const readout = Object.assign(document.createElement("div"), { className: "readout" })
+    // Reserve room for the longest text this param can show, so a new value (a preset,
+    // a drag) never changes the knob's width and shifts its neighbours.
+    readout.style.minWidth = `${widestText(param.spec)}ch`
     element.replaceChildren(icon, name, readout)
 
     param.onChange((p) => {
@@ -233,7 +266,24 @@
       readout.textContent = p.text()
       element.setAttribute("aria-valuenow", p.plain)
       element.setAttribute("aria-valuetext", p.text())
+      drawModulation()
     })
+
+    function drawModulation() {
+      const plain = param.modulated
+      const show = plain !== null && Number.isFinite(plain)
+      modArc.style.display = modDot.style.display = show ? "" : "none"
+      if (!show) return
+      const from = position(param.normalized)
+      const to = position(toNormalized(param.spec, Math.min(param.spec.max, Math.max(param.spec.min, plain))))
+      const [low, high] = from < to ? [from, to] : [to, from]
+      modArc.setAttribute("stroke-dasharray", `${((high - low) * ARC).toFixed(2)} 100`)
+      modArc.setAttribute("stroke-dashoffset", `${(-low * ARC).toFixed(2)}`)
+      const angle = ((135 + to * 270) * Math.PI) / 180
+      modDot.setAttribute("cx", (50 + 44 * Math.cos(angle)).toFixed(2))
+      modDot.setAttribute("cy", (50 + 44 * Math.sin(angle)).toFixed(2))
+    }
+    param.onModulation(drawModulation)
 
     // Drag vertically; hold Shift for fine control.
     let drag = null
@@ -280,6 +330,21 @@
     })
   }
 
+  /**
+   * The most characters a param's readout can need: every step of a stepped param, or
+   * 201 positions across the range. Readouts use the monospaced font, so characters
+   * measure the width without a layout pass.
+   */
+  function widestText(spec) {
+    const steps = isStepped(spec) ? Math.round((spec.max - spec.min) / spec.step) : 200
+    let widest = 0
+    for (let i = 0; i <= Math.min(steps, 1000); i++) {
+      const plain = isStepped(spec) ? spec.min + i * spec.step : toPlain(spec, i / steps)
+      widest = Math.max(widest, [...format(spec, snap(spec, plain))].length)
+    }
+    return widest
+  }
+
   /** One step up or down: a whole step for stepped params, else 1% (0.1% with Shift). */
   function nudge(param, direction, fine) {
     const { spec } = param
@@ -304,7 +369,8 @@
 
   /**
    * A segmented control: one button per choice of a stepped param. One click, one
-   * edit. Uses the param's own choice labels unless `labels` are given.
+   * edit. Uses the param's own choice labels unless `labels` are given; then each
+   * button keeps the full choice name as its tooltip and accessible name.
    */
   function choice(element, param, { labels = param.spec.choices } = {}) {
     element.classList.add("nxs-choice")
@@ -313,6 +379,11 @@
     const buttons = labels.map((text, i) => {
       const button = Object.assign(document.createElement("button"), { type: "button", textContent: text })
       button.setAttribute("role", "radio")
+      const full = param.spec.choices?.[i]
+      if (full && full !== text) {
+        button.title = full
+        button.setAttribute("aria-label", full)
+      }
       button.addEventListener("click", () => param.set(toNormalized(param.spec, param.spec.min + i * param.spec.step)))
       return button
     })
@@ -353,35 +424,73 @@
   // ---------- Envelope ----------
 
   // Offsets inside the envelope block; see crates/nxs/src/envelope.rs.
-  const ENV = { attack: 0, decay: 1, sustain: 2, release: 3, sync: 4, attackSync: 5, decaySync: 6, releaseSync: 7 }
+  const ENV = { attack: 0, decay: 1, sustain: 2, release: 3, sync: 4, attackSync: 5, decaySync: 6, releaseSync: 7, loop: 8 }
+  const STAGES = ["A", "D", "S", "R"]
+
+  // Live state arrives in buffers the controls subscribe to; each draws only when its
+  // buffer changed, so in silence (all zeros) nothing redraws.
+  const sameArray = (a, b) => a && b && a.length === b.length && a.every((x, i) => x === b[i])
+
+  // Every curve screen gets its own gradient (ids must be unique in the page).
+  let gradients = 0
+  function fadeGradient(owner) {
+    const id = `nxs-fade-${++gradients}`
+    const defs = svg("defs", {})
+    const gradient = svg("linearGradient", { id, x1: 0, y1: 0, x2: 0, y2: 1 })
+    gradient.append(
+      svg("stop", { offset: 0, "stop-color": "currentColor", "stop-opacity": 0.32 }),
+      svg("stop", { offset: 1, "stop-color": "currentColor", "stop-opacity": 0 }),
+    )
+    defs.append(gradient)
+    owner.append(defs)
+    return `url(#${id})`
+  }
 
   /**
-   * The ADSR block every voice plugin shares: a picture of the curve, four knobs and
-   * a Sync pill. With Sync on, the A, D and R knobs switch to note lengths.
+   * The ADSR block every voice plugin shares: a picture of the curve, four knobs, a
+   * Sync pill (and a Loop pill if the block has Loop). The curve shows the stages; while
+   * notes sound, the stage a voice is in lights up and a ringed marker rides the curve
+   * where that voice is (from the DSP's "env-<base>" buffer).
    */
-  function envelope(element, base) {
+  function envelope(element, block) {
+    const { base, title, loop } = block
     const p = (offset) => params.get(base + offset)
     element.classList.add("nxs-envelope")
+    if (element.dataset.nxsLayout === "row") element.classList.add("is-row")
 
     const head = Object.assign(document.createElement("div"), { className: "nxs-envelope-head" })
-    const title = Object.assign(document.createElement("span"), { className: "nxs-label", textContent: "Envelope" })
+    const label = Object.assign(document.createElement("span"), { className: "nxs-label", textContent: title })
+    const pills = Object.assign(document.createElement("div"), { className: "nxs-pills" })
+    if (loop) {
+      const loopPill = document.createElement("button")
+      toggle(loopPill, p(ENV.loop), { label: "Loop" })
+      pills.append(loopPill)
+    }
     const sync = document.createElement("button")
-    toggle(sync, p(ENV.sync))
-    head.append(title, sync)
+    // "Sync", whatever the block's param prefix ("Filter Sync" is the host's name).
+    toggle(sync, p(ENV.sync), { label: "Sync" })
+    pills.append(sync)
+    head.append(label, pills)
 
     const curve = svg("svg", { class: "nxs-envelope-curve", "aria-hidden": "true" })
-    const fill = svg("path", { class: "fill" })
-    const line = svg("path", { class: "line" })
-    const dots = [0, 1, 2].map(() => svg("circle", { r: 4.5, class: "dot" }))
-    curve.append(fill, line, ...dots)
+    const fill = svg("path", { class: "fill", fill: fadeGradient(curve) })
+    const loopArc = svg("path", { class: "loop" })
+    const segments = STAGES.map((_, i) => svg("path", { class: i === 2 ? "seg sustain" : "seg" }))
+    const labels = STAGES.map((text) => {
+      const t = svg("text", { class: "stage-label", "text-anchor": "middle" })
+      t.textContent = text
+      return t
+    })
+    const markers = svg("g", { class: "markers" })
+    curve.append(fill, loopArc, ...segments, ...labels, markers)
 
     // Each time knob exists twice, free (seconds) and synced (note lengths). CSS shows
     // the one that matches Sync, so both settings survive switching.
     const knobs = Object.assign(document.createElement("div"), { className: "nxs-envelope-knobs" })
-    const add = (offset, label, mode) => {
+    const add = (offset, name, mode) => {
       const holder = document.createElement("div")
       if (mode) holder.dataset.mode = mode
-      knob(holder, p(offset), { label, size: "small" })
+      knob(holder, p(offset), { label: name, size: "mini" })
       knobs.append(holder)
     }
     add(ENV.attack, "Attack", "free")
@@ -392,15 +501,19 @@
     add(ENV.release, "Release", "free")
     add(ENV.releaseSync, "Release", "sync")
 
-    element.replaceChildren(head, curve, knobs)
+    // The curve shows data and takes no input, so it sits behind display glass.
+    const screen = Object.assign(document.createElement("div"), { className: "nxs-display nxs-envelope-screen" })
+    screen.append(curve)
+    element.replaceChildren(head, screen, knobs)
 
     let width = 0
     let height = 0
-    function draw() {
-      if (!width) return
-      const synced = p(ENV.sync).normalized >= 0.5
-      element.classList.toggle("is-synced", synced)
+    let geometry = null
+    let voices = []
 
+    // Where the curve is: x at each stage boundary, and y for a level.
+    function layout() {
+      const synced = p(ENV.sync).normalized >= 0.5
       // Segment widths follow the knob positions, not the absolute times: that keeps a
       // 5 ms attack visible next to a 2 s release, and works the same for note lengths.
       const knobPosition = (free, inSync) => p(synced ? inSync : free).normalized
@@ -409,38 +522,98 @@
       const d = segment(knobPosition(ENV.decay, ENV.decaySync))
       const r = segment(knobPosition(ENV.release, ENV.releaseSync))
       const s = 0.18
-      const sustain = p(ENV.sustain).plain
-
-      const pad = 8
+      // Stage letters need room under the curve; tiny screens show the stages by
+      // lighting them only.
+      const lettered = height >= 30
+      const top = 4
+      const bottom = lettered ? 11 : 5
+      const pad = 6
       const scale = (width - 2 * pad) / (3 * segment(1) + s)
-      const y = (level) => height - pad - level * (height - 2 * pad)
-      const x0 = pad
-      const xa = x0 + a * scale
-      const xd = xa + d * scale
-      const xs = xd + s * scale
-      const xr = xs + r * scale
-
-      // Decay and release fall exponentially to -60 dB over their time, like the DSP.
-      const points = [[x0, y(0)], [xa, y(1)]]
-      const STEPS = 16
-      for (let i = 1; i <= STEPS; i++) {
-        const t = i / STEPS
-        points.push([xa + t * (xd - xa), y(sustain + (1 - sustain) * Math.pow(0.001, t))])
-      }
-      points.push([xs, y(sustain)])
-      for (let i = 1; i <= STEPS; i++) {
-        const t = i / STEPS
-        points.push([xs + t * (xr - xs), y(sustain * Math.pow(0.001, t))])
-      }
-      const path = points.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`).join("")
-      line.setAttribute("d", path)
-      fill.setAttribute("d", `${path}L${xr.toFixed(1)} ${y(0)}Z`)
-      const joints = [[xa, y(1)], [xd, y(sustain)], [xs, y(sustain)]]
-      joints.forEach(([cx, cy], i) => {
-        dots[i].setAttribute("cx", cx.toFixed(1))
-        dots[i].setAttribute("cy", cy.toFixed(1))
-      })
+      const y = (level) => height - bottom - level * (height - top - bottom)
+      const xs = [pad]
+      for (const w of [a, d, s, r]) xs.push(xs[xs.length - 1] + w * scale)
+      return { synced, xs, y, lettered, sustain: p(ENV.sustain).plain, looping: loop && p(ENV.loop).normalized >= 0.5 }
     }
+
+    // Decay and release fall exponentially to -60 dB over their time, like the DSP.
+    function stagePoints(g, stage) {
+      const { xs, y, sustain } = g
+      const STEPS = 16
+      const points = []
+      const along = (x0, x1, level) => {
+        for (let i = 0; i <= STEPS; i++) {
+          const t = i / STEPS
+          points.push([x0 + t * (x1 - x0), y(level(t))])
+        }
+      }
+      if (stage === 0) along(xs[0], xs[1], (t) => t)
+      if (stage === 1) along(xs[1], xs[2], (t) => sustain + (1 - sustain) * Math.pow(0.001, t))
+      if (stage === 2) along(xs[2], xs[3], () => sustain)
+      if (stage === 3) along(xs[3], xs[4], (t) => sustain * Math.pow(0.001, t))
+      return points
+    }
+
+    const toPath = (points) => points.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`).join("")
+
+    function draw() {
+      if (!width) return
+      const g = (geometry = layout())
+      element.classList.toggle("is-synced", g.synced)
+      element.classList.toggle("is-looping", g.looping)
+      const all = []
+      STAGES.forEach((_, i) => {
+        const points = stagePoints(g, i)
+        segments[i].setAttribute("d", toPath(points))
+        all.push(...points)
+        labels[i].setAttribute("x", ((g.xs[i] + g.xs[i + 1]) / 2).toFixed(1))
+        labels[i].setAttribute("y", (height - 3).toFixed(1))
+        labels[i].style.display = g.lettered ? "" : "none"
+      })
+      fill.setAttribute("d", `${toPath(all)}L${g.xs[4].toFixed(1)} ${g.y(0).toFixed(1)}L${g.xs[0].toFixed(1)} ${g.y(0).toFixed(1)}Z`)
+      // Looping: the end of the decay leads back to the start of the attack.
+      if (g.looping) {
+        const [x0, x1] = [g.xs[0], g.xs[2]]
+        loopArc.setAttribute("d", `M${x1.toFixed(1)} ${g.y(g.sustain).toFixed(1)}Q${((x0 + x1) / 2).toFixed(1)} ${(height - 1).toFixed(1)} ${(x0 + 2).toFixed(1)} ${g.y(0.05).toFixed(1)}`)
+      } else {
+        loopArc.removeAttribute("d")
+      }
+      drawVoices()
+    }
+
+    // One marker per sounding voice, at its stage, progress and level.
+    function drawVoices() {
+      if (!geometry) return
+      const { xs, y } = geometry
+      const live = new Set()
+      let shown = 0
+      for (let i = 0; i + 2 < voices.length; i += 3) {
+        const [stage, progress, level] = [voices[i], voices[i + 1], voices[i + 2]]
+        if (stage < 1 || stage > 4) continue
+        live.add(stage - 1)
+        const k = stage - 1
+        // Sustain has no length: its voices sit in the middle of the flat part.
+        const t = stage === 3 ? 0.5 : Math.min(1, Math.max(0, progress))
+        const x = xs[k] + t * (xs[k + 1] - xs[k])
+        let marker = markers.children[shown]
+        if (!marker) {
+          marker = svg("g", { class: "marker" })
+          marker.append(svg("circle", { r: 4, class: "ring" }), svg("circle", { r: 1.6, class: "core" }))
+          markers.append(marker)
+        }
+        marker.setAttribute("transform", `translate(${x.toFixed(1)} ${y(Math.min(1, Math.max(0, level))).toFixed(1)})`)
+        marker.style.display = ""
+        shown++
+      }
+      for (let i = shown; i < markers.children.length; i++) markers.children[i].style.display = "none"
+      segments.forEach((seg, i) => seg.classList.toggle("is-live", live.has(i)))
+      labels.forEach((text, i) => text.classList.toggle("is-live", live.has(i)))
+    }
+
+    onBuffer(`env-${base}`, (data) => {
+      if (sameArray(data, voices)) return
+      voices = Array.from(data)
+      drawVoices()
+    })
 
     new ResizeObserver(() => {
       width = curve.clientWidth
@@ -448,7 +621,192 @@
       curve.setAttribute("viewBox", `0 0 ${width} ${height}`)
       draw()
     }).observe(curve)
-    for (let offset = 0; offset < 8; offset++) p(offset).onChange(draw)
+    for (let offset = 0; offset < (loop ? 9 : 8); offset++) p(offset).onChange(draw)
+  }
+
+  // ---------- LFO ----------
+
+  // Offsets inside an LFO block; see crates/nxs/src/lfo.rs.
+  const LFO = { rate: 0, sync: 1, rateSync: 2, retrigger: 3, shape: 4, delay: 5, fade: 6, phase: 7, smooth: 8, polarity: 9 }
+
+  // The shapes, in the order of the Shape param, as nxs_dsp::lfo::Shape draws them (all
+  // start at 0, or their first level, and rise). Sample & hold has no fixed wave: the
+  // screen draws a few steps as a picture, and the markers show the real levels.
+  const SH_STEPS = [0.55, -0.35, 0.9, -0.8]
+  const SHAPES = [
+    { name: "Triangle", at: (p) => (p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4), icon: "M2 7L7 2L17 12L22 7" },
+    { name: "Sine", at: (p) => Math.sin(2 * Math.PI * p), icon: "M2 7C5 0 9 0 12 7S19 14 22 7" },
+    { name: "Square", at: (p) => (p < 0.5 ? 1 : -1), icon: "M2 12V2H12V12H22V2" },
+    { name: "Saw Up", at: (p) => (p < 0.5 ? 2 * p : 2 * p - 2), icon: "M2 7L12 2V12L22 7" },
+    { name: "Saw Down", at: (p) => (p < 0.5 ? -2 * p : 2 - 2 * p), icon: "M2 7L12 12V2L22 7" },
+    { name: "S&H", at: (p) => SH_STEPS[Math.min(3, Math.floor(p * 4))], icon: "M2 9H7V3H12V11H17V5H22" },
+  ]
+
+  /**
+   * An LFO block, on two tabs.
+   *   Wave: one cycle of its wave (as it plays: start phase, smoothing, polarity), the
+   *         shape buttons, Rate (Hz, or a note length with Sync) and the Sync pill.
+   *   More: Delay, Fade In, Phase and Smooth, and the Retrig and Uni pills.
+   * While notes sound, a marker rides the screen at each voice's phase and output (from
+   * the DSP's "lfo-<base>" buffer), so a delay, a fade-in or sample & hold's levels
+   * show as they happen. Depth knobs are the plugin's own; put them beside this element.
+   */
+  function lfo(element, block) {
+    const { base, title } = block
+    const p = (offset) => params.get(base + offset)
+    element.classList.add("nxs-lfo")
+    if (element.dataset.nxsLayout === "row") element.classList.add("is-row")
+    element.dataset.tab = "wave"
+
+    // ---- Head: title, tabs, and each tab's pills.
+    const head = Object.assign(document.createElement("div"), { className: "nxs-envelope-head" })
+    const label = Object.assign(document.createElement("span"), { className: "nxs-label", textContent: title })
+    const tabs = Object.assign(document.createElement("div"), { className: "nxs-tabs" })
+    tabs.setAttribute("role", "tablist")
+    for (const [tab, text] of [["wave", "Wave"], ["more", "More"]]) {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: text })
+      button.setAttribute("role", "tab")
+      button.dataset.for = tab
+      button.addEventListener("click", () => {
+        element.dataset.tab = tab
+        for (const b of tabs.children) b.setAttribute("aria-selected", String(b.dataset.for === tab))
+      })
+      button.setAttribute("aria-selected", String(tab === "wave"))
+      tabs.append(button)
+    }
+    const pills = Object.assign(document.createElement("div"), { className: "nxs-pills" })
+    const pill = (offset, text, tab) => {
+      const button = document.createElement("button")
+      toggle(button, p(offset), { label: text })
+      button.dataset.tab = tab
+      pills.append(button)
+    }
+    pill(LFO.sync, "Sync", "wave")
+    pill(LFO.retrigger, "Retrig", "more")
+    pill(LFO.polarity, "Uni", "more")
+    head.append(label, tabs, pills)
+
+    // ---- Wave tab: the screen, the shape buttons, Rate.
+    const curve = svg("svg", { class: "nxs-envelope-curve", "aria-hidden": "true" })
+    const fill = svg("path", { class: "fill", fill: fadeGradient(curve) })
+    const centre = svg("path", { class: "centre" })
+    const line = svg("path", { class: "seg" })
+    const markers = svg("g", { class: "markers" })
+    curve.append(centre, fill, line, markers)
+    const screen = Object.assign(document.createElement("div"), { className: "nxs-display nxs-envelope-screen" })
+    screen.append(curve)
+
+    const shapes = document.createElement("div")
+    choice(shapes, p(LFO.shape))
+    shapes.classList.add("nxs-lfo-shapes")
+    ;[...shapes.children].forEach((button, i) => {
+      const icon = svg("svg", { viewBox: "0 0 24 14", "aria-hidden": "true" })
+      icon.append(svg("path", { d: SHAPES[i].icon }))
+      button.replaceChildren(icon)
+      button.title = SHAPES[i].name
+      button.setAttribute("aria-label", SHAPES[i].name)
+    })
+    const view = Object.assign(document.createElement("div"), { className: "nxs-lfo-view" })
+    view.append(screen, shapes)
+
+    const knobRow = (entries) => {
+      const row = Object.assign(document.createElement("div"), { className: "nxs-envelope-knobs" })
+      for (const [offset, name, mode] of entries) {
+        const holder = document.createElement("div")
+        if (mode) holder.dataset.mode = mode
+        knob(holder, p(offset), { label: name, size: "mini" })
+        row.append(holder)
+      }
+      return row
+    }
+    const wave = Object.assign(document.createElement("div"), { className: "nxs-lfo-page" })
+    wave.dataset.tab = "wave"
+    wave.append(view, knobRow([[LFO.rate, "Rate", "free"], [LFO.rateSync, "Rate", "sync"]]))
+
+    // ---- More tab: the professional controls.
+    const more = Object.assign(document.createElement("div"), { className: "nxs-lfo-page" })
+    more.dataset.tab = "more"
+    more.append(knobRow([[LFO.delay, "Delay"], [LFO.fade, "Fade In"], [LFO.phase, "Phase"], [LFO.smooth, "Smooth"]]))
+
+    element.replaceChildren(head, wave, more)
+
+    let width = 0
+    let height = 0
+    let voices = []
+    const pad = 5
+    const x = (phase) => pad + phase * (width - 2 * pad)
+    // Bipolar output spans the screen from −1 to 1, unipolar from 0 to 1.
+    const unipolar = () => p(LFO.polarity).normalized >= 0.5
+    const y = (value) => {
+      const v = unipolar() ? 2 * value - 1 : value
+      return height / 2 - Math.max(-1, Math.min(1, v)) * (height / 2 - pad)
+    }
+
+    // One cycle as it plays: read from the start phase, through the smoothing (run for
+    // a cycle first so the drawn one is settled), in the block's polarity.
+    function waveform() {
+      const shape = SHAPES[Math.round(p(LFO.shape).plain)] ?? SHAPES[0]
+      const offset = p(LFO.phase).plain / 360
+      const smooth = p(LFO.smooth).plain
+      const N = 96
+      const k = smooth > 0 ? 1 - Math.exp(-1 / (smooth * 0.25 * N)) : 1
+      let state = shape.at(offset % 1)
+      const points = []
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i <= N; i++) {
+          const phase = i / N
+          state += (shape.at((phase + offset) % 1) - state) * k
+          if (pass === 1) points.push([phase, unipolar() ? 0.5 * (state + 1) : state])
+        }
+      }
+      return points
+    }
+
+    function draw() {
+      element.classList.toggle("is-synced", p(LFO.sync).normalized >= 0.5)
+      if (!width) return
+      const points = waveform().map(([phase, value]) => [x(phase), y(value)])
+      const path = points.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`).join("")
+      const floor = y(unipolar() ? 0 : -1)
+      line.setAttribute("d", path)
+      fill.setAttribute("d", `${path}L${x(1).toFixed(1)} ${floor.toFixed(1)}L${x(0).toFixed(1)} ${floor.toFixed(1)}Z`)
+      const zero = y(unipolar() ? 0.5 : 0)
+      centre.setAttribute("d", `M${x(0).toFixed(1)} ${zero.toFixed(1)}H${x(1).toFixed(1)}`)
+      drawVoices()
+    }
+
+    function drawVoices() {
+      if (!width) return
+      let shown = 0
+      for (let i = 0; i + 2 < voices.length; i += 3) {
+        if (voices[i] < 0.5) continue
+        let marker = markers.children[shown]
+        if (!marker) {
+          marker = svg("g", { class: "marker" })
+          marker.append(svg("circle", { r: 4, class: "ring" }), svg("circle", { r: 1.6, class: "core" }))
+          markers.append(marker)
+        }
+        marker.setAttribute("transform", `translate(${x(voices[i + 1]).toFixed(1)} ${y(voices[i + 2]).toFixed(1)})`)
+        marker.style.display = ""
+        shown++
+      }
+      for (let i = shown; i < markers.children.length; i++) markers.children[i].style.display = "none"
+      line.classList.toggle("is-live", shown > 0)
+    }
+
+    onBuffer(`lfo-${base}`, (data) => {
+      if (sameArray(data, voices)) return
+      voices = Array.from(data)
+      drawVoices()
+    })
+
+    new ResizeObserver(() => {
+      width = curve.clientWidth
+      height = curve.clientHeight
+      curve.setAttribute("viewBox", `0 0 ${width} ${height}`)
+      draw()
+    }).observe(curve)
+    for (let offset = 0; offset < 10; offset++) p(offset).onChange(draw)
   }
 
   // ---------- Scope ----------
@@ -562,7 +920,8 @@
     }
     for (const element of root.querySelectorAll("[data-nxs-choice]")) {
       const param = params.get(Number(element.dataset.nxsChoice))
-      if (param) choice(element, param)
+      const labels = element.dataset.nxsLabels?.split("|")
+      if (param) choice(element, param, labels ? { labels } : {})
       else console.warn(`nxs: no param ${element.dataset.nxsChoice}`)
     }
     for (const element of root.querySelectorAll("[data-nxs-toggle]")) {
@@ -570,9 +929,30 @@
       if (param) toggle(element, param)
     }
     for (const element of root.querySelectorAll("[data-nxs-envelope]")) {
-      if (plugin.envelope) envelope(element, plugin.envelope.base)
-      else console.warn("nxs: data-nxs-envelope needs an envelope entry in plugin.json")
+      const blocks = plugin.envelopes ?? []
+      const wanted = element.dataset.nxsEnvelope
+      const block = wanted ? blocks.find((b) => b.base === Number(wanted)) : blocks[0]
+      if (block) envelope(element, block)
+      else console.warn(`nxs: no envelope block ${wanted ?? ""} in plugin.json`)
     }
+    for (const element of root.querySelectorAll("[data-nxs-lfo]")) {
+      const block = (plugin.lfos ?? []).find((b) => b.base === Number(element.dataset.nxsLfo))
+      if (block) lfo(element, block)
+      else console.warn(`nxs: no LFO block ${element.dataset.nxsLfo} in plugin.json`)
+    }
+    // Modulated values: each knob shows where the DSP has its param right now.
+    let modulated = new Set()
+    onBuffer("modulation", (data) => {
+      const now = new Set()
+      for (let i = 0; i + 1 < data.length; i += 2) {
+        const param = data[i] >= 0 ? params.get(Math.round(data[i])) : null
+        if (!param) continue
+        now.add(param)
+        param.modulate(data[i + 1])
+      }
+      for (const param of modulated) if (!now.has(param)) param.modulate(null)
+      modulated = now
+    })
     for (const canvas of root.querySelectorAll("canvas[data-nxs-scope]")) {
       scopes.set(canvas.dataset.nxsScope, scope(canvas, canvas.dataset.nxsScope))
     }

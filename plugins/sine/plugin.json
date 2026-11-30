@@ -2,7 +2,6 @@
   "name": "Sine",
   "type": "vst_instrument",
   "theme": "sine",
-  "tagline": "hello, world",
   "params": [
     {
       "id": 0,
