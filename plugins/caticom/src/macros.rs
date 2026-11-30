@@ -205,12 +205,18 @@ impl MacroSet {
 /// (a test checks they match). All written for Caticom; none is taken from a game.
 /// Eight classic chip instruments, then the same eight as modern, wide and growling
 /// versions.
+/// Eight classic chip instruments, then the same eight as modern, wide and growling
+/// versions.
+/// Eight classic chip instruments, then the same eight as modern, wide and growling
+/// versions.
 /// `[volume, arpeggio, pitch, duty]`.
-pub const FACTORY: [[&str; 4]; 16] = [
+pub const FACTORY: [[&str; 4]; 25] = [
     // Cat Lead
     ["15 14 13 12 | 11 / 9 7 5 3 1 0", "", "", "2 2 2 1"],
     // Tri Bass
     ["15 13 11 10 | 9 / 0", "", "", "0"],
+    // Tri Lead
+    ["15 / 0", "", "", ""],
     // Chord Arp
     ["15 14 13 12 | 11 / 8 5 3 1 0", "", "", "1"],
     // Pulse Pluck
@@ -219,6 +225,13 @@ pub const FACTORY: [[&str; 4]; 16] = [
     ["15 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0", "", "", "2"],
     // Kick
     ["15 15 13 10 6 0", "0 -5 -10 -14 -17 -19 -21", "", ""],
+    // Tom
+    [
+        "15 15 14 13 12 11 10 9 8 6 4 2 0",
+        "0 -1 -2 -3 -4 -5 -6 -7 -8 -9 -10",
+        "",
+        "",
+    ],
     // Snare
     ["15 14 12 10 8 6 5 4 3 2 1 0", "0 -4 -8 -12 -14", "", ""],
     // Hat
@@ -232,6 +245,10 @@ pub const FACTORY: [[&str; 4]; 16] = [
     ],
     // Growl Bass
     ["15 14 13 | 12 / 0", "", "", "1"],
+    // Glass Tri
+    ["15", "", "", ""],
+    // Tri Fuzz
+    ["15", "", "", ""],
     // Wide Arp
     ["15 14 13 12 | 11 / 8 5 3 1 0", "", "", "1"],
     // Growl Pluck
@@ -240,10 +257,30 @@ pub const FACTORY: [[&str; 4]; 16] = [
     ["15 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0", "", "", "2"],
     // Growl Kick
     ["15 15 13 10 6 0", "0 -5 -10 -14 -17 -19 -21", "", ""],
+    // Boom Kick
+    [
+        "15 15 15 14 13 12 11 10 9 8 6 4 2 0",
+        "0 -3 -7 -11 -15 -18 -21 -23 -24",
+        "",
+        "",
+    ],
     // Crush Snare
     ["15 14 12 10 8 6 5 4 3 2 1 0", "0 -4 -8 -12 -14", "", ""],
     // Wide Hat
     ["12 8 4 2 0", "", "", ""],
+    // Wobble Bass
+    ["15", "", "", ""],
+    // PWM Strings
+    ["15", "", "", ""],
+    // Crushed Bells
+    ["15 13 11 9 8 7 6 5 4 3 3 2 2 1 1 0", "24 12 0", "", ""],
+    // Noise Riser
+    [
+        "15",
+        "0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 10 10 11 11 12",
+        "",
+        "",
+    ],
 ];
 
 #[cfg(test)]

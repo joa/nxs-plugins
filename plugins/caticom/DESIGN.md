@@ -334,8 +334,8 @@ Constraints from the contract [§5], and how the design meets them:
     `NXS.plugin.presets`. With the rule above it doesn't need to.
 
 **Factory presets.** All are written by us, in macro text; none is taken from a game.
-As built there are sixteen: eight classic chip instruments and the same eight as modern,
-wide and growling versions (§10). Each is listed with its macros in
+As built there are twenty-five: ten classic chip instruments, then fifteen modern
+versions that use the triangle and the departures (§10). Each is listed with its macros in
 [docs/presets.md](docs/presets.md).
 
 ---
@@ -619,9 +619,9 @@ define the following, so they are Caticom's own and labelled as such in the code
 - **Low end (§7.4), revised before measuring.** At least 20 dB of side below 60 Hz at full
   width. The −40 dB claimed in §7.4 was more than a 4th-order high-pass gives just under
   its corner.
-- **Headroom (§7.8): a four-note chord struck in one block**, not eight voices. Every
-  note-on is a DC step through the console high-pass, and eight at once go over 0 dBFS.
-  That is the console's behaviour, kept.
+- **Headroom (§7.8) held as written** once consoles started settled at power-up (before
+  that, the triangle's power-up DC stepped in with every first note, and eight notes at
+  once went over 0 dBFS).
 - **CPU (§7.6): the worst case at block size 1 missed** (17–18 % against 15 %). The test
   keeps a 20 % guard and says so. Block 4096 passes, with little margin.
 
@@ -633,7 +633,17 @@ define the following, so they are Caticom's own and labelled as such in the code
 - **The Shape tabs' dots light while a voice runs the block**, not only when it changes the
   sound.
 
-**Presets.** Sixteen instead of six, at the user's request: Cat Lead, Tri Bass, Chord Arp,
-Pulse Pluck, Sweep Zap, Kick, Snare, Hat, then Dirty Wide Lead, Growl Bass, Wide Arp,
-Growl Pluck, Laser Wide, Growl Kick, Crush Snare, Wide Hat.
+**Presets.** Twenty-five instead of six, at the user's request. First ten classic chip
+instruments (Cat Lead, Tri Bass, Tri Lead, Chord Arp, Pulse Pluck, Sweep Zap, Kick, Tom,
+Snare, Hat), then fifteen modern versions that use the triangle and the departures. See
+docs/presets.md.
+
+**Also while building**
+- **Cutoff, Resonance and Voice Spread glide** over about 15 ms instead of stepping once
+  per block.
+- **A released key releases every console playing it.** Switching Voices to Mono, or the
+  arp to Chord, while keys were held used to leave Poly voices gated.
+- **The differential test grew to 16 logs** (both ends of the period range, the triangle at
+  two periods, short noise at three). The hardware envelope, the length counter and long
+  noise stay outside it; a steady harmonic comparison can't see them.
 

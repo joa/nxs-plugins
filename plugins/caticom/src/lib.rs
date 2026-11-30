@@ -115,10 +115,9 @@ pub const CONTROL: usize = 16;
 /// Samples the scope shows.
 pub const SCOPE_LEN: usize = 512;
 /// The chip's full scale is 0.63 (all four channels at 15); one pulse at 15 swings
-/// 0.15. Kept at 1: the chip's output is unipolar, so a note-on is also a DC step,
-/// and the console's high-pass turns it into a thump about 8 dB above the steady
-/// level. Notes struck in the same block thump together (four reach about −3 dBFS
-/// with Cat Lead).
+/// 0.15. Kept at 1: eight drum notes struck in one block reach −0.4 dBFS (the chip's
+/// output is unipolar, so every note-on is also a DC step through the console's
+/// high-pass, about 2 dB over the steady level).
 const OUTPUT_GAIN: f32 = 1.0;
 /// Pans by voice slot, scaled by Voice Spread.
 const PANS: [f32; VOICES] = [-0.25, 0.25, -0.75, 0.75, -0.5, 0.5, -1.0, 1.0];
@@ -131,8 +130,35 @@ const STATE_BYTES: usize = 512;
 /// sounds.
 pub const CHIP_LEN: usize = 5;
 
+/// A one-pole glide at control rate, for knobs that would step audibly.
+#[derive(Clone, Copy, Debug)]
+struct Glide {
+    value: f32,
+    coefficient: f32,
+}
+
+impl Glide {
+    /// Reaches 63 % of a change in 15 ms.
+    fn new(value: f32, control_rate: f32) -> Self {
+        Self {
+            value,
+            coefficient: 1.0 - (-1.0 / (0.015 * control_rate)).exp(),
+        }
+    }
+
+    fn to(&mut self, target: f32) -> f32 {
+        self.value += (target - self.value) * self.coefficient;
+        if (target - self.value).abs() < 1e-6 {
+            self.value = target;
+        }
+        self.value
+    }
+}
+
 pub struct Caticom {
     rate: f32,
+    /// Cutoff (as ln Hz), damping and Voice Spread glide instead of stepping.
+    glides: [Glide; 3],
     voice_rate: f32,
     kernel: StepKernel,
     consoles: [Console; VOICES],
@@ -247,9 +273,11 @@ impl Caticom {
             FilterMode::Band,
             FilterMode::High,
         ][choice(params::FILTER, 3) as usize];
-        s.cutoff = p(params::CUTOFF).clamp(20.0, 20_000.0);
+        s.cutoff = self.glides[0]
+            .to(p(params::CUTOFF).clamp(20.0, 20_000.0).ln())
+            .exp();
         // Resonance 0..1 → damping 2..0.06 (Q 0.5..17).
-        s.damping = 2.0 - 1.94 * p(params::RESONANCE).clamp(0.0, 1.0);
+        s.damping = self.glides[1].to(2.0 - 1.94 * p(params::RESONANCE).clamp(0.0, 1.0));
         s.env_range = p(params::ENV_RANGE).clamp(-7.0, 7.0);
         s.key_track = p(params::KEY_TRACK).clamp(0.0, 1.0);
         s.lfo_cutoff = 4.0 * p(params::LFO2_CUTOFF).clamp(0.0, 1.0);
@@ -286,7 +314,7 @@ impl Caticom {
         self.volume
             .set_target(db_to_gain(p(params::VOLUME)) * OUTPUT_GAIN);
 
-        let spread = p(params::VOICE_SPREAD).clamp(0.0, 1.0);
+        let spread = self.glides[2].to(p(params::VOICE_SPREAD).clamp(0.0, 1.0));
         for (i, c) in self.consoles.iter_mut().enumerate() {
             c.pan = if self.mono { 0.0 } else { PANS[i] * spread };
         }
@@ -468,6 +496,14 @@ impl Plugin for Caticom {
         };
         let mut plugin = Self {
             rate: sample_rate,
+            glides: [
+                Glide::new(p(params::CUTOFF).clamp(20.0, 20_000.0).ln(), control_rate),
+                Glide::new(
+                    2.0 - 1.94 * p(params::RESONANCE).clamp(0.0, 1.0),
+                    control_rate,
+                ),
+                Glide::new(p(params::VOICE_SPREAD).clamp(0.0, 1.0), control_rate),
+            ],
             voice_rate,
             kernel: StepKernel::new(),
             consoles: core::array::from_fn(|i| Console::new(0xCA71_C011 ^ i as u32)),
@@ -674,9 +710,7 @@ impl Instrument for Caticom {
             let chord = settings.arp_mode == ArpMode::Chord;
             let c = &mut self.consoles[0];
             if !c.is_gated() {
-                return;
-            }
-            if self.held_len == 0 {
+            } else if self.held_len == 0 {
                 c.release(&self.macros);
             } else if !chord && c.key == key {
                 // Back to the last key still held.
@@ -688,14 +722,17 @@ impl Instrument for Caticom {
                     c.glide_to(previous);
                 }
             }
-        } else {
-            for c in self
-                .consoles
-                .iter_mut()
-                .filter(|c| c.key == key && c.is_gated())
-            {
-                c.release(&self.macros);
-            }
+        }
+        // Whatever the mode, a released key releases every console still playing it:
+        // Voices or the arp mode may have changed while it was held (Poly to Mono left
+        // consoles 1..7 gated). With no keys held at all, nothing stays gated.
+        let first = if self.mono { 1 } else { 0 };
+        let none_held = self.held_len == 0;
+        for c in self.consoles[first..]
+            .iter_mut()
+            .filter(|c| c.is_gated() && (c.key == key || none_held))
+        {
+            c.release(&self.macros);
         }
     }
 }

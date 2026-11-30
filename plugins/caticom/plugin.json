@@ -5,8 +5,8 @@
   "params": [
     { "id": 0, "name": "Volume", "min": -60, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB" },
     {
-      "id": 1, "name": "Preset", "min": 0, "max": 15, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false,
-      "choices": ["Cat Lead", "Tri Bass", "Chord Arp", "Pulse Pluck", "Sweep Zap", "Kick", "Snare", "Hat", "Dirty Wide Lead", "Growl Bass", "Wide Arp", "Growl Pluck", "Laser Wide", "Growl Kick", "Crush Snare", "Wide Hat"]
+      "id": 1, "name": "Preset", "min": 0, "max": 24, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false,
+      "choices": ["Cat Lead", "Tri Bass", "Tri Lead", "Chord Arp", "Pulse Pluck", "Sweep Zap", "Kick", "Tom", "Snare", "Hat", "Dirty Wide Lead", "Growl Bass", "Glass Tri", "Tri Fuzz", "Wide Arp", "Growl Pluck", "Laser Wide", "Growl Kick", "Boom Kick", "Crush Snare", "Wide Hat", "Wobble Bass", "PWM Strings", "Crushed Bells", "Noise Riser"]
     },
     { "id": 2, "name": "Voices", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Poly 8", "Mono"] },
     { "id": 3, "name": "Glide", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "Legato", "Slide"] },
@@ -96,88 +96,142 @@
       "values": { "Preset": 1, "P1 Level": 4, "P1 Duty": 0, "Triangle": 1, "Tri Octave": 2, "Release": 0.05 }
     },
     {
+      "name": "Tri Lead",
+      "about": "The triangle as a lead: soft and flute-like, with the driver's delayed vibrato, quantised to the period grid as on the console. Chip-exact.",
+      "macros": { "vol": "15 / 0", "arp": "", "pitch": "", "duty": "" },
+      "values": { "Preset": 2, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "LFO 1 Pitch": 25, "Release": 0.05 }
+    },
+    {
       "name": "Chord Arp",
       "about": "The one-channel chord: hold a chord and a single 25 % pulse cycles through its notes every tick. Chip-exact.",
       "macros": { "vol": "15 14 13 12 | 11 / 8 5 3 1 0", "arp": "", "pitch": "", "duty": "1" },
-      "values": { "Preset": 2, "Arp Mode": 2, "Arp Speed": 1, "P1 Duty": 1 }
+      "values": { "Preset": 3, "Arp Mode": 2, "Arp Speed": 1, "P1 Duty": 1 }
     },
     {
       "name": "Pulse Pluck",
       "about": "A 12.5 % pulse struck and left to decay over a quarter of a second, opening to 25 %. Chip-exact.",
       "macros": { "vol": "15 12 10 8 7 6 5 4 3 3 2 2 1 1 0", "arp": "", "pitch": "", "duty": "0 0 1" },
-      "values": { "Preset": 3, "Release": 0.05 }
+      "values": { "Preset": 4, "Release": 0.05 }
     },
     {
       "name": "Sweep Zap",
       "about": "The hardware sweep: the period grows on every half frame until the chip mutes the pulse. Chip-exact.",
       "macros": { "vol": "15 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0", "arp": "", "pitch": "", "duty": "2" },
-      "values": { "Preset": 4, "Sweep": 1, "Sweep Period": 1, "Sweep Shift": 2, "Sweep Dir": 0, "Release": 0.05 }
+      "values": { "Preset": 5, "Sweep": 1, "Sweep Period": 1, "Sweep Shift": 2, "Sweep Dir": 0, "Release": 0.05 }
     },
     {
       "name": "Kick",
       "about": "The triangle kick: an arpeggio drops the triangle over seven ticks under a burst of long noise. Play around C3. Chip-exact.",
       "macros": { "vol": "15 15 13 10 6 0", "arp": "0 -5 -10 -14 -17 -19 -21", "pitch": "", "duty": "" },
-      "values": { "Preset": 5, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 10, "Noise Pitch": 3, "Vol Targets": 12, "Arp Targets": 4, "Release": 0.02 }
+      "values": { "Preset": 6, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 10, "Noise Pitch": 3, "Vol Targets": 12, "Arp Targets": 4, "Release": 0.02 }
+    },
+    {
+      "name": "Tom",
+      "about": "A triangle tom: the pitch falls a semitone a tick while the triangle gates off. Play it across an octave. Chip-exact.",
+      "macros": { "vol": "15 15 14 13 12 11 10 9 8 6 4 2 0", "arp": "0 -1 -2 -3 -4 -5 -6 -7 -8 -9 -10", "pitch": "", "duty": "" },
+      "values": { "Preset": 7, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Vol Targets": 4, "Arp Targets": 4, "Release": 0.02 }
     },
     {
       "name": "Snare",
       "about": "Long noise decaying over ten ticks, the triangle dropping underneath. Chip-exact.",
       "macros": { "vol": "15 14 12 10 8 6 5 4 3 2 1 0", "arp": "0 -4 -8 -12 -14", "pitch": "", "duty": "" },
-      "values": { "Preset": 6, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 15, "Noise Pitch": 9, "Vol Targets": 12, "Arp Targets": 4, "Release": 0.02 }
+      "values": { "Preset": 8, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 13, "Noise Pitch": 9, "Vol Targets": 12, "Arp Targets": 4, "Release": 0.02 }
     },
     {
       "name": "Hat",
       "about": "Short (metallic) noise at the top of its range, four ticks. Chip-exact.",
       "macros": { "vol": "12 8 4 2 0", "arp": "", "pitch": "", "duty": "" },
-      "values": { "Preset": 7, "P1 Level": 0, "Noise Level": 15, "Noise Mode": 1, "Noise Pitch": 14, "Vol Targets": 8, "Release": 0.02 }
+      "values": { "Preset": 9, "P1 Level": 0, "Noise Level": 15, "Noise Mode": 1, "Noise Pitch": 14, "Vol Targets": 8, "Release": 0.02 }
     },
     {
       "name": "Dirty Wide Lead",
       "about": "Cat Lead, modern: two detuned pulses split left and right, sliding in Mono, through the growl, a 7-bit crush and a resonant filter sweep.",
       "macros": { "vol": "15 14 13 | 12 / 8 4 2 0", "arp": "12 12 0", "pitch": "", "duty": "1 1 0 0 1 | 2 2 1 1" },
-      "values": { "Preset": 8, "Voices": 1, "Glide": 2, "Slide Speed": 12, "P1 Duty": 1, "P2 Level": 15, "P2 Duty": 2, "P2 Detune": 3, "Pulse Split": 0.7, "Width": 1.4, "Drive": 0.45, "Drive Bias": 0.5, "Crush": 7, "Filter": 1, "Cutoff": 2500, "Resonance": 0.45, "Env Range": 3.5, "LFO 1 Pitch": 15, "Duty Targets": 1, "Arp Targets": 3, "Release": 0.2 }
+      "values": { "Preset": 10, "Voices": 1, "Glide": 2, "Slide Speed": 12, "P1 Duty": 1, "P2 Level": 15, "P2 Duty": 2, "P2 Detune": 3, "Pulse Split": 0.7, "Width": 1.4, "Drive": 0.45, "Drive Bias": 0.5, "Crush": 7, "Filter": 1, "Cutoff": 2500, "Resonance": 0.45, "Env Range": 3.5, "LFO 1 Pitch": 15, "Duty Targets": 1, "Arp Targets": 3, "Release": 0.2 }
     },
     {
       "name": "Growl Bass",
       "about": "Tri Bass, modern: triangle and two pulses through the asymmetric growl and a resonant low-pass, sliding in Mono. The low end stays mono.",
       "macros": { "vol": "15 14 13 | 12 / 0", "arp": "", "pitch": "", "duty": "1" },
-      "values": { "Preset": 9, "Voices": 1, "Glide": 2, "Slide Speed": 6, "Triangle": 1, "Tri Octave": 2, "P1 Level": 12, "P1 Duty": 1, "P2 Level": 10, "P2 Duty": 2, "P2 Detune": 2, "Pulse Split": 0.4, "Drive": 0.7, "Drive Bias": 0.7, "Filter": 1, "Cutoff": 700, "Resonance": 0.55, "Env Range": 3, "Filter Decay": 0.25, "Filter Sustain": 0.2, "Mono Below": 150, "Release": 0.08 }
+      "values": { "Preset": 11, "Voices": 1, "Glide": 2, "Slide Speed": 6, "Triangle": 1, "Tri Octave": 2, "P1 Level": 12, "P1 Duty": 1, "P2 Level": 10, "P2 Duty": 2, "P2 Detune": 2, "Pulse Split": 0.4, "Drive": 0.7, "Drive Bias": 0.7, "Filter": 1, "Cutoff": 700, "Resonance": 0.55, "Env Range": 3, "Filter Decay": 0.25, "Filter Sustain": 0.2, "Mono Below": 150, "Release": 0.08 }
+    },
+    {
+      "name": "Glass Tri",
+      "about": "Tri Lead, modern: the triangle at its true pitch (Fine Pitch) with a smooth vibrato and a soft amp envelope (Smooth path), a quiet 12.5 % pulse an octave up for shimmer, spread wide.",
+      "macros": { "vol": "15", "arp": "", "pitch": "", "duty": "" },
+      "values": { "Preset": 12, "Triangle": 1, "Tri Octave": 2, "P1 Level": 0, "P2 Level": 6, "P2 Duty": 0, "P2 Octave": 2, "P2 Detune": 2, "Fine Pitch": 1, "Amp Path": 1, "Attack": 0.25, "Decay": 1, "Sustain": 0.8, "Release": 1.2, "LFO 1 Pitch": 12, "LFO 1 Rate": 4.5, "Pulse Split": 1, "Voice Spread": 1, "Width": 1.5, "Drive": 0.2 }
+    },
+    {
+      "name": "Tri Fuzz",
+      "about": "The triangle driven into the growl until it folds into a fuzzed square, through a filter sweep and a 10-bit crush. Mono, sliding.",
+      "macros": { "vol": "15", "arp": "", "pitch": "", "duty": "" },
+      "values": { "Preset": 13, "Voices": 1, "Glide": 2, "Slide Speed": 10, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Drive": 0.95, "Drive Bias": 0.85, "Filter": 1, "Cutoff": 1800, "Resonance": 0.4, "Env Range": 2.5, "Crush": 10, "Release": 0.08 }
     },
     {
       "name": "Wide Arp",
       "about": "Chord Arp, modern: the chord cycles on two detuned pulses split wide, the pulse width breathing on LFO 1, a touch of growl.",
       "macros": { "vol": "15 14 13 12 | 11 / 8 5 3 1 0", "arp": "", "pitch": "", "duty": "1" },
-      "values": { "Preset": 10, "Arp Mode": 2, "Arp Speed": 1, "P1 Duty": 1, "P2 Level": 13, "P2 Duty": 2, "P2 Detune": 5, "Pulse Split": 1, "Width": 1.4, "Fine Pitch": 1, "PW Mode": 1, "Pulse Width": 30, "LFO 1 PW": 0.6, "LFO 1 Rate": 0.7, "LFO 1 Delay": 0, "LFO 1 Fade In": 0, "Drive": 0.25 }
+      "values": { "Preset": 14, "Arp Mode": 2, "Arp Speed": 1, "P1 Duty": 1, "P2 Level": 13, "P2 Duty": 2, "P2 Detune": 5, "Pulse Split": 1, "Width": 1.4, "Fine Pitch": 1, "PW Mode": 1, "Pulse Width": 30, "LFO 1 PW": 0.6, "LFO 1 Rate": 0.7, "LFO 1 Delay": 0, "LFO 1 Fade In": 0, "Drive": 0.25 }
     },
     {
       "name": "Growl Pluck",
       "about": "Pulse Pluck, modern: a detuned pair through the growl and a plucked filter envelope, voices spread across the field.",
       "macros": { "vol": "15 12 10 8 7 6 5 4 3 3 2 2 1 1 0", "arp": "", "pitch": "", "duty": "0 0 1" },
-      "values": { "Preset": 11, "P2 Level": 9, "P2 Duty": 1, "P2 Detune": -3, "Pulse Split": 0.6, "Voice Spread": 0.8, "Width": 1.3, "Drive": 0.6, "Drive Bias": 0.6, "Filter": 1, "Cutoff": 1500, "Resonance": 0.5, "Env Range": 4, "Filter Decay": 0.2, "Filter Sustain": 0, "Release": 0.1 }
+      "values": { "Preset": 15, "P2 Level": 9, "P2 Duty": 1, "P2 Detune": -3, "Pulse Split": 0.6, "Voice Spread": 0.8, "Width": 1.3, "Drive": 0.6, "Drive Bias": 0.6, "Filter": 1, "Cutoff": 1500, "Resonance": 0.5, "Env Range": 4, "Filter Decay": 0.2, "Filter Sustain": 0, "Release": 0.1 }
     },
     {
       "name": "Laser Wide",
       "about": "Sweep Zap, modern: both pulses sweep, detuned and split, through a 9-bit crush at half the rate.",
       "macros": { "vol": "15 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0", "arp": "", "pitch": "", "duty": "2" },
-      "values": { "Preset": 12, "Sweep": 3, "Sweep Period": 1, "Sweep Shift": 2, "Sweep Dir": 0, "P2 Level": 15, "P2 Detune": 6, "Pulse Split": 1, "Voice Spread": 1, "Width": 1.5, "Crush": 9, "Downsample": 2, "Release": 0.05 }
+      "values": { "Preset": 16, "Sweep": 3, "Sweep Period": 1, "Sweep Shift": 2, "Sweep Dir": 0, "P2 Level": 15, "P2 Detune": 6, "Pulse Split": 1, "Voice Spread": 1, "Width": 1.5, "Crush": 9, "Downsample": 2, "Release": 0.05 }
     },
     {
       "name": "Growl Kick",
       "about": "Kick, modern: the same triangle drop, driven hard into the asymmetric growl and a 10-bit crush.",
       "macros": { "vol": "15 15 13 10 6 0", "arp": "0 -5 -10 -14 -17 -19 -21", "pitch": "", "duty": "" },
-      "values": { "Preset": 13, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 10, "Noise Pitch": 3, "Vol Targets": 12, "Arp Targets": 4, "Drive": 0.85, "Drive Bias": 0.4, "Crush": 10, "Release": 0.02 }
+      "values": { "Preset": 17, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 10, "Noise Pitch": 3, "Vol Targets": 12, "Arp Targets": 4, "Drive": 0.85, "Drive Bias": 0.4, "Crush": 10, "Release": 0.02 }
+    },
+    {
+      "name": "Boom Kick",
+      "about": "Tom and Kick, modern: a long triangle drop of two octaves under a little noise, driven into the growl, the low end held mono.",
+      "macros": { "vol": "15 15 15 14 13 12 11 10 9 8 6 4 2 0", "arp": "0 -3 -7 -11 -15 -18 -21 -23 -24", "pitch": "", "duty": "" },
+      "values": { "Preset": 18, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 6, "Noise Pitch": 4, "Vol Targets": 12, "Arp Targets": 4, "Drive": 0.55, "Drive Bias": 0.2, "Mono Below": 200, "Release": 0.02 }
     },
     {
       "name": "Crush Snare",
       "about": "Snare, modern: crushed to 5 bits at a quarter of the rate, spread wide, with a little drive.",
       "macros": { "vol": "15 14 12 10 8 6 5 4 3 2 1 0", "arp": "0 -4 -8 -12 -14", "pitch": "", "duty": "" },
-      "values": { "Preset": 14, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 15, "Noise Pitch": 9, "Vol Targets": 12, "Arp Targets": 4, "Crush": 5, "Downsample": 4, "Voice Spread": 0.6, "Width": 1.3, "Drive": 0.3, "Release": 0.02 }
+      "values": { "Preset": 19, "P1 Level": 0, "Triangle": 1, "Tri Octave": 2, "Noise Level": 15, "Noise Pitch": 9, "Vol Targets": 12, "Arp Targets": 4, "Crush": 5, "Downsample": 4, "Voice Spread": 0.6, "Width": 1.3, "Drive": 0.3, "Release": 0.02 }
     },
     {
       "name": "Wide Hat",
       "about": "Hat, modern: voices spread hard, high-passed and crushed to 8 bits.",
       "macros": { "vol": "12 8 4 2 0", "arp": "", "pitch": "", "duty": "" },
-      "values": { "Preset": 15, "P1 Level": 0, "Noise Level": 15, "Noise Mode": 1, "Noise Pitch": 14, "Vol Targets": 8, "Voice Spread": 1, "Width": 1.6, "Crush": 8, "Filter": 3, "Cutoff": 2500, "Resonance": 0.2, "Release": 0.02 }
+      "values": { "Preset": 20, "P1 Level": 0, "Noise Level": 15, "Noise Mode": 1, "Noise Pitch": 14, "Vol Targets": 8, "Voice Spread": 1, "Width": 1.6, "Crush": 8, "Filter": 3, "Cutoff": 2500, "Resonance": 0.2, "Release": 0.02 }
+    },
+    {
+      "name": "Wobble Bass",
+      "about": "Triangle and two pulses under a resonant low-pass that LFO 2 opens and closes on eighth notes at the song's tempo, through the growl. Mono, legato.",
+      "macros": { "vol": "15", "arp": "", "pitch": "", "duty": "" },
+      "values": { "Preset": 21, "Voices": 1, "Glide": 1, "Triangle": 1, "Tri Octave": 2, "P1 Level": 15, "P1 Duty": 2, "P2 Level": 12, "P2 Duty": 1, "P2 Detune": 3, "Filter": 1, "Cutoff": 300, "Resonance": 0.7, "Env Range": 0, "LFO 2 Cutoff": 1, "LFO 2 Sync": 1, "LFO 2 Rate (sync)": 10, "LFO 2 Shape": 1, "Drive": 0.6, "Drive Bias": 0.5, "Release": 0.06 }
+    },
+    {
+      "name": "PWM Strings",
+      "about": "Both pulses with a continuous width that LFO 1 sweeps, at their true pitch, a slow smooth envelope, split and spread wide.",
+      "macros": { "vol": "15", "arp": "", "pitch": "", "duty": "" },
+      "values": { "Preset": 22, "P2 Level": 15, "P2 Detune": 4, "PW Mode": 1, "Pulse Width": 40, "LFO 1 PW": 0.7, "LFO 1 Rate": 0.9, "LFO 1 Delay": 0, "LFO 1 Fade In": 0, "LFO 1 Pitch": 6, "Fine Pitch": 1, "Amp Path": 1, "Attack": 0.35, "Sustain": 1, "Release": 1, "Pulse Split": 0.8, "Voice Spread": 0.8, "Width": 1.3, "Filter": 1, "Cutoff": 4000, "Resonance": 0.1 }
+    },
+    {
+      "name": "Crushed Bells",
+      "about": "Struck pulses two octaves and one octave up falling to the note, crushed to 4 bits at a third of the rate, high-passed and spread.",
+      "macros": { "vol": "15 13 11 9 8 7 6 5 4 3 3 2 2 1 1 0", "arp": "24 12 0", "pitch": "", "duty": "" },
+      "values": { "Preset": 23, "P1 Duty": 0, "P2 Level": 10, "P2 Duty": 1, "P2 Octave": 2, "Crush": 4, "Downsample": 3, "Voice Spread": 1, "Width": 1.4, "Filter": 3, "Cutoff": 400, "Resonance": 0.2, "Release": 0.3 }
+    },
+    {
+      "name": "Noise Riser",
+      "about": "Long noise climbing its sixteen periods by arpeggio while a high-pass opens over three seconds, spread wide, crushed to 8 bits. Hold it.",
+      "macros": { "vol": "15", "arp": "0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 10 10 11 11 12", "pitch": "", "duty": "" },
+      "values": { "Preset": 24, "P1 Level": 0, "Noise Level": 15, "Noise Pitch": 3, "Arp Targets": 8, "Arp Speed": 3, "Filter": 3, "Cutoff": 200, "Env Range": 5, "Filter Attack": 3, "Filter Sustain": 1, "Voice Spread": 1, "Width": 1.6, "Crush": 8, "Release": 0.3 }
     }
   ]
 }
