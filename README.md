@@ -11,6 +11,7 @@ siblings: minimal, a little playful, light on the CPU. Each plugin brings its ow
 | [Sine](plugins/sine) | instrument | The hello world of DSP. An 8-voice sine with a **Level** knob, an **Alias** knob that fades into a stepped, aliased chip-style sine, and the shared ADSR (free or tempo-synced). A live scope shows the waveform. |
 | [Sedere di Gatto](plugins/sedere-di-gatto) | instrument | A 6-voice polysynth for Italo-disco stabs and prog pads: a unison stack of 1–16 PolyBLEP saws or PWM pulses with a sub, or a JP-8000 supersaw on Szabo's measured curves (exact at Unison 7); a 24 dB ladder; the shared ADSR on filter and amp; Crema (anti-aliased tanh); a Juno-60-style BBD chorus. Runs at 2×. Every budget (aliasing, mono sum, clicks, CPU, Szabo accuracy) is measured: see its [report](plugins/sedere-di-gatto/docs/report.md). A cat at a saucer of espresso ripples with the output. |
 | [Nyan Vocalist](plugins/nyan-vocalist) | instrument | A singing voice: an LF glottal source (Tenseness is Rd) through a Klatt cascade tract, with 11 phonemes (vowels, diphthongs with trajectories, nasals with a pole–zero pair, voiced fricatives), F1 tuning, legato/retrigger/4-voice poly, and phrases that step on every note. Measured, not tuned by ear: see its [Phase 0 report](plugins/nyan-vocalist/docs/phase0-report.md) and [design note](plugins/nyan-vocalist/docs/design.md). A pixel space cat sings it, with the live waveform as its rainbow. |
+| [Final Cat Pro](plugins/final-cat-pro) | effect | A master-bus matcher: it learns the mix's mid/side spectrum and moves it towards a genre's, using statistics from about 5,000 released tracks (23 genres) instead of a reference file. Four readable filters (matched, uncramped), a linked glue compressor, 2× oversampled ADAA warmth, mono bass, and a lookahead true-peak limiter (3.1 ms latency). Loudness-matched bypass; LUFS and true-peak meters validated against EBU Tech 3341/3342. Every claim is measured: see its [report](plugins/final-cat-pro/docs/report.md). A noodle cat stretches with the EQ. |
 
 ## Quick start
 
@@ -32,15 +33,16 @@ Load a `dist/*.fmx` file in Audiotool Studio's dev mode to try it in a real proj
 ## Layout
 
 ```text
-crates/dsp/        nxs-dsp: shared DSP (oscillators, PolyBLEP, ADSR, smoothing, SVF, ladder, halfband, delay, tanh ADAA, LF glottal tables, SIMD). Pure, safe Rust.
+crates/dsp/        nxs-dsp: shared DSP (oscillators, PolyBLEP, ADSR, smoothing, SVF, ladder, halfband, delay, tanh ADAA, LF glottal tables, SIMD, matched biquads, BS.1770 loudness, true peak, lookahead limiter, glue compressor, 1/3-octave spectrum). Pure, safe Rust.
 crates/nxs/        nxs: the host bridge (memory map, exports, custom state, UI buffers, envelope params). All unsafe code lives here.
-crates/analysis/   nxs-analysis: offline measurements for tests (formants, aliasing, off-grid products, mono sum, clicks, WAV). Never in a plugin's wasm.
+crates/analysis/   nxs-analysis: offline measurements for tests (formants, aliasing, off-grid products, mono sum, clicks, loudness and true peak, WAV). Never in a plugin's wasm.
 ui/nxs-ui.css      the UI kit: layout, control styles, design tokens
 ui/nxs-ui.js       the UI kit: params, host messages, custom state, knob, toggle, choice, scope and envelope controls
 ui/themes/         one theme per plugin, as CSS custom properties
 plugins/<name>/    one plugin: Rust crate, plugin.json (params), ui.html, test.mjs
 templates/         what `make new` copies
 scripts/           pack.mjs, envelope.mjs, harness.mjs (Node host for tests), new-plugin.mjs, vendor/validate.mjs
+tools/             offline tools that need data outside the repo (genre-tables: the corpus statistics; final-cat-pro: measurements)
 ```
 
 ## A new plugin

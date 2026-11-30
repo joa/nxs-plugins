@@ -125,6 +125,19 @@ from its setting to that value, and a dot at the end.
 - The header is the same everywhere: an inline `<svg class="nxs-logo">` and the name
   (`<h1 class="nxs-title" data-nxs-text="name">`), then any controls the plugin puts there.
   One compact row (56 px); no tagline. The packer fails without a logo or with a tagline.
+- Every plugin has an icon: `plugins/<name>/icon.png`, 260×260 px, drawn from
+  `plugins/<name>/icon.svg`. It is shown as a square, at 260×260 and as small as
+  44×44, so:
+  - fill the square edge to edge; never draw a circle (or a round badge) inside it;
+  - keep it bold enough to read at 44×44: one big subject, few details, strong
+    contrast;
+  - make it part of the family: every plugin but Sine is a cat plugin, so the icon
+    shows that plugin's cat in its theme's colours;
+  - make it the best icon in the overview: crafted, not clip art.
+  The header logo is the same artwork: put `<!-- @nxs-icon -->` where the logo goes
+  in `ui.html` and the packer inlines `icon.svg` as `<svg class="nxs-logo">`, so the
+  plugin and its icon look the same everywhere. Re-render `icon.png` from the SVG
+  whenever it changes.
 - Anything that shows data and takes no input (meters, scopes, spectra, pictures that
   move with the sound) sits in a `.nxs-display`: the kit's glass, with bezel, scanlines
   and reflection, so it never reads as a control.
@@ -146,7 +159,8 @@ from its setting to that value, and a dot at the end.
   its knobs by decision: they sit beside its envelope, and its stage needs the room.
 - Kit controls: `data-nxs-knob` (with `data-nxs-invert`, `data-nxs-label`),
   `data-nxs-toggle`, `data-nxs-choice` (with `data-nxs-labels="A|B"` for short button
-  labels), `data-nxs-envelope`, `data-nxs-lfo` (both with `data-nxs-layout="row"` to put the
+  labels), `data-nxs-menu` (many choices: one compact face, a grid overlay;
+  `data-nxs-notes="i:why|..."` dims choices), `data-nxs-envelope`, `data-nxs-lfo` (both with `data-nxs-layout="row"` to put the
   screen beside the knobs), `data-nxs-scope`; custom state through `NXS.state`.
 - Factory presets: the `.fmx` format has none. List them under `"presets"` in
   `plugin.json` (`{ name, about, values: { "<param name>": plain } }`); the packer hands
