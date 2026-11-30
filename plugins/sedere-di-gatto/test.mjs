@@ -8,7 +8,7 @@ import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { gunzipSync } from "node:zlib"
 
-import { loadPlugin, peak } from "../../scripts/harness.mjs"
+import { cpuLimit, loadPlugin, peak, reportCpu } from "../../scripts/harness.mjs"
 
 const fmx = fileURLToPath(new URL("../../dist/sedere-di-gatto.fmx", import.meta.url))
 const manifest = JSON.parse(readFileSync(new URL("./plugin.json", import.meta.url), "utf8"))
@@ -90,7 +90,8 @@ async function measureCpu(values) {
 }
 
 test("CPU: the default and the worst case stay under their ceilings at block sizes 1 and 4096", async () => {
-  const lines = ["cpu (wasm in Node V8, % of real time at 48 kHz), chorus I, Crema 30 %"]
+  const title = "Sedere di Gatto CPU (wasm in Node V8, % of real time at 48 kHz), chorus I, Crema 30 %"
+  const lines = []
   const cases = [
     ["6 voices × 5 saws (Supersaw, Unison 5)", { "Osc Mode": 3, Chorus: 1, Sustain: 1 }, CEILING],
     ["6 voices × 16 saw+pulse (Unison 16, the worst case)", { "Osc Mode": 2, Unison: 16, Chorus: 1, Sustain: 1 }, WORST_CEILING],
@@ -100,14 +101,15 @@ test("CPU: the default and the worst case stay under their ceilings at block siz
     const measured = await measureCpu(values)
     lines.push(`  ${name}`)
     for (const block of [4096, 1]) {
-      lines.push(`    block ${block}: ${measured[block].toFixed(2)} % (ceiling ${ceiling[block]} %)`)
-      if (!(measured[block] < ceiling[block])) failures.push(`${name}, block ${block}: ${measured[block].toFixed(2)} %`)
+      const limit = cpuLimit(ceiling[block])
+      lines.push(`    block ${block}: ${measured[block].toFixed(2)} % (ceiling ${ceiling[block]} %, limit here ${limit} %)`)
+      if (!(measured[block] < limit)) failures.push(`${name}, block ${block}: ${measured[block].toFixed(2)} %`)
     }
   }
-  console.log(lines.join("\n"))
+  reportCpu(title, lines)
   const dir = fileURLToPath(new URL("../../target/budgets/", import.meta.url))
   mkdirSync(dir, { recursive: true })
-  writeFileSync(`${dir}sedere-di-gatto-cpu.txt`, lines.join("\n") + "\n")
+  writeFileSync(`${dir}sedere-di-gatto-cpu.txt`, [title, ...lines].join("\n") + "\n")
   assert.deepEqual(failures, [])
 })
 

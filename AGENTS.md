@@ -104,6 +104,10 @@ from its setting to that value, and a dot at the end.
 - Claims about sound need measurements: `crates/analysis` (formants, aliasing, clicks)
   and a test with a stated threshold. Validate any new analyser on signals with known
   answers first.
+- CPU budgets hold on the development machine, in `make check`. Timing on a CI runner
+  measures the machine more than the plugin, so wrap a budget in `cpuLimit` and print
+  with `reportCpu` (`scripts/harness.mjs`): on CI only 5× the budget fails, and the
+  numbers go in the job summary.
 
 ### Build
 

@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 
-import { loadPlugin, rms } from "../../scripts/harness.mjs"
+import { cpuLimit, loadPlugin, reportCpu, rms } from "../../scripts/harness.mjs"
 
 const fmx = fileURLToPath(new URL("../../dist/nyan-vocalist.fmx", import.meta.url))
 const RATE = 48000
@@ -77,8 +77,11 @@ test("CPU stays within budget: one voice, four voices, four voices moving", asyn
     ms += performance.now() - start
   }
   measured.fourMoving = (ms / 5000) * 100
-  console.log(`CPU (% of real time): ${JSON.stringify(measured)}; budget ${JSON.stringify(BUDGET)}`)
-  for (const k of Object.keys(BUDGET)) assert.ok(measured[k] < BUDGET[k], `${k}: ${measured[k].toFixed(2)} %`)
+  reportCpu(
+    "Nyan Vocalist CPU (wasm in Node V8, % of real time at 48 kHz)",
+    Object.keys(BUDGET).map((k) => `  ${k}: ${measured[k].toFixed(2)} % (budget ${BUDGET[k]} %, limit here ${cpuLimit(BUDGET[k])} %)`),
+  )
+  for (const k of Object.keys(BUDGET)) assert.ok(measured[k] < cpuLimit(BUDGET[k]), `${k}: ${measured[k].toFixed(2)} %`)
 })
 
 test("a phrase in custom state advances one step per note, on the audio thread", async () => {

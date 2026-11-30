@@ -16,7 +16,7 @@
 //   plugin.noteOn(69, 100)
 //   const [left, right] = plugin.render(48000)
 
-import { readFileSync } from "node:fs"
+import { appendFileSync, readFileSync } from "node:fs"
 import { gunzipSync } from "node:zlib"
 
 const PAGE = 65536
@@ -193,6 +193,31 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
       return new Float32Array(dsp.memory.buffer, ptr, floatCount).slice()
     },
   }
+}
+
+// ---------- CPU budgets ----------
+//
+// CPU tests time the wasm against the clock, so they measure the machine as much as the
+// plugin. A plugin's budgets are set on a development machine and hold there, in
+// `make check`. A CI runner is a shared VM that runs 2-3× slower and varies from run to
+// run, so on CI (GitHub sets CI=true) a budget only fails far past its limit, which
+// still catches a real accident (allocating in process, a runaway loop). The numbers are
+// always reported, in the job summary on CI.
+
+/** True on a CI runner. */
+export const ON_CI = process.env.CI === "true"
+/** How far past its local budget a measurement may go on CI. */
+export const CI_CPU_FACTOR = 5
+
+/** The CPU limit that applies here: the budget itself, or CI_CPU_FACTOR × it on CI. */
+export const cpuLimit = (budget) => (ON_CI ? budget * CI_CPU_FACTOR : budget)
+
+/** Prints CPU measurements and, on CI, adds them to the job summary. */
+export function reportCpu(title, lines) {
+  const text = [`${title}${ON_CI ? ` (CI: limits are ${CI_CPU_FACTOR}× the budgets)` : ""}`, ...lines].join("\n")
+  console.log(text)
+  const summary = process.env.GITHUB_STEP_SUMMARY
+  if (summary) appendFileSync(summary, `\n\`\`\`text\n${text}\n\`\`\`\n`)
 }
 
 // ---------- Measurements ----------
