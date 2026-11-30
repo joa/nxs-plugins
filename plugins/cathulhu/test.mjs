@@ -3,10 +3,12 @@
 // the repo; the NSynth gates live in tools/cathulhu.
 
 import assert from "node:assert/strict"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
+import { gunzipSync } from "node:zlib"
 
-import { loadPlugin, peak, rms } from "../../scripts/harness.mjs"
+import { cpuLimit, loadPlugin, peak, reportCpu, rms } from "../../scripts/harness.mjs"
 import { harmonic, midiHz, mix, partials, randomAmps, rng, shapedNoise } from "./tests/signals.mjs"
 
 import "./tests/metrics.mjs"
@@ -117,4 +119,106 @@ test("the saved state stays under 64 KiB for 10 s of white noise and a dense 10 
     console.log(`${name}: tier ${learned.model.tier}, ${learned.bytes.length} B model, ${size} B state, ε ${learned.epsilon} dB`)
     assert.ok(size <= 65536, `${name}: ${size} bytes`)
   }
+})
+
+// ── CPU (design §9 C, E6) ──────────────────────────────────────────────────────
+
+const CEILING = { 4096: 12, 1: 18 }
+
+/** The heaviest legal models, built directly: every oscillator and band in use. */
+function heaviest(kind) {
+  const times = Float64Array.from([0, 10])
+  const noise = new Float64Array(2 * L.NB).fill(-50)
+  const base = { rootHz: 100, refVelocity: 100, duration: 10, times, noise, hold: [2, 8] }
+  if (kind === "H") {
+    const K = L.MAX_HARMONICS
+    return { ...base, tier: "H", sources: [{ K, B: 1e-4, rootHz: 100, f0: Float64Array.from([100, 101]), amp: new Float64Array(2 * K).fill(-30) }], lanes: null }
+  }
+  const lanes = L.MAX_LANES
+  const freq = Float64Array.from({ length: 2 * lanes }, (_, i) => 60 * 1.06 ** (i % lanes) * (i >= lanes ? 1.01 : 1))
+  return { ...base, tier: "G", sources: [], lanes: { L: lanes, freq, amp: new Float64Array(2 * lanes).fill(-30), moving: new Uint8Array(lanes).fill(1) } }
+}
+
+/**
+ * A lean host loop for timing (as Sedere's): the harness's memory checks would cost
+ * more than the plugin at block size 1. Params are written as one prepared image.
+ */
+async function bareInstance(bytes, values) {
+  const file = JSON.parse(readFileSync(fmx, "utf8"))
+  const { params } = JSON.parse(file.metadata)
+  const text = Buffer.from(L.toBase64(bytes))
+  let dsp
+  const env = {
+    abort: () => {
+      throw new Error("abort")
+    },
+    hostExposeBuffer: () => 1,
+    getStateString: (keyPtr, keyLen, outPtr, outCap) => {
+      const key = Buffer.from(dsp.memory.buffer, keyPtr, keyLen).toString()
+      if (key !== "model") return -1
+      const n = Math.min(outCap, text.length)
+      new Uint8Array(dsp.memory.buffer, outPtr, n).set(text.subarray(0, n))
+      return n
+    },
+    getStateInt: (k, l, d) => d,
+  }
+  const { instance } = await WebAssembly.instantiate(gunzipSync(Buffer.from(file.wasm, "base64")), { env })
+  dsp = instance.exports
+  const REGION = [65536, 66112]
+  const image = new Uint8Array(REGION[1] - REGION[0])
+  const view = new DataView(image.buffer)
+  for (const p of params) view.setFloat32(4 * p.id, values[p.name] ?? p.default, true)
+  view.setFloat64(66048 - REGION[0], 120, true)
+  view.setFloat64(66072 - REGION[0], RATE / 2, true)
+  let memory = null
+  let target = null
+  const write = () => {
+    if (memory !== dsp.memory.buffer) {
+      memory = dsp.memory.buffer
+      target = new Uint8Array(memory, REGION[0], image.length)
+    }
+    target.set(image)
+  }
+  write()
+  dsp.init(RATE)
+  dsp.onStateChanged()
+  const page = dsp.memory.grow(1) * 65536
+  return { dsp, write, buffers: [0, 1, 2, 3].map((i) => page + i * 16384) }
+}
+
+function cpuPercent({ dsp, write, buffers }, block, seconds) {
+  const blocks = Math.ceil((seconds * RATE) / block)
+  const start = performance.now()
+  for (let i = 0; i < blocks; i++) {
+    write()
+    dsp.process(...buffers, block)
+  }
+  return ((performance.now() - start) / 1000 / ((blocks * block) / RATE)) * 100
+}
+
+test("CPU: 8 voices on the heaviest models stay under 12 % (block 4096) and 18 % (block 1)", async () => {
+  const title = "Cathulhu CPU (wasm in Node V8, % of real time at 48 kHz), 8 voices, Blur on, Hold on"
+  const lines = []
+  const failures = []
+  for (const [name, kind] of [
+    ["H: 128 harmonics + 20 noise bands per voice", "H"],
+    ["G: 96 moving lanes + 20 noise bands per voice", "G"],
+  ]) {
+    const bytes = L.encode(heaviest(kind))
+    lines.push(`  ${name}`)
+    for (const block of [4096, 1]) {
+      const plugin = await bareInstance(bytes, { Blur: +(process.env.BLUR ?? 0.5), Hold: 1, "Formant Follow": 0.5, Brightness: 2 })
+      for (const key of [36, 40, 43, 47, 50, 53, 57, 60]) plugin.dsp.noteOn(key, 100)
+      cpuPercent(plugin, block, 0.5) // warm up the JIT
+      const measured = Math.min(...[0, 1, 2].map(() => cpuPercent(plugin, block, 1.5)))
+      const limit = cpuLimit(CEILING[block])
+      lines.push(`    block ${block}: ${measured.toFixed(2)} % (ceiling ${CEILING[block]} %, limit here ${limit} %)`)
+      if (!(measured < limit)) failures.push(`${name}, block ${block}: ${measured.toFixed(2)} %`)
+    }
+  }
+  reportCpu(title, lines)
+  const dir = fileURLToPath(new URL("../../target/budgets/", import.meta.url))
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(`${dir}cathulhu-cpu.txt`, [title, ...lines].join("\n") + "\n")
+  assert.deepEqual(failures, [])
 })

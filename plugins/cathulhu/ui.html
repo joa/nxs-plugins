@@ -7,7 +7,8 @@
     <!-- @nxs-kit -->
     <style>
       .nxs-plugin {
-        gap: 14px;
+        gap: 12px;
+        padding: 18px 22px;
       }
       .head {
         gap: 14px;
@@ -51,7 +52,7 @@
          playhead per voice. It is also the drop target. */
       .model {
         position: relative;
-        height: 196px;
+        height: 150px;
         padding: 0;
       }
       .model canvas {
@@ -124,44 +125,69 @@
         border-color: var(--nxs-accent);
       }
 
-      .controls {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        gap: 14px;
+      /* Nine small knobs in one row: the sound, then how it is played. */
+      .row {
+        display: flex;
+        gap: 12px;
       }
-      .sound .nxs-row,
-      .time .nxs-row {
+      .row > .nxs-panel {
+        display: flex;
         justify-content: space-around;
+        align-items: flex-start;
+        padding-top: 10px;
+        padding-bottom: 8px;
       }
+      .sound {
+        flex: 2;
+      }
+      .row > .play {
+        flex: 0 0 auto;
+      }
+      .bottom {
+        flex: 1;
+        min-height: 0;
+      }
+      .row > .nxs-panel.time {
+        display: grid;
+        grid-template-columns: auto auto;
+        align-content: center;
+        justify-content: space-around;
+        gap: 6px 10px;
+        width: 230px;
+        flex: 0 0 auto;
+      }
+      /* Speed and its synced twin share one cell; Sync only swaps which is visible. */
       .time .speed {
         display: grid;
       }
       .time .speed > * {
         grid-area: 1 / 1;
       }
-      .bottom {
-        display: grid;
-        grid-template-columns: 1fr 1fr auto;
-        gap: 14px;
-        min-height: 0;
-      }
-      .bottom > .nxs-panel {
-        min-height: 0;
-      }
-      .lfo-panel {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-      }
-      .lfo-panel [data-nxs-lfo] {
-        flex: 1;
-      }
-      .lfo-panel .depths,
-      .play {
+      .time .pills {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 8px;
+        justify-content: center;
+      }
+      .shape {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+      }
+      .lfo-pane {
+        display: flex;
+        gap: 8px;
         align-items: center;
+        height: 100%;
+      }
+      .lfo-pane [data-nxs-lfo] {
+        flex: 1;
+        min-width: 0;
+      }
+      .lfo-pane .depths {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
       }
     </style>
   </head>
@@ -185,54 +211,56 @@
         <div class="force" aria-label="Learn it again as">
           <button data-tier="H">note</button>
           <button data-tier="I">bell</button>
-          <button data-tier="C">chord</button>
-          <button data-tier="c">chord as one</button>
+          <button data-tier="c">chord</button>
+          <button data-tier="C">chord, note by note</button>
           <button data-tier="N">hit</button>
           <button data-tier="G">texture</button>
         </div>
       </section>
 
-      <section class="controls">
-        <div class="nxs-panel sound">
-          <div class="nxs-row">
-            <div data-nxs-knob="1"></div>
-            <div data-nxs-knob="2"></div>
-            <div data-nxs-knob="3" data-nxs-label="Follow"></div>
-            <div data-nxs-knob="4" data-nxs-label="Formant"></div>
-            <div data-nxs-knob="5"></div>
-            <div data-nxs-knob="6"></div>
-          </div>
+      <section class="row">
+        <div class="nxs-panel sound" aria-label="Sound">
+          <div data-nxs-knob="1" data-nxs-size="small" data-nxs-label="Tone/Air"></div>
+          <div data-nxs-knob="2" data-nxs-size="small" data-nxs-label="Bright"></div>
+          <div data-nxs-knob="3" data-nxs-size="small" data-nxs-label="Follow"></div>
+          <div data-nxs-knob="4" data-nxs-size="small" data-nxs-label="Formant"></div>
+          <div data-nxs-knob="5" data-nxs-size="small"></div>
+          <div data-nxs-knob="6" data-nxs-size="small"></div>
         </div>
-        <div class="nxs-panel time">
-          <div class="nxs-row">
-            <div class="speed">
-              <div data-nxs-knob="7" class="free"></div>
-              <div data-nxs-knob="9" class="synced"></div>
-            </div>
-            <div data-nxs-knob="10"></div>
-            <div data-nxs-knob="12"></div>
-            <div class="play">
-              <button data-nxs-toggle="8" data-nxs-label="Sync"></button>
-              <button data-nxs-toggle="11"></button>
-            </div>
-          </div>
+        <div class="nxs-panel play" aria-label="Playing">
+          <div data-nxs-knob="13" data-nxs-size="small" data-nxs-label="Vel→Bright"></div>
+          <div data-nxs-knob="14" data-nxs-size="small"></div>
+          <div data-nxs-knob="0" data-nxs-size="small"></div>
         </div>
       </section>
 
-      <section class="bottom">
-        <div class="nxs-panel" data-nxs-envelope></div>
-        <div class="nxs-panel lfo-panel">
-          <div data-nxs-lfo="27"></div>
-          <div class="depths">
-            <div data-nxs-knob="15" data-nxs-size="mini" data-nxs-label="Pitch"></div>
-            <div data-nxs-knob="16" data-nxs-size="mini" data-nxs-label="Position"></div>
-            <div data-nxs-knob="17" data-nxs-size="mini" data-nxs-label="Bright"></div>
+      <section class="row bottom">
+        <div class="nxs-panel time" aria-label="Time">
+          <div class="speed">
+            <div data-nxs-knob="7" data-nxs-size="small" class="free"></div>
+            <div data-nxs-knob="9" data-nxs-size="small" class="synced"></div>
+          </div>
+          <div data-nxs-knob="10" data-nxs-size="small"></div>
+          <div data-nxs-knob="12" data-nxs-size="small"></div>
+          <div class="pills">
+            <button data-nxs-toggle="8" data-nxs-label="Sync"></button>
+            <button data-nxs-toggle="11"></button>
           </div>
         </div>
-        <div class="nxs-panel play">
-          <div data-nxs-knob="0" data-nxs-size="small"></div>
-          <div data-nxs-knob="14" data-nxs-size="small"></div>
-          <div data-nxs-knob="13" data-nxs-size="small" data-nxs-label="Vel Bright"></div>
+        <div class="nxs-panel shape" data-nxs-tabs="Envelope|LFO">
+          <div data-nxs-pane data-nxs-live="env-18">
+            <div data-nxs-envelope></div>
+          </div>
+          <div data-nxs-pane data-nxs-live="lfo-27">
+            <div class="lfo-pane">
+              <div data-nxs-lfo="27"></div>
+              <div class="depths">
+                <div data-nxs-knob="15" data-nxs-size="mini" data-nxs-label="Pitch"></div>
+                <div data-nxs-knob="16" data-nxs-size="mini" data-nxs-label="Position"></div>
+                <div data-nxs-knob="17" data-nxs-size="mini" data-nxs-label="Bright"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </main>

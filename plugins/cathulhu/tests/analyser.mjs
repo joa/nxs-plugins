@@ -245,7 +245,8 @@ test("A7: the tier is right for ≥ 90 % of each synthetic class (20 per class)"
     const wrong = {}
     for (let i = 0; i < 20; i++) {
       const analysis = await L.analyse(L.prepare(make(i), RATE).x, RATE)
-      if (analysis.tier === tier) right++
+      // A chord is coded as one sound unless asked otherwise (E2): "c" is the C class.
+      if (analysis.tier === tier || (tier === "C" && analysis.tier === "c")) right++
       else wrong[analysis.tier] = (wrong[analysis.tier] ?? 0) + 1
     }
     report.push(`${tier}: ${right}/20 (else ${JSON.stringify(wrong)})`)

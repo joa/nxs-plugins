@@ -10,7 +10,10 @@
 pub mod model;
 pub mod synth;
 
-use nxs::{Audio, EnvelopeParams, EnvelopeView, Host, Instrument, LfoParams, LfoView, Plugin, SharedBuffer, State};
+use nxs::{
+    Audio, EnvelopeParams, EnvelopeView, Host, Instrument, LfoParams, LfoView, Plugin,
+    SharedBuffer, State,
+};
 use nxs_dsp::lfo::{Lfo, Onset};
 use nxs_dsp::{Adsr, Smoothed, db_to_gain};
 
@@ -85,7 +88,8 @@ impl Cathulhu {
         let transport = host.transport();
         let speed = if p(params::SPEED_SYNC) >= 0.5 {
             // Synced: the whole sound lasts the chosen note length at the song tempo.
-            let index = (p(params::LENGTH).max(0.0) as usize).min(nxs::envelope::DIVISIONS.len() - 1);
+            let index =
+                (p(params::LENGTH).max(0.0) as usize).min(nxs::envelope::DIVISIONS.len() - 1);
             let quarters = nxs::envelope::DIVISIONS[index].1.max(1.0 / 16.0);
             let seconds = quarters * transport.samples_per_quarter / self.rate as f64;
             (self.model.duration as f64 / seconds.max(1e-3)) as f32
@@ -115,9 +119,14 @@ impl Cathulhu {
             .iter()
             .position(|v| v.is_active() && v.key == key)
             .or_else(|| voices.iter().position(|v| !v.is_active()))
-            .unwrap_or_else(|| voices.iter().enumerate().min_by_key(|(_, v)| v.started).map_or(0, |(i, _)| i))
+            .unwrap_or_else(|| {
+                voices
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, v)| v.started)
+                    .map_or(0, |(i, _)| i)
+            })
     }
-
 }
 
 impl Plugin for Cathulhu {
@@ -156,7 +165,8 @@ impl Plugin for Cathulhu {
         let frames = audio.out_left.len();
         self.read_settings(host);
         self.adsr.set(ENVELOPE.read(host, self.rate), self.rate);
-        self.volume.set_target(db_to_gain(host.param(params::VOLUME)));
+        self.volume
+            .set_target(db_to_gain(host.param(params::VOLUME)));
         let seconds = frames as f32 / self.rate;
 
         // A new model replaces the old one once every voice has faded out.
@@ -201,7 +211,8 @@ impl Plugin for Cathulhu {
                 &self.lfo
             };
             self.onsets[i].advance(seconds);
-            let raw = lfo.polarise(phase_lfo.value(lfo.shape, lfo.phase_offset)) * self.onsets[i].depth(lfo.delay, lfo.fade);
+            let raw = lfo.polarise(phase_lfo.value(lfo.shape, lfo.phase_offset))
+                * self.onsets[i].depth(lfo.delay, lfo.fade);
             self.lfo_now[i] += (raw - self.lfo_now[i]) * smoothing;
             let value = self.lfo_now[i];
             let wobble = Wobble {
@@ -209,8 +220,18 @@ impl Plugin for Cathulhu {
                 position: value * depth_position,
                 bright: value * depth_bright,
             };
-            let velocity_db = 20.0 * VELOCITY_GAIN_EXPONENT * (voice.velocity.max(1) as f32 / self.model.ref_velocity).log10();
-            voice.render(out, &self.model, &self.settings, &self.tables, &self.adsr, velocity_db, wobble);
+            let velocity_db = 20.0
+                * VELOCITY_GAIN_EXPONENT
+                * (voice.velocity.max(1) as f32 / self.model.ref_velocity).log10();
+            voice.render(
+                out,
+                &self.model,
+                &self.settings,
+                &self.tables,
+                &self.adsr,
+                velocity_db,
+                wobble,
+            );
             if newest.is_none_or(|(_, started)| started < voice.started) {
                 newest = Some((i, voice.started));
             }
@@ -218,7 +239,11 @@ impl Plugin for Cathulhu {
         for (i, sample) in out.iter_mut().enumerate() {
             let y = *sample * self.volume.tick();
             // The model never makes NaN, but the host disables a device that does once.
-            let y = if y.is_finite() { y.clamp(-8.0, 8.0) } else { 0.0 };
+            let y = if y.is_finite() {
+                y.clamp(-8.0, 8.0)
+            } else {
+                0.0
+            };
             audio.out_left[i] = y;
             audio.out_right[i] = y;
         }
@@ -229,9 +254,18 @@ impl Plugin for Cathulhu {
         for (slot, voice) in self.voices.iter().enumerate() {
             self.envelope_view.show(slot, &voice.envelope, &self.adsr);
             let active = voice.is_active();
-            let phase = if lfo.retrigger { self.voice_lfos[slot].phase() } else { self.lfo.phase() };
-            self.lfo_view.show(slot, active.then_some((phase, self.lfo_now[slot])));
-            heads[2 * slot] = if active { (voice.tau / duration).clamp(0.0, 1.0) } else { -1.0 };
+            let phase = if lfo.retrigger {
+                self.voice_lfos[slot].phase()
+            } else {
+                self.lfo.phase()
+            };
+            self.lfo_view
+                .show(slot, active.then_some((phase, self.lfo_now[slot])));
+            heads[2 * slot] = if active {
+                (voice.tau / duration).clamp(0.0, 1.0)
+            } else {
+                -1.0
+            };
             heads[2 * slot + 1] = if active { voice.level } else { 0.0 };
         }
         let m = self.modulation.as_mut_slice();
@@ -259,7 +293,11 @@ impl Plugin for Cathulhu {
             return;
         };
         let len = text.len();
-        if self.spare.decode_text(&self.text[..len], &mut self.bytes).is_ok() {
+        if self
+            .spare
+            .decode_text(&self.text[..len], &mut self.bytes)
+            .is_ok()
+        {
             if self.voices.iter().any(|v| v.is_active()) {
                 // Sounding voices fade out first (process does the swap).
                 self.pending = true;

@@ -181,7 +181,11 @@ impl Model {
                 // faster the higher it is.
                 let start = -6.0 - 20.0 * harmonic.log10() - if f == 0 { 12.0 } else { 0.0 };
                 let decay = t * (8.0 + 4.0 * harmonic);
-                self.amps[f * K + k] = if f == TIMES.len() - 1 { FLOOR_DB } else { (start - decay).max(FLOOR_DB) };
+                self.amps[f * K + k] = if f == TIMES.len() - 1 {
+                    FLOOR_DB
+                } else {
+                    (start - decay).max(FLOOR_DB)
+                };
             }
             for b in 0..NB {
                 let level = match f {
@@ -223,12 +227,17 @@ impl Model {
         let ref_velocity = r.u8()?;
         r.u8()?;
         r.u16()?;
-        if bands != NB || s_count > MAX_SOURCES || lanes > MAX_LANES || frames == 0 || frames > MAX_FRAMES {
+        if bands != NB
+            || s_count > MAX_SOURCES
+            || lanes > MAX_LANES
+            || frames == 0
+            || frames > MAX_FRAMES
+        {
             return Err(Refused::NotAModel);
         }
         r.at = 32;
         let mut amp_at = 0;
-        for s in 0..s_count {
+        for source in self.sources.iter_mut().take(s_count) {
             let k = r.u8()? as usize;
             r.u8()?;
             let b = b_code(r.u16()?);
@@ -236,7 +245,7 @@ impl Model {
             if k == 0 || k > MAX_HARMONICS / s_count.max(1) {
                 return Err(Refused::NotAModel);
             }
-            self.sources[s] = Source {
+            *source = Source {
                 k,
                 b,
                 root_hz: root,
@@ -262,7 +271,13 @@ impl Model {
         }
         for f in 0..frames {
             let gain = FLOOR_DB + r.u8()? as f32 / 2.0;
-            let level = |q: u8| if q == SILENT { FLOOR_DB } else { gain - q as f32 / 2.0 };
+            let level = |q: u8| {
+                if q == SILENT {
+                    FLOOR_DB
+                } else {
+                    gain - q as f32 / 2.0
+                }
+            };
             for s in 0..s_count {
                 let source = self.sources[s];
                 let code = r.i16()?;
@@ -299,7 +314,10 @@ impl Model {
         self.root_hz = root_hz;
         self.ref_velocity = ref_velocity.max(1) as f32;
         self.duration = self.times[frames - 1];
-        self.hold = (self.times[hold.0.min(frames - 1)], self.times[hold.1.min(frames - 1)]);
+        self.hold = (
+            self.times[hold.0.min(frames - 1)],
+            self.times[hold.1.min(frames - 1)],
+        );
         self.pool_lane_envelopes();
         Ok(())
     }
@@ -322,7 +340,11 @@ impl Model {
                 }
             }
             for b in 0..NB {
-                row[b] = if power[b] > 0.0 { 10.0 * power[b].log10() } else { FLOOR_DB };
+                row[b] = if power[b] > 0.0 {
+                    10.0 * power[b].log10()
+                } else {
+                    FLOOR_DB
+                };
             }
             fill_gaps(row);
         }
@@ -382,7 +404,11 @@ fn quarter_cents(code: u16) -> f64 {
 }
 
 fn b_code(code: u16) -> f32 {
-    if code == 0 { 0.0 } else { (1e-7 * 10f64.powf(code as f64 / 10000.0)).min(0.05) as f32 }
+    if code == 0 {
+        0.0
+    } else {
+        (1e-7 * 10f64.powf(code as f64 / 10000.0)).min(0.05) as f32
+    }
 }
 
 struct Reader<'a> {
@@ -476,7 +502,13 @@ mod tests {
             }
             let len = (state as usize) % bytes.len();
             let _ = model.decode(&bytes[..len]);
-            assert!(model.f0.iter().chain(model.lane_freq.iter()).all(|v| v.is_finite()));
+            assert!(
+                model
+                    .f0
+                    .iter()
+                    .chain(model.lane_freq.iter())
+                    .all(|v| v.is_finite())
+            );
             for v in model.amps.iter() {
                 assert!(v.is_finite());
             }

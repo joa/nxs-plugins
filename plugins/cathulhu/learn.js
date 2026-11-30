@@ -644,7 +644,7 @@
    * Analyses a prepared mono sound. Returns frame-rate data and the tier decision
    * (design §1), before any thinning.
    */
-  async function analyse(x, rate, { progress, pause, tier: forced, chord = "auto" } = {}) {
+  async function analyse(x, rate, { progress, pause, tier: forced, chord = "one" } = {}) {
     const tick = pacer(progress, pause)
     const hop = rate * HOP_SECONDS
     const frames = Math.max(2, Math.ceil(x.length / hop) + 1)
@@ -750,7 +750,8 @@
       surveyLength,
     }
     let tier = forced ?? pickTier(features)
-    if (tier === "C" && chord === "one") tier = "c"
+    // E2 chose "as one sound" for chords (docs/cathulhu/report.md); "apart" asks for the notes.
+    if (tier === "C" && chord !== "apart") tier = "c"
 
     // The model's own window: five periods for a note; long for bells and chords,
     // whose partials sit close together; 46 ms for hits and textures.
@@ -1547,7 +1548,7 @@
       for (const s of model.sources) {
         const f0a = s.f0[j]
         const f0b = s.f0[Math.min(j + 1, F - 1)]
-        const f0 = f0a && f0b ? f0a * (f0b / f0a) ** u : f0a || f0b
+        const f0 = f0a && f0b ? f0a + (f0b - f0a) * u : f0a || f0b
         const B = p.stretch < 0 ? s.B * (1 + p.stretch) : s.B + p.stretch * p.stretch * 2e-3
         // The envelope is read at the harmonic number k · ratio^(1 − follow) / 2^shift.
         const scale = ratio ** (1 - p.follow) / 2 ** p.shift
@@ -1578,7 +1579,7 @@
           ampTarget[o] = 0
           const fa = freq[j * L + l]
           const fb = freq[Math.min(j + 1, F - 1) * L + l]
-          const f = fa * (fb / fa) ** u
+          const f = fa + (fb - fa) * u
           const hz = ratio * f * (p.stretch ? (f / 40) ** (0.05 * p.stretch) : 1)
           if (hz >= fadeHi) continue
           let a = valueAt(amp, L, taps, l)
@@ -1697,7 +1698,7 @@
         current.sources.forEach((s, si) => {
           const f0a = s.f0[j]
           const f0b = s.f0[Math.min(j + 1, F - 1)]
-          const f0 = f0a && f0b ? f0a * (f0b / f0a) ** u : f0a || f0b
+          const f0 = f0a && f0b ? f0a + (f0b - f0a) * u : f0a || f0b
           if (!f0) return
           // Harmonic regions stop half way to the neighbours.
           const w = Math.max(0, Math.min(halfWidth, Math.floor(f0 / (2 * binHz))))
@@ -1713,7 +1714,7 @@
           for (let l = 0; l < L; l++) {
             const fa = freq[j * L + l]
             const fb = freq[Math.min(j + 1, F - 1) * L + l]
-            const c = Math.round((fa * (fb / fa) ** u) / binHz)
+            const c = Math.round((fa + (fb - fa) * u) / binHz)
             if (c >= bins - 1) continue
             add(laneSlot, L, j, u, l, energy(target, f, c - halfWidth, c + halfWidth), energy(ours, f, c - halfWidth, c + halfWidth))
             for (let q = c - halfWidth; q <= c + halfWidth; q++) if (q >= 0 && q < bins) used[q] = 1
@@ -1762,6 +1763,114 @@
       }
     }
     return { model: current, history }
+  }
+
+  /**
+   * Sharpens onsets (design §8.2, a temporal pass after the spectral ones). The
+   * analysis window, up to 150 ms long, smears each onset over its first frames: the
+   * model rises late and leaks energy before the onset. Onsets keep dense breakpoints
+   * (5 ms apart), so here each of those is moved, as a whole, towards the original's
+   * energy within ±2.5 ms of it. A pass is kept only if the MR-STFT loss doesn't rise
+   * by more than 1 %.
+   */
+  function sharpen(model, x, rate, { passes = 4, onsets = [0] } = {}) {
+    // Each onset to the sample: the first point (1 ms RMS) within 20 dB of the next
+    // 30 ms's peak, searched ±10 ms around the detected frame. Breakpoints go in just
+    // before it and at it, so the model can step where the sound steps (Δt ≥ 1 ms).
+    const ms = Math.max(1, Math.round(0.001 * rate))
+    const before = new Set()
+    for (const t of onsets) {
+      const env = []
+      const from = Math.max(0, Math.round((t - 0.01) * rate))
+      const to = Math.min(x.length - ms, Math.round((t + 0.04) * rate))
+      for (let i = from; i < to; i += ms) {
+        let s = 0
+        for (let j = i; j < i + ms; j++) s += x[j] * x[j]
+        env.push([i, s])
+      }
+      if (env.length < 3) continue
+      const peak = Math.max(...env.slice(0, Math.round(0.04 * 1000)).map(([, s]) => s))
+      const hit = env.find(([, s]) => s >= peak * 0.01)
+      if (!hit) continue
+      const at = hit[0] / rate
+      if (at < 0.002) continue
+      model = insertBreakpoint(insertBreakpoint(model, at - 0.001), at)
+      before.add(Math.round((at - 0.001) * 1000))
+    }
+    const F = model.times.length
+    const half = Math.round(0.0025 * rate)
+    // A breakpoint just before an onset reads the 5 ms before it; others ±2.5 ms.
+    const energy = (signal, t) => {
+      const c = Math.round(t * rate)
+      const pre = before.has(Math.round(t * 1000))
+      let s = 0
+      for (let i = Math.max(0, pre ? c - 2 * half : c - half); i < Math.min(signal.length, pre ? c : c + half); i++) s += signal[i] * signal[i]
+      return s
+    }
+    const dense = []
+    for (let j = 0; j < F; j++) {
+      const before = j > 0 ? model.times[j] - model.times[j - 1] : 0
+      const after = j + 1 < F ? model.times[j + 1] - model.times[j] : 1
+      if (Math.min(after, before || after) <= 0.0055) dense.push(j)
+    }
+    if (!dense.length) return model
+    const seconds = x.length / rate
+    let current = model
+    let loss = M.mrstft(x, render(current, { rate, seconds }))
+    for (let pass = 0; pass < passes; pass++) {
+      const y = render(current, { rate, seconds })
+      const next = clone(current)
+      const shift = (array, width, j, delta) => {
+        for (let i = j * width; i < (j + 1) * width; i++) if (array[i] > FLOOR_DB) array[i] = clamp(array[i] + delta, FLOOR_DB + 1, 20)
+      }
+      for (const j of dense) {
+        const target = energy(x, current.times[j])
+        const ours = energy(y, current.times[j])
+        if (ours <= 1e-12) continue
+        // Silence before an onset pulls the breakpoint down hard; elsewhere move 70 %.
+        const delta = target <= 1e-12 ? -20 : clamp(0.7 * 10 * Math.log10(target / ours), -20, 12)
+        for (const s of next.sources) shift(s.amp, s.K, j, delta)
+        if (next.lanes) shift(next.lanes.amp, next.lanes.L, j, delta)
+        shift(next.noise, NB, j, delta)
+      }
+      const nextLoss = M.mrstft(x, render(next, { rate, seconds }))
+      if (nextLoss > loss * 1.01) break
+      current = next
+      loss = Math.min(loss, nextLoss)
+    }
+    return current
+  }
+
+  /**
+   * A model with one more breakpoint at `t` (rounded to 1 ms), its values
+   * interpolated as the synth would read them. Nothing changes if one is within 1 ms.
+   */
+  function insertBreakpoint(model, t) {
+    t = Math.round(t * 1000) / 1000
+    const F = model.times.length
+    if (model.times.some((v) => Math.abs(v - t) < 0.0009) || t <= 0 || t >= model.times[F - 1]) return model
+    let j = 0
+    while (j + 1 < F && model.times[j + 1] <= t) j++
+    const u = (t - model.times[j]) / (model.times[j + 1] - model.times[j])
+    const grow = (array, width, mix) => {
+      const out = new Float64Array((F + 1) * width)
+      out.set(array.subarray(0, (j + 1) * width), 0)
+      for (let i = 0; i < width; i++) out[(j + 1) * width + i] = mix(array[j * width + i], array[(j + 1) * width + i])
+      out.set(array.subarray((j + 1) * width), (j + 2) * width)
+      return out
+    }
+    const lerp = (a, b) => a + (b - a) * u
+    const times = new Float64Array(F + 1)
+    times.set(model.times.subarray(0, j + 1))
+    times[j + 1] = t
+    times.set(model.times.subarray(j + 1), j + 2)
+    return {
+      ...model,
+      times,
+      sources: model.sources.map((s) => ({ ...s, f0: grow(s.f0, 1, (a, b) => (a && b ? lerp(a, b) : a || b)), amp: grow(s.amp, s.K, lerp) })),
+      lanes: model.lanes && { ...model.lanes, freq: grow(model.lanes.freq, model.lanes.L, lerp), amp: grow(model.lanes.amp, model.lanes.L, lerp) },
+      noise: grow(model.noise, NB, lerp),
+    }
   }
 
   function clone(model) {
@@ -1836,6 +1945,12 @@
     frameLevel.hold = holdRegion(frameLevel)
     let { model, epsilon } = fit(frameLevel, analysis.onsetFrames)
     const refined = passes ? await refine(decode(encode(model)), prepared.x, rate, { passes, tick: (f) => tick(0.5 + 0.45 * f), onLoss: options.onLoss }) : { model, history: [] }
+    if (passes) {
+      const onsets = [0, ...analysis.onsetFrames.map((f) => f * HOP_SECONDS)]
+      const sharp = sharpen(refined.model, prepared.x, rate, { onsets })
+      // The onset breakpoints cost a few bytes; a model at the limit keeps its old onsets.
+      if (encode(sharp).length <= MAX_BYTES) refined.model = sharp
+    }
     model = refined.model
     const bytes = encode(model)
     progress?.(1)
