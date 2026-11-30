@@ -63,6 +63,25 @@ pub fn write_wav_stereo(
 
 /// Reads the first channel and the sample rate.
 pub fn read_wav(path: impl AsRef<Path>) -> io::Result<(Vec<f32>, u32)> {
+    let (channels, rate) = read_wav_channels(path)?;
+    Ok((channels.into_iter().next().unwrap_or_default(), rate))
+}
+
+/// Reads a stereo file as (left, right, rate). A mono file gives the same channel
+/// twice.
+pub fn read_wav_stereo(path: impl AsRef<Path>) -> io::Result<(Vec<f32>, Vec<f32>, u32)> {
+    let (mut channels, rate) = read_wav_channels(path)?;
+    let left = channels.remove(0);
+    let right = if channels.is_empty() {
+        left.clone()
+    } else {
+        channels.remove(0)
+    };
+    Ok((left, right, rate))
+}
+
+/// Reads every channel, de-interleaved, and the sample rate.
+pub fn read_wav_channels(path: impl AsRef<Path>) -> io::Result<(Vec<Vec<f32>>, u32)> {
     let bytes = fs::read(path)?;
     let bad = |m: &str| io::Error::new(io::ErrorKind::InvalidData, m.to_string());
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
@@ -93,7 +112,7 @@ pub fn read_wav(path: impl AsRef<Path>) -> io::Result<(Vec<f32>, u32)> {
                 return Err(bad("data before fmt"));
             }
             let samples = bytes[body..end]
-                .chunks_exact(frame)
+                .chunks_exact(bits / 8)
                 .map(|f| match (format, bits) {
                     (3, 32) => f32::from_le_bytes([f[0], f[1], f[2], f[3]]),
                     (1, 16) => i16::from_le_bytes([f[0], f[1]]) as f32 / 32768.0,
@@ -109,7 +128,17 @@ pub fn read_wav(path: impl AsRef<Path>) -> io::Result<(Vec<f32>, u32)> {
             if samples.first().is_some_and(|s| s.is_nan()) {
                 return Err(bad("unsupported sample format"));
             }
-            return Ok((samples, rate));
+            let channels = (0..channels.max(1))
+                .map(|c| {
+                    samples
+                        .iter()
+                        .skip(c)
+                        .step_by(channels.max(1))
+                        .copied()
+                        .collect()
+                })
+                .collect();
+            return Ok((channels, rate));
         }
         pos = body + len + (len & 1);
     }

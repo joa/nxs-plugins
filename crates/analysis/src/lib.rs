@@ -9,6 +9,8 @@
 //! - [`offgrid`]: aliasing in dBFS for any known set of partials (detuned unison).
 //! - [`stereo`]: mono-sum loss, per band and per moment, and channel correlation.
 //! - [`clicks`]: how far broadband transients rise above the steady sound (dB).
+//! - [`loudness`]: loudness (LUFS), loudness range and true peak (dBTP), validated
+//!   against EBU Tech 3341 and 3342.
 //! - [`wav`]: reading and writing WAV files, so renders can be listened to and
 //!   cross-checked in other tools.
 //!
@@ -19,6 +21,7 @@ pub mod clicks;
 pub use nxs_dsp::fft;
 pub mod formants;
 pub mod harmonics;
+pub mod loudness;
 pub mod lpc;
 pub mod offgrid;
 pub mod resample;
@@ -29,8 +32,9 @@ pub mod wav;
 pub use aliasing::{Aliasing, aliasing};
 pub use clicks::{Clicks, clicks};
 pub use formants::{Formant, FormantSettings, formants, formants_of_partials, harmonic_formants};
+pub use loudness::{LoudnessReport, loudness, loudness_range};
 pub use offgrid::{OffGrid, off_grid, saw_partials};
-pub use wav::{read_wav, write_wav, write_wav_stereo};
+pub use wav::{read_wav, read_wav_channels, read_wav_stereo, write_wav, write_wav_stereo};
 
 /// Root-mean-square level.
 pub fn rms(samples: &[f32]) -> f32 {
