@@ -101,8 +101,20 @@ function encode(bytes) {
   return gzipSync(bytes, { level: 9 }).toString("base64")
 }
 
+// The plugin's icon (icon.svg, also rendered as icon.png) is its header logo too, so
+// the two never drift apart: `<!-- @nxs-icon -->` in ui.html becomes the icon, marked
+// as the logo (AGENTS.md).
+function inlineIcon(dir, page) {
+  const ICON_MARKER = "<!-- @nxs-icon -->"
+  if (!page.includes(ICON_MARKER)) return page
+  const file = join(dir, "icon.svg")
+  if (!existsSync(file)) fail(`${dir}/ui.html uses ${ICON_MARKER}, but ${file} is missing.`)
+  const svg = readFileSync(file, "utf8").replace(/<svg(?=[\s>])/, '<svg class="nxs-logo" aria-hidden="true"')
+  return page.replace(ICON_MARKER, () => svg)
+}
+
 function buildHtml(dir, manifest, params) {
-  const page = readFileSync(join(dir, "ui.html"), "utf8")
+  const page = inlineIcon(dir, readFileSync(join(dir, "ui.html"), "utf8"))
   const marker = "<!-- @nxs-kit -->"
   if (!page.includes(marker)) fail(`${dir}/ui.html needs a ${marker} line in <head>.`)
   // Every header is the same: the plugin's logo and its name, nothing else (AGENTS.md).

@@ -150,8 +150,11 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
       if (pages() !== pagesAfterInit) throw new Error("onStateChanged grew memory (allocate in init)")
     },
 
-    /** Renders `frames` samples of silence-in, in random block sizes. */
-    render(frames, input = null) {
+    /**
+     * Renders `frames` samples in random block sizes: silence in, or `input` in both
+     * channels, or `input` left and `inputRight` right.
+     */
+    render(frames, input = null, inputRight = input) {
       const left = new Float32Array(frames)
       const right = new Float32Array(frames)
       for (let pos = 0; pos < frames; ) {
@@ -160,7 +163,7 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
         const mem = new Float32Array(dsp.memory.buffer) // views go stale when memory grows
         if (input) {
           mem.set(input.subarray(pos, pos + n), inL / 4)
-          mem.set(input.subarray(pos, pos + n), inR / 4)
+          mem.set(inputRight.subarray(pos, pos + n), inR / 4)
         } else {
           mem.fill(0, inL / 4, inL / 4 + n)
           mem.fill(0, inR / 4, inR / 4 + n)
