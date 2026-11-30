@@ -12,6 +12,9 @@
  *   <button data-nxs-toggle="4"></button>          an on/off pill for a two-choice param
  *   <div data-nxs-choice="10"></div>               one button per choice (segmented)
  *   <div data-nxs-choice="1" data-nxs-labels="A|B">  ...with short button labels
+ *   <div data-nxs-menu="1"></div>                  a compact picker for many choices: the
+ *                                                  current one with arrows, a grid on click
+ *   ...data-nxs-notes="10:no data|24:no data"      dims those choices and says why
  *   <canvas data-nxs-scope="scope"></canvas>      a scope for the DSP buffer "scope"
  *   <div data-nxs-envelope></div>                  the (first) ADSR block of plugin.json
  *   <div data-nxs-envelope="29"></div>             the ADSR block whose base id is 29
@@ -403,6 +406,102 @@
     param.onChange((p) => {
       const index = Math.round((p.plain - p.spec.min) / p.spec.step)
       buttons.forEach((b, i) => b.setAttribute("aria-checked", String(i === index)))
+    })
+  }
+
+  // ---------- Menu ----------
+
+  /**
+   * A picker for a stepped param with many choices (a genre, a preset list): one
+   * compact button showing the current choice, arrows either side to step, and a grid
+   * of every choice that opens over the page on click. One pick, one edit.
+   *
+   * Nothing jumps: the button stacks every label in one grid cell and only shows the
+   * current one, so it is always as wide as the widest. The grid is an overlay.
+   * `notes` ({ index: text }) dims a choice and adds its reason as a tooltip; dimmed
+   * choices can still be picked.
+   */
+  function menu(element, param, { notes = {} } = {}) {
+    const choices = param.spec.choices ?? []
+    const at = (i) => toNormalized(param.spec, param.spec.min + i * param.spec.step)
+    const current = () => Math.round((param.plain - param.spec.min) / param.spec.step)
+    const pick = (i) => param.set(at(Math.min(choices.length - 1, Math.max(0, i))))
+
+    element.classList.add("nxs-menu")
+    const step = (text, delta, name) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, className: "nxs-menu-step" })
+      b.setAttribute("aria-label", name)
+      b.addEventListener("click", () => pick(current() + delta))
+      return b
+    }
+    const face = Object.assign(document.createElement("button"), { type: "button", className: "nxs-menu-face" })
+    face.setAttribute("aria-haspopup", "listbox")
+    face.setAttribute("aria-expanded", "false")
+    face.setAttribute("aria-label", param.spec.name)
+    const labels = choices.map((text, i) => {
+      const span = Object.assign(document.createElement("span"), { textContent: text })
+      if (notes[i]) span.classList.add("is-dim")
+      return span
+    })
+    face.replaceChildren(...labels)
+
+    const grid = Object.assign(document.createElement("div"), { className: "nxs-menu-grid", hidden: true })
+    grid.setAttribute("role", "listbox")
+    grid.setAttribute("aria-label", param.spec.name)
+    const items = choices.map((text, i) => {
+      const item = Object.assign(document.createElement("button"), { type: "button", textContent: text })
+      item.setAttribute("role", "option")
+      if (notes[i]) {
+        item.classList.add("is-dim")
+        item.title = `${text}: ${notes[i]}`
+      }
+      item.addEventListener("click", () => {
+        pick(i)
+        close()
+      })
+      return item
+    })
+    grid.replaceChildren(...items)
+
+    const outside = (event) => {
+      if (!element.contains(event.target)) close()
+    }
+    function close() {
+      grid.hidden = true
+      face.setAttribute("aria-expanded", "false")
+      document.removeEventListener("pointerdown", outside, true)
+    }
+    face.addEventListener("click", () => {
+      if (!grid.hidden) return close()
+      grid.hidden = false
+      // Centred under the face, then nudged back inside the page if it would spill.
+      grid.style.marginLeft = "0px"
+      const box = grid.getBoundingClientRect()
+      const margin = 8
+      const shift = Math.min(0, document.documentElement.clientWidth - margin - box.right) + Math.max(0, margin - box.left)
+      grid.style.marginLeft = `${shift}px`
+      face.setAttribute("aria-expanded", "true")
+      document.addEventListener("pointerdown", outside, true)
+      items[current()]?.focus()
+    })
+    element.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") close()
+      else if (event.target === face && (event.key === "ArrowLeft" || event.key === "ArrowUp")) pick(current() - 1)
+      else if (event.target === face && (event.key === "ArrowRight" || event.key === "ArrowDown")) pick(current() + 1)
+      else return
+      event.preventDefault()
+    })
+    element.replaceChildren(
+      step("\u2039", -1, `Previous ${param.spec.name}`),
+      face,
+      step("\u203a", 1, `Next ${param.spec.name}`),
+      grid,
+    )
+    param.onChange(() => {
+      const index = current()
+      labels.forEach((l, i) => l.classList.toggle("is-current", i === index))
+      items.forEach((b, i) => b.setAttribute("aria-selected", String(i === index)))
+      face.title = notes[index] ? `${choices[index]}: ${notes[index]}` : choices[index] ?? ""
     })
   }
 
@@ -937,6 +1036,17 @@
       const labels = element.dataset.nxsLabels?.split("|")
       if (param) choice(element, param, labels ? { labels } : {})
       else console.warn(`nxs: no param ${element.dataset.nxsChoice}`)
+    }
+    for (const element of root.querySelectorAll("[data-nxs-menu]")) {
+      const param = params.get(Number(element.dataset.nxsMenu))
+      const notes = Object.fromEntries(
+        (element.dataset.nxsNotes ?? "")
+          .split("|")
+          .filter(Boolean)
+          .map((pair) => [Number(pair.split(":")[0]), pair.slice(pair.indexOf(":") + 1)]),
+      )
+      if (param) menu(element, param, { notes })
+      else console.warn(`nxs: no param ${element.dataset.nxsMenu}`)
     }
     for (const element of root.querySelectorAll("[data-nxs-toggle]")) {
       const param = params.get(Number(element.dataset.nxsToggle))
