@@ -9,6 +9,7 @@ siblings: minimal, a little playful, light on the CPU. Each plugin brings its ow
 | Plugin | Type | What it does |
 | --- | --- | --- |
 | [Sine](plugins/sine) | instrument | The hello world of DSP. An 8-voice sine with a **Level** knob, an **Alias** knob that fades into a stepped, aliased chip-style sine, and the shared ADSR (free or tempo-synced). A live scope shows the waveform. |
+| [Sedere di Gatto](plugins/sedere-di-gatto) | instrument | A 6-voice polysynth for Italo-disco stabs and prog pads: a unison stack of 1–16 PolyBLEP saws or PWM pulses with a sub, or a JP-8000 supersaw on Szabo's measured curves (exact at Unison 7); a 24 dB ladder; the shared ADSR on filter and amp; Crema (anti-aliased tanh); a Juno-60-style BBD chorus. Runs at 2×. Every budget (aliasing, mono sum, clicks, CPU, Szabo accuracy) is measured: see its [report](plugins/sedere-di-gatto/docs/report.md). A cat at a saucer of espresso ripples with the output. |
 | [Nyan Vocalist](plugins/nyan-vocalist) | instrument | A singing voice: an LF glottal source (Tenseness is Rd) through a Klatt cascade tract, with 11 phonemes (vowels, diphthongs with trajectories, nasals with a pole–zero pair, voiced fricatives), F1 tuning, legato/retrigger/4-voice poly, and phrases that step on every note. Measured, not tuned by ear: see its [Phase 0 report](plugins/nyan-vocalist/docs/phase0-report.md) and [design note](plugins/nyan-vocalist/docs/design.md). A pixel space cat sings it, with the live waveform as its rainbow. |
 
 ## Quick start
@@ -31,9 +32,9 @@ Load a `dist/*.fmx` file in Audiotool Studio's dev mode to try it in a real proj
 ## Layout
 
 ```text
-crates/dsp/        nxs-dsp: shared DSP (oscillators, ADSR, smoothing, SVF, LF glottal tables, SIMD). Pure, safe Rust.
+crates/dsp/        nxs-dsp: shared DSP (oscillators, PolyBLEP, ADSR, smoothing, SVF, ladder, halfband, delay, tanh ADAA, LF glottal tables, SIMD). Pure, safe Rust.
 crates/nxs/        nxs: the host bridge (memory map, exports, custom state, UI buffers, envelope params). All unsafe code lives here.
-crates/analysis/   nxs-analysis: offline measurements for tests (formants, aliasing, clicks, WAV). Never in a plugin's wasm.
+crates/analysis/   nxs-analysis: offline measurements for tests (formants, aliasing, off-grid products, mono sum, clicks, WAV). Never in a plugin's wasm.
 ui/nxs-ui.css      the UI kit: layout, control styles, design tokens
 ui/nxs-ui.js       the UI kit: params, host messages, custom state, knob, toggle, choice, scope and envelope controls
 ui/themes/         one theme per plugin, as CSS custom properties
@@ -54,7 +55,7 @@ It starts as a working gain effect. From there:
 1. **Params** go in `plugin.json`, the single source of truth: the packer writes them into
    the `.fmx` metadata and into the UI. Mirror the ids in `src/lib.rs` (`mod params`) and keep
    `NUM_PARAMS` at the largest id + 1. Plugins that make voices also add an `"envelope"`
-   block, which gives them the shared ADSR (see AGENTS.md).
+   block (or several under `"envelopes"`), which gives them the shared ADSR (see AGENTS.md).
 2. **DSP** goes in `src/lib.rs`: implement `nxs::Plugin` (and `nxs::Instrument` for notes).
    Reusable pieces belong in `crates/dsp`.
 3. **UI** goes in `ui.html`: mostly markup with `data-nxs-knob="<id>"` and
@@ -62,8 +63,12 @@ It starts as a working gain effect. From there:
 4. **Theme** goes in `ui/themes/<name>.css`.
 5. **Tests** go in `test.mjs`, using `scripts/harness.mjs`, and natively in `tests/` (see
    `plugins/nyan-vocalist/tests` for measurement-based tests with `nxs-analysis`).
-6. **Custom state** (presets, phrases): the UI saves with `NXS.state.set(value)`; the DSP
-   reads it in `Plugin::state_changed`, into memory it already owns.
+6. **Custom state** (phrases, anything that isn't a param): the UI saves with
+   `NXS.state.set(value)`; the DSP reads it in `Plugin::state_changed`, into memory it
+   already owns.
+7. **Presets** are param sets: list them under `"presets"` in `plugin.json` and apply
+   them from the UI (see `plugins/sedere-di-gatto`). The `.fmx` format has no preset
+   field.
 
 ## How a plugin gets built
 

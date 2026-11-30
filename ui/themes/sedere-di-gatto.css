@@ -1,0 +1,98 @@
+/*
+ * Theme: sedere-di-gatto. An espresso bar at 2 a.m.: dark roast browns, crema, and the
+ * magenta, amber and cyan of an Italo-disco sleeve. The faceplate borrows from the Elka
+ * Synthex: dark panels, silkscreened section names in capitals, and a thin tricolour
+ * pinstripe across the top.
+ *
+ * Colours live only in custom properties. The kit's two accents are joined by two more
+ * (--nxs-accent-3, --nxs-accent-crema), which this plugin's page reads by name. The
+ * displays are a darker glass with a magenta glow behind it, where the neon cat lives.
+ */
+
+:root {
+  --nxs-bg: #18110e;
+  --nxs-surface: #241711;
+  --nxs-surface-raised: #33221a;
+  --nxs-line: rgb(255 226 196 / 0.1);
+
+  --nxs-ink: #f6e9dc;
+  --nxs-ink-dim: #b39a86;
+
+  --nxs-accent: #ff3e83; /* magenta */
+  --nxs-accent-2: #ffb547; /* amber */
+  --nxs-accent-3: #4fe0e6; /* cyan */
+  --nxs-accent-crema: #e8c79f;
+  --nxs-track: #3d2a20;
+
+  /* Materials: roasted-bean knob caps, deep brown shadows. */
+  --nxs-cap-light: #6b4a39;
+  --nxs-cap-dark: #20140f;
+  --nxs-highlight: rgb(255 226 196 / 0.11);
+  --nxs-shadow: rgb(8 4 2 / 0.6);
+  --nxs-glass: rgb(255 226 196 / 0.05);
+
+  --nxs-radius: 18px;
+  --nxs-radius-small: 10px;
+  --nxs-font-display: "Avenir Next", "Futura", "Century Gothic", "Segoe UI", system-ui, sans-serif;
+
+  /* Displays: near-black roast behind the glass, lit faintly magenta. */
+  --nxs-display-bg: #0d0806;
+  --nxs-display-tint: color-mix(in srgb, var(--nxs-accent) 10%, transparent);
+}
+
+.nxs-theme-sedere-di-gatto {
+  background:
+    radial-gradient(80% 60% at 0% 0%, color-mix(in srgb, var(--nxs-accent) 9%, transparent), transparent 60%),
+    radial-gradient(70% 60% at 100% 100%, color-mix(in srgb, var(--nxs-accent-3) 6%, transparent), transparent 60%),
+    var(--nxs-bg);
+}
+
+/* Synthex-style faceplate: a tricolour pinstripe on every panel's top edge (not on the
+   displays, which are glass, not faceplate)... */
+.nxs-theme-sedere-di-gatto .nxs-panel:not(.nxs-display)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, var(--nxs-accent) 0 33%, var(--nxs-accent-2) 33% 66%, var(--nxs-accent-3) 66%);
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+/* ...and the section names silkscreened in spaced capitals. */
+.nxs-theme-sedere-di-gatto .nxs-label {
+  color: var(--nxs-accent-crema);
+  letter-spacing: 0.16em;
+  font-size: 14px;
+}
+
+/* The segmented controls glow magenta when chosen, as lit Synthex buttons do. */
+.nxs-theme-sedere-di-gatto .nxs-choice button[aria-checked="true"] {
+  box-shadow:
+    inset 0 1px 0 var(--nxs-highlight),
+    0 0 10px color-mix(in srgb, var(--nxs-accent) 45%, transparent),
+    0 2px 4px var(--nxs-shadow);
+}
+
+/* The envelopes' curve displays, as tall as the row allows. */
+.nxs-theme-sedere-di-gatto .nxs-envelope .nxs-envelope-screen {
+  height: 46px;
+}
+
+.nxs-theme-sedere-di-gatto .nxs-envelope {
+  gap: 4px;
+  padding: 6px 10px;
+}
+
+.nxs-theme-sedere-di-gatto .nxs-envelope .nxs-toggle,
+.nxs-theme-sedere-di-gatto .nxs-lfo .nxs-toggle {
+  padding: 1px 8px;
+  font-size: 14px;
+}
+
+.nxs-theme-sedere-di-gatto .nxs-envelope-curve {
+  color: var(--nxs-accent-2);
+}

@@ -1,0 +1,97 @@
+{
+  "name": "Sedere di Gatto",
+  "type": "vst_instrument",
+  "theme": "sedere-di-gatto",
+  "params": [
+    { "id": 0, "name": "Volume", "min": -60, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB" },
+    {
+      "id": 1, "name": "Preset", "min": 0, "max": 4, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false,
+      "choices": ["Milano 1983", "Espresso Dirty", "Cosmic Chords", "Rimini Pluck", "Sogno di Gatto"]
+    },
+    {
+      "id": 2, "name": "Osc Mode", "min": 0, "max": 3, "default": 3, "step": 1, "curve": "linear", "stepped": true,
+      "choices": ["Saw", "Pulse", "Saw+Pulse", "Supersaw"]
+    },
+    { "id": 3, "name": "Pulse Width", "min": 50, "max": 97, "default": 50, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
+    { "id": 4, "name": "PWM", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 5, "name": "Sub", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 6, "name": "Detune", "min": 0, "max": 1, "default": 0.45, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 7, "name": "Mix", "min": 0, "max": 1, "default": 0.55, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 8, "name": "Spread", "min": 0, "max": 1, "default": 0.8, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 9, "name": "Cutoff", "min": 20, "max": 20000, "default": 2200, "step": 1, "curve": "exponential", "unit": "none", "label": "Hz" },
+    { "id": 10, "name": "Resonance", "min": 0, "max": 1, "default": 0.25, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 11, "name": "Env Range", "min": -7, "max": 7, "default": 3.9, "step": 0.1, "curve": "linear", "unit": "none", "label": "oct" },
+    { "id": 12, "name": "Key Track", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 13, "name": "Velocity", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 15, "name": "Vibrato", "min": 0, "max": 50, "default": 0, "step": 1, "curve": "squared", "unit": "none", "label": "ct" },
+    { "id": 16, "name": "LFO Filter", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 17, "name": "Tail Wiggle", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    {
+      "id": 18, "name": "Chorus", "min": 0, "max": 3, "default": 2, "step": 1, "curve": "linear", "stepped": true,
+      "choices": ["Off", "I", "II", "I+II"]
+    },
+    { "id": 19, "name": "Crema", "min": 0, "max": 1, "default": 0.3, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 38, "name": "Unison", "min": 1, "max": 16, "default": 5, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "" }
+  ],
+  "envelopes": [
+    {
+      "base": 20, "title": "Amp", "loop": true,
+      "attack": 0.004, "decay": 0.45, "sustain": 0.35, "release": 0.25,
+      "attackSync": "0", "decaySync": "1/8", "releaseSync": "1/16"
+    },
+    {
+      "base": 29, "title": "Filter", "prefix": "Filter ", "loop": true,
+      "attack": 0.004, "decay": 0.45, "sustain": 0.35, "release": 0.25,
+      "attackSync": "0", "decaySync": "1/8", "releaseSync": "1/16"
+    }
+  ],
+  "lfos": [
+    { "base": 39, "title": "LFO", "prefix": "LFO ", "rate": 0.8, "min": 0.3, "max": 20, "step": 0.1, "rateSync": "1/4", "shape": "triangle" }
+  ],
+  "presets": [
+    {
+      "name": "Milano 1983",
+      "about": "The default: a bright, chorused supersaw stab with a snappy filter envelope.",
+      "values": {}
+    },
+    {
+      "name": "Espresso Dirty",
+      "about": "Saw and pulse with the sub, a dark resonant filter and plenty of Crema.",
+      "values": {
+        "Osc Mode": 2, "Unison": 1, "Pulse Width": 62, "Sub": 0.5, "Cutoff": 900, "Resonance": 0.55, "Env Range": 3.5,
+        "Key Track": 0.6, "Chorus": 1, "Crema": 0.8, "Attack": 0.003, "Decay": 0.3, "Sustain": 0.5, "Release": 0.2,
+        "Filter Attack": 0.002, "Filter Decay": 0.22, "Filter Sustain": 0.2, "Filter Release": 0.2
+      }
+    },
+    {
+      "name": "Cosmic Chords",
+      "about": "A wide supersaw pad for stadium prog chords; the filter swells in behind the attack.",
+      "values": {
+        "Detune": 0.6, "Mix": 0.7, "Spread": 1, "Cutoff": 3500, "Resonance": 0.15, "Env Range": 1.8,
+        "Chorus": 1, "Crema": 0.2, "LFO Rate": 0.4, "LFO Filter": 0.2, "Tail Wiggle": 0.5,
+        "Attack": 0.35, "Decay": 1.6, "Sustain": 0.8, "Release": 2.2,
+        "Filter Attack": 1.2, "Filter Decay": 3, "Filter Sustain": 0.4, "Filter Release": 2.5
+      }
+    },
+    {
+      "name": "Rimini Pluck",
+      "about": "A short pulse pluck with PWM through chorus II; the filter closes faster than the note.",
+      "values": {
+        "Osc Mode": 1, "Unison": 1, "Pulse Width": 70, "PWM": 0.3, "Cutoff": 600, "Resonance": 0.45, "Env Range": 5.2,
+        "Key Track": 0.8, "LFO Rate": 3.2, "Tail Wiggle": 0.45, "Chorus": 2, "Crema": 0.4,
+        "Attack": 0.001, "Decay": 0.25, "Sustain": 0, "Release": 0.3,
+        "Filter Attack": 0.001, "Filter Decay": 0.16, "Filter Sustain": 0, "Filter Release": 0.2
+      }
+    },
+    {
+      "name": "Sogno di Gatto",
+      "about": "A slow, dreamy pad: wide detune, a filter that opens over seconds, and a sine vibrato that fades in after the note starts.",
+      "values": {
+        "Detune": 0.75, "Mix": 0.8, "Spread": 1, "Cutoff": 1400, "Resonance": 0.2, "Env Range": 2.1,
+        "LFO Rate": 0.3, "LFO Shape": 1, "LFO Delay": 0.6, "LFO Fade In": 1.5, "Vibrato": 6, "LFO Filter": 0.35, "Tail Wiggle": 0.6, "Chorus": 1, "Crema": 0.15,
+        "Attack": 1.2, "Decay": 2.5, "Sustain": 0.85, "Release": 3.5,
+        "Filter Attack": 2.5, "Filter Decay": 4, "Filter Sustain": 0.5, "Filter Release": 4
+      }
+    }
+  ]
+}

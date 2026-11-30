@@ -30,6 +30,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nxs-sedere-di-gatto"
+version = "0.1.0"
+dependencies = [
+ "nxs",
+ "nxs-analysis",
+ "nxs-dsp",
+]
+
+[[package]]
 name = "nxs-sine"
 version = "0.1.0"
 dependencies = [

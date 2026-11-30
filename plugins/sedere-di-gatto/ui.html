@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=800, height=600" />
+    <title>Sedere di Gatto</title>
+    <!-- @nxs-kit -->
+    <style>
+      /* One page, top to bottom: the header; two displays (the cat, the spectrum);
+         then three rows of controls: oscillator and filter, the two envelopes, and
+         LFO, chorus and output. */
+      .nxs-plugin {
+        gap: 8px;
+        padding: 6px 18px 10px;
+      }
+      .nxs-title {
+        font-size: 26px;
+      }
+
+      /* ---------- Header ---------- */
+      .head .nxs-choice {
+        margin-left: auto;
+      }
+      .head .nxs-choice button {
+        padding: 2px 8px;
+        font-size: 15px;
+      }
+      .voices .nxs-label {
+        font-size: 11px;
+      }
+      .voices {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
+      .voices .count {
+        display: block;
+        font: 600 22px/1.2 var(--nxs-font-mono);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        color: var(--nxs-accent-2);
+      }
+      .meters {
+        display: flex;
+        gap: 5px;
+        height: 46px;
+        padding: 5px 7px;
+        border-width: 2px;
+        border-style: solid;
+        border-radius: var(--nxs-radius-small);
+        overflow: hidden;
+      }
+      .meter {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
+      .meter .well {
+        position: relative;
+        width: 8px;
+        flex: 1;
+        border-radius: 2px;
+        background: var(--nxs-track);
+        overflow: hidden;
+      }
+      .meter .bar {
+        position: absolute;
+        inset: 0;
+        transform-origin: bottom;
+        transform: scaleY(0);
+        background: linear-gradient(0deg, var(--nxs-accent-3), var(--nxs-accent-2) 70%, var(--nxs-accent));
+      }
+      .meter .ch {
+        color: var(--nxs-ink-dim);
+        font: 600 10px/1 var(--nxs-font-mono);
+      }
+
+      /* ---------- Displays ---------- */
+      .stages {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        height: 72px;
+        flex: none;
+      }
+      .stage svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .stage .tag {
+        position: absolute;
+        top: 7px;
+        left: 14px;
+        z-index: 1;
+      }
+      .cat .tag {
+        left: auto;
+        right: 14px;
+      }
+
+      /* The cat: neon line art. Every line is drawn twice, a wide blurred copy for
+         the glow and a thin one on top. The blur is a static filter, redrawn only when
+         the tail or the ripples move. */
+      .cat .neon {
+        fill: none;
+        stroke: url(#neon);
+        stroke-width: 2.4;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .cat .glow {
+        stroke-width: 6;
+        opacity: 0.55;
+        filter: url(#bloom);
+      }
+      .cat .occlude {
+        fill: var(--nxs-display-bg);
+        stroke: none;
+      }
+      .cat .grid {
+        fill: none;
+        stroke: var(--nxs-accent-3);
+        stroke-width: 0.8;
+        opacity: 0.28;
+      }
+      .cat .horizon {
+        stroke: var(--nxs-accent-3);
+        stroke-width: 1.2;
+        opacity: 0.6;
+      }
+      .cat .espresso {
+        fill: var(--nxs-accent-crema);
+        opacity: 0.3;
+      }
+      .cat .ripple {
+        fill: none;
+        stroke: var(--nxs-accent-crema);
+        stroke-width: 1.4;
+      }
+
+      .spectrum-stage .bars {
+        position: absolute;
+        left: 16px;
+        right: 112px;
+        top: 24px;
+        bottom: 19px;
+        display: flex;
+        align-items: flex-end;
+        gap: 6px;
+      }
+      .spectrum-stage .band {
+        position: relative;
+        flex: 1;
+        height: 100%;
+      }
+      .spectrum-stage .band .fill {
+        position: absolute;
+        inset: 0;
+        border-radius: 2px 2px 1px 1px;
+        transform-origin: bottom;
+        transform: scaleY(0);
+        background: linear-gradient(0deg, var(--nxs-accent), var(--nxs-accent-2));
+        box-shadow: 0 0 8px color-mix(in srgb, var(--nxs-accent) 55%, transparent);
+      }
+      .spectrum-stage .band .hz {
+        position: absolute;
+        bottom: -15px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: var(--nxs-ink-dim);
+        font: 500 11px/1 var(--nxs-font-mono);
+        white-space: nowrap;
+      }
+      .correlation {
+        position: absolute;
+        right: 12px;
+        top: 12px;
+        width: 88px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+      .correlation .value {
+        display: block;
+        font: 600 22px/1.2 var(--nxs-font-mono);
+        font-variant-numeric: tabular-nums;
+        color: var(--nxs-accent-3);
+        text-shadow: 0 0 8px color-mix(in srgb, var(--nxs-accent-3) 60%, transparent);
+      }
+      .correlation .scale {
+        position: relative;
+        width: 80px;
+        height: 6px;
+        border-radius: 3px;
+        background: linear-gradient(90deg, var(--nxs-accent), var(--nxs-track) 50%, var(--nxs-accent-3));
+        opacity: 0.85;
+      }
+      .correlation .needle {
+        position: absolute;
+        top: -4px;
+        left: 50%;
+        width: 4px;
+        height: 14px;
+        margin-left: -2px;
+        border-radius: 2px;
+        background: var(--nxs-ink);
+      }
+
+      /* ---------- Controls ---------- */
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+      .group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px 8px 6px;
+      }
+      .group-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 0 4px;
+        min-height: 22px;
+      }
+      .knobs {
+        display: flex;
+        justify-content: space-between;
+        gap: 4px;
+      }
+      .row .grow {
+        flex: 1;
+      }
+      .row .wide {
+        flex: 1.25;
+      }
+      /* Seven knobs fit in the Osc panel only a little tighter than the kit default
+         (dial + 8 px); the readouts reserve their widest text, so they never collide. */
+      .group .nxs-knob {
+        --knob-size: 44px;
+        padding: 0;
+        min-width: 50px;
+      }
+      /* The chorus modes sit beside Crema, so the row needs no taller head. */
+      .fx .knobs {
+        align-items: center;
+        gap: 12px;
+      }
+
+      /* The filter envelope, with the knob that sets how far it sweeps the cutoff. */
+      .fenv {
+        display: flex;
+        align-items: stretch;
+      }
+      .fenv .nxs-envelope {
+        flex: 1;
+        min-width: 0;
+        padding-right: 4px;
+      }
+      .fenv .range {
+        align-self: flex-end;
+        margin: 0 12px 6px 4px;
+      }
+
+      /* The LFO block, with its three depth knobs beside it. */
+      .lfo-panel {
+        display: flex;
+        align-items: stretch;
+      }
+      .lfo-panel .nxs-lfo {
+        flex: 1;
+        min-width: 0;
+        padding: 6px 4px 6px 10px;
+        gap: 4px;
+      }
+      .lfo-panel .depths {
+        display: flex;
+        align-items: flex-end;
+        gap: 6px;
+        padding: 0 10px 6px 4px;
+      }
+
+      /* Knob colours by section: oscillator amber, filter and its envelope magenta,
+         LFO cyan, output crema. */
+      .osc .nxs-knob { --knob-color: var(--nxs-accent-2); }
+      .filter .nxs-knob, .fenv .nxs-knob { --knob-color: var(--nxs-accent); }
+      .lfo .nxs-knob { --knob-color: var(--nxs-accent-3); }
+      .fx .nxs-knob, .out .nxs-knob { --knob-color: var(--nxs-accent-crema); }
+    </style>
+  </head>
+  <body>
+    <main class="nxs-plugin">
+      <header class="nxs-header head">
+        <!-- Logo: the cat from behind (the sedere) beside an espresso cup, in neon. -->
+        <svg class="nxs-logo" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="logo-neon" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="var(--nxs-accent)" />
+              <stop offset="1" stop-color="var(--nxs-accent-2)" />
+            </linearGradient>
+            <filter id="logo-bloom" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="2.5" />
+            </filter>
+          </defs>
+          <rect x="3" y="3" width="94" height="94" rx="22" fill="var(--nxs-display-bg)" stroke="var(--nxs-line)" stroke-width="3" />
+          <g fill="none" stroke="url(#logo-neon)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+            <g opacity="0.6" filter="url(#logo-bloom)" stroke-width="9">
+              <use href="#logo-cat" />
+              <use href="#logo-cup" />
+            </g>
+            <path id="logo-cat" d="M22 80 C12 64 18 50 28 46 C26 40 27 34 30 30 L29 17 L38 26 Q42 25 46 26 L55 17 L54 30 C57 34 58 40 56 46 C66 50 72 64 62 80 Z M62 80 C70 83 76 78 72 72" />
+            <path id="logo-cup" d="M68 58 H88 V64 Q88 76 78 76 Q68 76 68 64 Z M88 61 Q94 61 93 66 Q92 70 87 70 M64 82 H92" />
+          </g>
+          <path d="M74 52 Q72 48 75 44 M82 52 Q80 47 83 43" fill="none" stroke="var(--nxs-accent-3)" stroke-width="3" stroke-linecap="round" />
+        </svg>
+        <h1 class="nxs-title" data-nxs-text="name"></h1>
+        <div data-nxs-choice="1" data-nxs-labels="Milano|Espresso|Cosmic|Rimini|Sogno"></div>
+        <div class="voices">
+          <span class="nxs-label">Voices</span>
+          <span class="count" id="voices" data-layout-text>0 / 6</span>
+        </div>
+        <div class="meters nxs-display" aria-label="Output peak">
+          <div class="meter"><div class="well"><div class="bar" id="peak-l"></div></div><span class="ch">L</span></div>
+          <div class="meter"><div class="well"><div class="bar" id="peak-r"></div></div><span class="ch">R</span></div>
+        </div>
+      </header>
+
+      <section class="stages">
+        <!-- Display 1: the cat at its espresso, on a neon floor. The ripples follow
+             the output level, the tail the LFO and Tail Wiggle, and only while a voice
+             sounds; in silence nothing moves. -->
+        <div class="nxs-panel nxs-display stage cat">
+          <svg viewBox="0 0 360 84" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            <defs>
+              <linearGradient id="neon" gradientUnits="userSpaceOnUse" x1="110" y1="10" x2="300" y2="84">
+                <stop offset="0" stop-color="var(--nxs-accent)" />
+                <stop offset="1" stop-color="var(--nxs-accent-2)" />
+              </linearGradient>
+              <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="var(--nxs-accent-2)" />
+                <stop offset="1" stop-color="var(--nxs-accent)" />
+              </linearGradient>
+              <!-- The sun's bands: gaps that widen towards the horizon. -->
+              <mask id="sun-bands">
+                <rect x="0" y="0" width="360" height="84" fill="white" />
+                <rect x="0" y="40" width="360" height="1.2" fill="black" />
+                <rect x="0" y="45" width="360" height="1.8" fill="black" />
+                <rect x="0" y="50" width="360" height="2.6" fill="black" />
+                <rect x="0" y="55" width="360" height="3.4" fill="black" />
+                <rect x="0" y="61" width="360" height="30" fill="black" />
+              </mask>
+              <filter id="bloom" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.6" />
+              </filter>
+            </defs>
+
+            <!-- The sun, low on the horizon, and the floor's perspective grid. -->
+            <circle cx="74" cy="52" r="24" fill="url(#sun)" opacity="0.5" mask="url(#sun-bands)" />
+            <g class="grid">
+              <!-- Drawn past the viewBox: the display is wider than it, and the floor
+                   should reach both edges. -->
+              <path d="M180 61 L-220 84 M180 61 L-60 84 M180 61 L20 84 M180 61 L100 84 M180 61 L180 84 M180 61 L260 84 M180 61 L340 84 M180 61 L420 84 M180 61 L580 84" />
+              <path d="M-60 64 H420 M-60 68 H420 M-60 74 H420 M-60 82 H420" />
+            </g>
+            <line class="horizon" x1="-60" y1="61" x2="420" y2="61" />
+
+            <!-- The espresso in its saucer, and the ripples on it. -->
+            <ellipse class="espresso" cx="266" cy="72" rx="24" ry="3.4" />
+            <g id="ripples">
+              <ellipse class="ripple" cx="266" cy="72" rx="0" ry="0" opacity="0" />
+              <ellipse class="ripple" cx="266" cy="72" rx="0" ry="0" opacity="0" />
+              <ellipse class="ripple" cx="266" cy="72" rx="0" ry="0" opacity="0" />
+            </g>
+
+            <!-- The cat from behind, and the saucer. Each line is defined once and
+                 drawn twice: glow, then line. -->
+            <!-- The body hides the floor behind it. -->
+            <use class="occlude" href="#cat-body" />
+            <g class="neon glow">
+              <use href="#cat-body" />
+              <use href="#cat-legs" />
+              <use href="#tail" />
+              <use href="#saucer" />
+            </g>
+            <g class="neon">
+              <path id="saucer" d="M226 72 A40 7.5 0 0 0 306 72 A40 7.5 0 0 0 226 72 M240 72 A26 4.4 0 0 1 292 72" />
+              <path id="cat-body" d="M128 79 C118 66 122 52 135 45 C132 40 133 33 137 28 L137 14 L147 22 Q151 21 155 22 L165 14 L165 28 C169 33 170 40 167 45 C180 52 184 66 174 79 Z" />
+              <path id="cat-legs" d="M134 79 C134 72 139 68 145 69 M168 79 C168 72 163 68 157 69 M151 49 V58" />
+              <path id="tail" d="M172 78 C190 82 204 76 206 64 C208 54 203 46 196 48" />
+            </g>
+          </svg>
+          <span class="nxs-label tag">Al bar</span>
+        </div>
+
+        <!-- Display 2: the output in eight octave bands, and the stereo correlation. -->
+        <div class="nxs-panel nxs-display stage spectrum-stage">
+          <span class="nxs-label tag">Spectrum</span>
+          <div class="bars" id="bands"></div>
+          <div class="correlation" aria-label="Stereo correlation">
+            <span class="nxs-label">Corr</span>
+            <span class="value" id="correlation" data-layout-text>+0.00</span>
+            <div class="scale"><div class="needle" id="needle"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="row">
+        <div class="nxs-panel group osc grow">
+          <div class="group-head"><span class="nxs-label">Osc</span><div data-nxs-choice="2"></div></div>
+          <div class="knobs">
+            <div data-nxs-knob="3" data-nxs-size="small" data-nxs-label="Width"></div>
+            <div data-nxs-knob="4" data-nxs-size="small"></div>
+            <div data-nxs-knob="5" data-nxs-size="small"></div>
+            <div data-nxs-knob="38" data-nxs-size="small"></div>
+            <div data-nxs-knob="6" data-nxs-size="small"></div>
+            <div data-nxs-knob="7" data-nxs-size="small"></div>
+            <div data-nxs-knob="8" data-nxs-size="small"></div>
+          </div>
+        </div>
+        <div class="nxs-panel group filter">
+          <div class="group-head"><span class="nxs-label">Filter · 24 dB</span></div>
+          <div class="knobs">
+            <div data-nxs-knob="9" data-nxs-size="small"></div>
+            <div data-nxs-knob="10" data-nxs-size="small" data-nxs-label="Reso"></div>
+            <div data-nxs-knob="12" data-nxs-size="small" data-nxs-label="Key"></div>
+            <div data-nxs-knob="13" data-nxs-size="small" data-nxs-label="Vel"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="row">
+        <div class="nxs-panel fenv wide">
+          <div data-nxs-envelope="29"></div>
+          <div class="range" data-nxs-knob="11" data-nxs-size="mini" data-nxs-label="Range"></div>
+        </div>
+        <div class="nxs-panel grow" data-nxs-envelope="20"></div>
+      </section>
+
+      <section class="row">
+        <!-- The LFO (the kit's block: its wave, Rate, Sync, Retrig) and where it goes. -->
+        <div class="nxs-panel lfo-panel lfo grow">
+          <div data-nxs-lfo="39" data-nxs-layout="row"></div>
+          <div class="depths">
+            <div data-nxs-knob="15" data-nxs-size="mini"></div>
+            <div data-nxs-knob="16" data-nxs-size="mini" data-nxs-label="Filter"></div>
+            <div data-nxs-knob="17" data-nxs-size="mini" data-nxs-label="Wiggle"></div>
+          </div>
+        </div>
+        <div class="nxs-panel group fx">
+          <div class="group-head"><span class="nxs-label">Chorus · Crema</span></div>
+          <div class="knobs">
+            <div data-nxs-choice="18"></div>
+            <div data-nxs-knob="19" data-nxs-size="small"></div>
+          </div>
+        </div>
+        <div class="nxs-panel group out">
+          <div class="group-head"><span class="nxs-label">Output</span></div>
+          <div class="knobs">
+            <div data-nxs-knob="0" data-nxs-size="small"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      NXS.mount()
+
+      // ---------- Presets ----------
+      // The .fmx format has no presets, so each one is a set of param values (from
+      // plugin.json), sent as one edit per param when picked. Volume stays as it is.
+      const presetChoice = document.querySelector('[data-nxs-choice="1"]')
+      presetChoice.addEventListener("click", (event) => {
+        const button = event.target.closest("button")
+        const index = [...presetChoice.children].indexOf(button)
+        const preset = NXS.plugin.presets[index]
+        if (!preset) return
+        for (const spec of NXS.plugin.params) {
+          if (spec.name === "Volume" || spec.name === "Preset") continue
+          const value = preset.values[spec.name] ?? spec.default
+          NXS.param(spec.id).set(NXS.toNormalized(spec, value))
+        }
+      })
+
+      // ---------- Meters and displays ----------
+      // Everything below redraws only when a buffer value changes. The DSP snaps its
+      // meters to exact zero in silence, so then nothing moves at all.
+      const $ = (id) => document.getElementById(id)
+      const dbScale = (amplitude, floor) => {
+        if (amplitude <= 0) return 0
+        return Math.min(1, Math.max(0, (20 * Math.log10(amplitude) - floor) / -floor))
+      }
+
+      const BANDS = ["63", "125", "250", "500", "1k", "2k", "4k", "8k"]
+      const bandFills = BANDS.map((label) => {
+        const band = Object.assign(document.createElement("div"), { className: "band" })
+        const fill = Object.assign(document.createElement("div"), { className: "fill" })
+        const hz = Object.assign(document.createElement("span"), { className: "hz", textContent: label })
+        band.append(fill, hz)
+        $("bands").append(band)
+        return fill
+      })
+
+      let lastSpectrum = []
+      NXS.onBuffer("spectrum", (bands) => {
+        bands.forEach((rms, i) => {
+          if (rms === lastSpectrum[i]) return
+          // A full-scale sine has an RMS of 1/√2; show −72..0 dBFS.
+          bandFills[i].style.transform = `scaleY(${dbScale(rms * Math.SQRT2, -72).toFixed(3)})`
+        })
+        lastSpectrum = bands
+      })
+
+      // The tail leaves the body along the floor, rises and curls back at the tip. A
+      // swing s (−1..1) bends it: the rise leans and the curl follows further, so it
+      // sways from the root like a tail rather than turning like a lever.
+      const tail = $("tail")
+      const drawTail = (s) => {
+        const f = (x) => x.toFixed(1)
+        const lift = Math.abs(s)
+        tail.setAttribute(
+          "d",
+          `M172 78 C190 82 ${f(204 + 3 * s)} 76 ${f(206 + 8 * s)} ${f(64 - lift)} ` +
+            `C${f(208 + 13 * s)} ${f(54 - 2 * lift)} ${f(203 + 17 * s)} 46 ${f(196 + 19 * s)} 48`,
+        )
+      }
+
+      const ripples = [...document.querySelectorAll("#ripples ellipse")]
+      let last = []
+      NXS.onBuffer("telemetry", (t) => {
+        const changed = (i) => t[i] !== last[i]
+        const [voices, peakL, peakR, rms, correlation, lfo, sounding, wiggle, seconds] = t
+
+        if (changed(0)) $("voices").textContent = `${voices} / 6`
+        if (changed(1)) $("peak-l").style.transform = `scaleY(${dbScale(peakL, -60).toFixed(3)})`
+        if (changed(2)) $("peak-r").style.transform = `scaleY(${dbScale(peakR, -60).toFixed(3)})`
+        if (changed(4)) {
+          const sign = correlation < -0.005 ? "−" : "+"
+          $("correlation").textContent = `${sign}${Math.abs(correlation).toFixed(2)}`
+          $("needle").style.left = `${50 + 50 * correlation}%`
+        }
+
+        // The tail follows what the LFO puts out (any shape, after its delay and
+        // fade-in), as far as Tail Wiggle says, and rests when nothing sounds.
+        if (changed(5) || changed(6) || changed(7)) {
+          drawTail(sounding ? lfo * wiggle : 0)
+        }
+
+        // Three rings spread out from the middle of the cup; how visible they are
+        // follows the output level. Time only moves while a voice sounds.
+        if (changed(3) || changed(8)) {
+          const level = dbScale(rms, -54)
+          ripples.forEach((ring, k) => {
+            const age = (seconds * 0.9 + k / 3) % 1
+            ring.setAttribute("rx", (4 + 20 * age).toFixed(1))
+            ring.setAttribute("ry", (0.7 + 2.7 * age).toFixed(1))
+            ring.setAttribute("opacity", ((1 - age) * level).toFixed(3))
+          })
+        }
+        last = t
+      })
+    </script>
+  </body>
+</html>

@@ -28,7 +28,8 @@ pack: wasm ## Pack dist/<plugin>.fmx files
 validate: pack ## Check dist/*.fmx against the common upload rules
 	node scripts/vendor/validate.mjs $(wildcard dist/*.fmx)
 
-test: test-native test-plugins ## Run every test
+test: test-native test-plugins ## Run every test, then print the measured budgets
+	node -e "const fs=require('fs'),d='target/budgets';if(fs.existsSync(d))for(const f of fs.readdirSync(d).sort())process.stdout.write(fs.readFileSync(d+'/'+f,'utf8'))"
 
 test-native: ## Unit tests of the Rust crates, on this machine
 	cargo test --workspace

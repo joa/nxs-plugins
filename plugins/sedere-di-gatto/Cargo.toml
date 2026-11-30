@@ -1,0 +1,18 @@
+[package]
+name = "nxs-sedere-di-gatto"
+description = "Sedere di Gatto: a 6-voice polysynth for Italo-disco stabs and prog pads (PolyBLEP, supersaw, 4-pole lowpass, Juno-style chorus)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# rlib too, so the native budget tests in tests/ can drive the engine directly.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true
