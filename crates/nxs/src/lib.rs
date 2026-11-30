@@ -12,11 +12,13 @@ mod buffers;
 pub mod envelope;
 mod exports;
 mod host;
+pub mod lfo;
 mod state;
 
 pub use buffers::{Scope, SharedBuffer};
-pub use envelope::EnvelopeParams;
+pub use envelope::{EnvelopeParams, EnvelopeView};
 pub use host::{Audio, Host, Transport};
+pub use lfo::{LfoParams, LfoSettings, LfoView};
 pub use state::State;
 
 #[doc(hidden)]

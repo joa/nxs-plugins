@@ -17,10 +17,16 @@
 //!
 //! Keeping separate params for synced times means switching Sync on and off never
 //! loses either setting.
+//!
+//! A block with `"loop": true` in `plugin.json` has a ninth param, Loop (+8: 0 = off,
+//! 1 = on), read by [`EnvelopeParams::looping`].
+//!
+//! [`EnvelopeView`] shows the voices to the UI: the kit's envelope draws a marker on
+//! the curve for every sounding voice, where it is right now.
 
-use nxs_dsp::AdsrSettings;
+use nxs_dsp::{Adsr, AdsrSettings, Envelope};
 
-use crate::Host;
+use crate::{Host, SharedBuffer};
 
 pub const ATTACK: u32 = 0;
 pub const DECAY: u32 = 1;
@@ -30,7 +36,9 @@ pub const SYNC: u32 = 4;
 pub const ATTACK_SYNC: u32 = 5;
 pub const DECAY_SYNC: u32 = 6;
 pub const RELEASE_SYNC: u32 = 7;
-/// Params in the block.
+/// Only in a block with `"loop": true`.
+pub const LOOP: u32 = 8;
+/// Params in the block (one more, [`LOOP`], with `"loop": true`).
 pub const COUNT: u32 = 8;
 
 /// Note lengths for synced times, as (label, length in quarter notes).
@@ -61,17 +69,36 @@ pub const DIVISIONS: [(&str, f64); 17] = [
 #[derive(Clone, Copy, Debug)]
 pub struct EnvelopeParams {
     pub base: u32,
+    /// The block has a Loop param (`"loop": true` in `plugin.json`).
+    pub has_loop: bool,
 }
 
 impl EnvelopeParams {
     pub const fn at(base: u32) -> Self {
-        Self { base }
+        Self {
+            base,
+            has_loop: false,
+        }
+    }
+
+    /// The same block, with its Loop param at `base + 8`.
+    pub const fn looping(self) -> Self {
+        Self {
+            has_loop: true,
+            ..self
+        }
+    }
+
+    /// Ids the block takes: 8, or 9 with Loop.
+    pub const fn count(&self) -> u32 {
+        if self.has_loop { COUNT + 1 } else { COUNT }
     }
 
     /// The current settings, with synced times converted to seconds at the song tempo.
     pub fn read(&self, host: &Host, sample_rate: f32) -> AdsrSettings {
         let param = |offset: u32| host.param(self.base + offset);
         let sustain = param(SUSTAIN);
+        let looping = self.has_loop && param(LOOP) >= 0.5;
 
         if param(SYNC) < 0.5 {
             return AdsrSettings {
@@ -79,6 +106,7 @@ impl EnvelopeParams {
                 decay: param(DECAY),
                 sustain,
                 release: param(RELEASE),
+                looping,
             };
         }
 
@@ -92,6 +120,43 @@ impl EnvelopeParams {
             decay: synced(DECAY_SYNC),
             sustain,
             release: synced(RELEASE_SYNC),
+            looping,
+        }
+    }
+}
+
+/// Floats per voice in an [`EnvelopeView`]: stage (0 idle, 1 A, 2 D, 3 S, 4 R),
+/// progress through it (0..1) and level (0..1).
+pub const VIEW_FLOATS: usize = 3;
+
+/// The exposed buffer `env-<base>` that lets the kit's envelope show where each voice
+/// is on its curve. One slot per voice; an idle slot is all zeros, so in silence the
+/// buffer stops changing and the UI with it.
+pub struct EnvelopeView {
+    buffer: SharedBuffer,
+}
+
+impl EnvelopeView {
+    /// Call in `Plugin::new` (the host only takes buffers during `init`).
+    pub fn new(params: EnvelopeParams, voices: usize) -> Self {
+        let name = format!("env-{}", params.base);
+        Self {
+            buffer: SharedBuffer::expose(&name, voices * VIEW_FLOATS).0,
+        }
+    }
+
+    /// Shows voice `slot` (call for every slot, sounding or not, once per block or
+    /// control chunk).
+    pub fn show(&mut self, slot: usize, envelope: &Envelope, adsr: &Adsr) {
+        let at = slot * VIEW_FLOATS;
+        if let Some(view) = self.buffer.as_mut_slice().get_mut(at..at + VIEW_FLOATS) {
+            if envelope.is_active() {
+                view[0] = envelope.stage().index() as f32;
+                view[1] = envelope.progress(adsr);
+                view[2] = envelope.level();
+            } else {
+                view.fill(0.0);
+            }
         }
     }
 }
