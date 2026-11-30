@@ -1,0 +1,85 @@
+/*
+ * Theme: cat-a-pult. Brutal tech: blackened gunmetal plates under a forge glow,
+ * condensed uppercase type, and heat for light. Each band has its own heat: Low burns
+ * ember red, Mid orange, High white-hot yellow; its knobs and its share of the
+ * display use it.
+ *
+ * Colours live in custom properties. The decoration only restyles the kit's pieces:
+ * knob caps are dark steel with a hot LED ring, the title is stencilled, and a strip
+ * of hazard stripes runs along the floor.
+ */
+
+:root {
+  --nxs-bg: #0b0a0c;
+  --nxs-surface: #151317;
+  --nxs-surface-raised: #221f25;
+  --nxs-line: rgb(255 255 255 / 0.07);
+
+  --nxs-ink: #f4eee8;
+  --nxs-ink-dim: #93898f;
+
+  --nxs-accent: #ff7a1a; /* forge orange */
+  --nxs-accent-2: #ffd23f; /* white-hot */
+  --nxs-track: #2a252b;
+
+  --nxs-cap-light: #5a525a;
+  --nxs-cap-dark: #151216;
+  --nxs-highlight: rgb(255 236 220 / 0.1);
+  --nxs-shadow: rgb(0 0 0 / 0.65);
+  --nxs-glass: rgb(255 210 170 / 0.06);
+
+  --nxs-radius: 10px;
+  --nxs-radius-small: 6px;
+  --nxs-font-display: "Bahnschrift", "Eurostile", "DIN Condensed", "Arial Narrow", system-ui, sans-serif;
+
+  --nxs-display-bg: #070607;
+  --nxs-display-tint: color-mix(in srgb, var(--nxs-accent) 10%, transparent);
+  --nxs-scanline: rgb(0 0 0 / 0.22);
+
+  /* The bands' heat. */
+  --cp-low: #ff3340;
+  --cp-mid: #ff7a1a;
+  --cp-high: #ffd23f;
+}
+
+/* A forge glow from below, and the floor's hazard stripes. */
+.nxs-theme-cat-a-pult {
+  background:
+    radial-gradient(70% 45% at 50% 105%, color-mix(in srgb, var(--cp-mid) 14%, transparent), transparent 70%),
+    radial-gradient(50% 40% at 0% 0%, color-mix(in srgb, var(--cp-low) 7%, transparent), transparent 70%),
+    var(--nxs-bg);
+}
+
+.nxs-theme-cat-a-pult::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--cp-mid) 55%, transparent) 0 10px, transparent 10px 20px);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.nxs-theme-cat-a-pult .nxs-title {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 800;
+  background: linear-gradient(90deg, var(--cp-low), var(--cp-mid) 55%, var(--cp-high));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.nxs-theme-cat-a-pult .nxs-knob .name,
+.nxs-theme-cat-a-pult .nxs-label {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-family: var(--nxs-font-display);
+}
+
+/* The LED ring glows a little, like hot metal. */
+.nxs-theme-cat-a-pult .nxs-knob .value {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--knob-color) 70%, transparent));
+}

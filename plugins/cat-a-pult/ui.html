@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=800, height=600" />
+    <title>Cat-a-pult</title>
+    <!-- @nxs-kit -->
+    <style>
+      /*
+       * Layout, top to bottom:
+       *   header   logo, name, presets
+       *   scope    In meter and Mix | the band rings | Out meter and Output
+       *   bands    Low | split | Mid | split | High: each column its type, level,
+       *            Drive, Gain and Tone; the split knobs sit between the columns
+       *            they divide.
+       * Every box has a fixed size, so nothing can move when a value does.
+       */
+      .nxs-plugin {
+        gap: 14px;
+        padding: 14px 32px 16px;
+      }
+      .nxs-header .spacer {
+        flex: 1;
+      }
+      .scope {
+        display: grid;
+        grid-template-columns: 88px 1fr 88px;
+        gap: 16px;
+        height: 178px;
+        flex: none;
+      }
+      .side {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+      }
+      /* In and Out: one glass strip each, the level as a bar, the peak as a line. */
+      .io-meter {
+        width: 64px;
+        height: 92px;
+        padding: 8px 10px 6px;
+        display: grid;
+        grid-template-rows: 1fr auto;
+        gap: 4px;
+        border-radius: var(--nxs-radius-small);
+      }
+      .io-meter .well,
+      .band-meter .well {
+        position: relative;
+        overflow: hidden;
+        background: rgb(255 255 255 / 0.04);
+        border-radius: 2px;
+      }
+      .io-meter .fill,
+      .band-meter .fill {
+        position: absolute;
+        background: linear-gradient(0deg, var(--cp-low), var(--cp-mid) 60%, var(--cp-high));
+        opacity: 0.85;
+      }
+      .io-meter .fill {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 100%;
+        transform-origin: bottom;
+        transform: scaleY(0);
+      }
+      .io-meter .hold {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 2px;
+        bottom: 0;
+        background: var(--nxs-ink);
+      }
+      .meter-text {
+        font: 600 14px/18px var(--nxs-font-mono);
+        height: 18px;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+        color: var(--nxs-ink);
+        white-space: nowrap;
+      }
+      .meter-name {
+        font: 700 13px/1 var(--nxs-font-display);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--nxs-ink-dim);
+      }
+      .rings {
+        position: relative;
+        border-radius: var(--nxs-radius);
+      }
+      .rings canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .legend {
+        position: absolute;
+        left: 18px;
+        top: 16px;
+        display: grid;
+        gap: 6px;
+        font: 700 13px/1 var(--nxs-font-display);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--nxs-ink-dim);
+        z-index: 1;
+      }
+      .readouts {
+        position: absolute;
+        right: 18px;
+        top: 16px;
+        display: grid;
+        justify-items: end;
+        gap: 4px;
+        z-index: 1;
+      }
+      .readouts .meter-text {
+        width: 88px;
+        text-align: right;
+        margin-bottom: 8px;
+      }
+      .legend span::before {
+        content: "";
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 8px;
+        border-radius: 50%;
+        background: var(--dot);
+        vertical-align: -1px;
+      }
+      .legend .dry::before {
+        background: transparent;
+        border: 1.5px solid rgb(244 238 232 / 0.55);
+        box-sizing: border-box;
+      }
+
+      .bands {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 72px 1fr 72px 1fr;
+        align-items: stretch;
+      }
+      .split {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .band {
+        padding: 10px 12px 6px;
+        display: grid;
+        grid-template-rows: auto auto 1fr auto;
+        justify-items: center;
+        gap: 6px;
+      }
+      .band-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+      }
+      /* The type picker: the face only (a click opens the grid); there is no room
+         for arrows beside the band's name. */
+      .band .nxs-menu-step {
+        display: none;
+      }
+      /* The grid of types: one column of five, opening over the column below (the
+         panel lets it out; four across would be wider than a column). */
+      .band.nxs-panel {
+        overflow: visible;
+      }
+      .band .nxs-menu-grid {
+        grid-template-columns: 1fr;
+        min-width: 148px;
+      }
+      .band .nxs-menu-grid button {
+        font: 700 17px/1.2 var(--nxs-font-display);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .band-name {
+        font: 800 18px/1 var(--nxs-font-display);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+      }
+      .band .nxs-menu-face {
+        font: 700 17px/1.2 var(--nxs-font-display);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--nxs-ink);
+        min-width: 112px;
+      }
+      /* The band's output level: a horizontal glass strip. */
+      .band-meter {
+        width: 100%;
+        height: 18px;
+        padding: 4px 6px;
+        display: grid;
+        border-radius: 6px;
+      }
+      .band-meter .fill {
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 100%;
+        transform-origin: left;
+        transform: scaleX(0);
+        background: var(--heat);
+      }
+      .band-meter .hold {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        left: 0;
+        background: var(--nxs-ink);
+      }
+      .band-knobs {
+        display: flex;
+        justify-content: space-between;
+        width: 100%;
+      }
+      .low { --knob-color: var(--cp-low); --heat: var(--cp-low); }
+      .mid { --knob-color: var(--cp-mid); --heat: var(--cp-mid); }
+      .high { --knob-color: var(--cp-high); --heat: var(--cp-high); }
+      .band-name { color: var(--heat); }
+    </style>
+  </head>
+  <body>
+    <main class="nxs-plugin">
+      <header class="nxs-header">
+        <!-- Logo: the packer inlines icon.svg here (the cat and its catapult). -->
+        <!-- @nxs-icon -->
+        <h1 class="nxs-title" data-nxs-text="name"></h1>
+        <span class="spacer"></span>
+        <div data-nxs-menu="16"></div>
+      </header>
+
+      <section class="scope">
+        <div class="side">
+          <div class="nxs-display io-meter" id="in-meter">
+            <div class="well"><div class="fill"></div><div class="hold"></div></div>
+            <div class="meter-text" data-layout-text>-∞</div>
+          </div>
+          <span class="meter-name">In</span>
+          <div data-nxs-knob="14" data-nxs-size="small"></div>
+        </div>
+        <div class="nxs-display rings">
+          <div class="legend">
+            <span style="--dot: var(--cp-low)">Low</span>
+            <span style="--dot: var(--cp-mid)">Mid</span>
+            <span style="--dot: var(--cp-high)">High</span>
+            <span class="dry">Dry</span>
+          </div>
+          <div class="readouts">
+            <span class="meter-name">Level match</span>
+            <span class="meter-text" id="match" data-layout-text>0.0 dB</span>
+            <span class="meter-name">Window</span>
+            <span class="meter-text" data-layout-text>1 bar</span>
+          </div>
+          <canvas id="rings"></canvas>
+        </div>
+        <div class="side">
+          <div class="nxs-display io-meter" id="out-meter">
+            <div class="well"><div class="fill"></div><div class="hold"></div></div>
+            <div class="meter-text" data-layout-text>-∞</div>
+          </div>
+          <span class="meter-name">Out</span>
+          <div data-nxs-knob="15" data-nxs-size="small"></div>
+        </div>
+      </section>
+
+      <section class="bands">
+        <div class="nxs-panel band low">
+          <div class="band-head"><span class="band-name">Low</span><div data-nxs-menu="2"></div></div>
+          <div class="nxs-display band-meter"><div class="well"><div class="fill"></div><div class="hold"></div></div></div>
+          <div data-nxs-knob="4" data-nxs-label="Drive"></div>
+          <div class="band-knobs">
+            <div data-nxs-knob="3" data-nxs-size="small" data-nxs-label="Gain"></div>
+            <div data-nxs-knob="5" data-nxs-size="small" data-nxs-label="Tone"></div>
+          </div>
+        </div>
+        <div class="split"><div data-nxs-knob="0" data-nxs-size="small" data-nxs-label="Split"></div></div>
+        <div class="nxs-panel band mid">
+          <div class="band-head"><span class="band-name">Mid</span><div data-nxs-menu="6"></div></div>
+          <div class="nxs-display band-meter"><div class="well"><div class="fill"></div><div class="hold"></div></div></div>
+          <div data-nxs-knob="8" data-nxs-label="Drive"></div>
+          <div class="band-knobs">
+            <div data-nxs-knob="7" data-nxs-size="small" data-nxs-label="Gain"></div>
+            <div data-nxs-knob="9" data-nxs-size="small" data-nxs-label="Tone"></div>
+          </div>
+        </div>
+        <div class="split"><div data-nxs-knob="1" data-nxs-size="small" data-nxs-label="Split"></div></div>
+        <div class="nxs-panel band high">
+          <div class="band-head"><span class="band-name">High</span><div data-nxs-menu="10"></div></div>
+          <div class="nxs-display band-meter"><div class="well"><div class="fill"></div><div class="hold"></div></div></div>
+          <div data-nxs-knob="12" data-nxs-label="Drive"></div>
+          <div class="band-knobs">
+            <div data-nxs-knob="11" data-nxs-size="small" data-nxs-label="Gain"></div>
+            <div data-nxs-knob="13" data-nxs-size="small" data-nxs-label="Tone"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      NXS.mount()
+
+      // ---------- Presets ----------
+      // A pick in the menu (a click, a key) arms `picking` for two seconds; the
+      // Preset param's own change then applies the preset as one edit per param.
+      // Changes from elsewhere (undo, automation) only change the name shown.
+      const presetParam = NXS.param(16)
+      const presetMenu = document.querySelector('[data-nxs-menu="16"]')
+      let picking = -Infinity
+      let shown = Math.round(presetParam.plain)
+      for (const type of ["pointerdown", "keydown"]) {
+        presetMenu.addEventListener(type, () => (picking = performance.now()), true)
+      }
+      presetParam.onChange((p) => {
+        const index = Math.round(p.plain)
+        if (index === shown) return
+        shown = index
+        if (performance.now() - picking > 2000) return
+        picking = -Infinity
+        const preset = NXS.plugin.presets[index]
+        if (!preset) return
+        for (const spec of NXS.plugin.params) {
+          if (spec.name === "Preset") continue
+          const value = preset.values[spec.name] ?? spec.default
+          NXS.param(spec.id).set(NXS.toNormalized(spec, value))
+        }
+      })
+
+      // ---------- Meters ----------
+      // Linear amplitudes from the DSP (peak with a falling hold, level as RMS × √2),
+      // shown from −48 to +6 dBFS. The DSP snaps them to exact zero in silence, so
+      // nothing redraws then.
+      const FLOOR = -48
+      const TOP = 6
+      const toDb = (a) => (a > 0 ? 20 * Math.log10(a) : -Infinity)
+      const place = (a) => Math.min(1, Math.max(0, (toDb(a) - FLOOR) / (TOP - FLOOR)))
+      const ioMeter = (id) => {
+        const root = document.getElementById(id)
+        const fill = root.querySelector(".fill")
+        const hold = root.querySelector(".hold")
+        const text = root.querySelector(".meter-text")
+        const height = () => root.querySelector(".well").clientHeight
+        return (peak, level) => {
+          fill.style.transform = `scaleY(${place(level)})`
+          hold.style.transform = `translateY(${-place(peak) * (height() - 2)}px)`
+          const db = toDb(peak)
+          text.textContent = db === -Infinity ? "-∞" : db.toFixed(1)
+        }
+      }
+      const matchText = document.getElementById("match")
+      const inMeter = ioMeter("in-meter")
+      const outMeter = ioMeter("out-meter")
+      const bandMeters = [...document.querySelectorAll(".band-meter")].map((root) => {
+        const fill = root.querySelector(".fill")
+        const hold = root.querySelector(".hold")
+        const width = () => root.querySelector(".well").clientWidth
+        return (peak, level) => {
+          fill.style.transform = `scaleX(${place(level)})`
+          hold.style.transform = `translateX(${place(peak) * (width() - 2)}px)`
+        }
+      })
+      let lastMeters = []
+      let lastRings = null
+      let head = -1
+      NXS.onBuffer("meters", (m) => {
+        if (m.length === lastMeters.length && m.every((v, i) => v === lastMeters[i])) return
+        lastMeters = Array.from(m)
+        inMeter(m[0], m[1])
+        outMeter(m[2], m[3])
+        bandMeters.forEach((set, b) => set(m[4 + 2 * b], m[5 + 2 * b]))
+        matchText.textContent = `${m[11] >= 0 ? "+" : "−"}${Math.abs(m[11]).toFixed(1)} dB`
+        if (m[10] !== head) {
+          head = m[10]
+          if (lastRings) draw(lastRings)
+        }
+      })
+
+      // ---------- Rings ----------
+      // One bar around the circle, 12 o'clock is the downbeat; a ring per band, low
+      // inside. Each band's output is filled in its heat, its input drawn over it as
+      // a pale outline, so both stay visible. The DSP fades every slot towards its
+      // ring behind the write head; each ring is scaled to its own loudest slot.
+      const canvas = document.getElementById("rings")
+      const ctx = canvas.getContext("2d")
+      const scale = window.devicePixelRatio || 1
+      const box = canvas.getBoundingClientRect()
+      const W = box.width
+      const H = box.height
+      canvas.width = Math.round(W * scale)
+      canvas.height = Math.round(H * scale)
+      ctx.scale(scale, scale)
+      const CX = W / 2
+      const CY = H / 2
+      const RINGS = [30, 52, 74]
+      const SWING = 10
+      const styles = getComputedStyle(document.body)
+      const heat = ["--cp-low", "--cp-mid", "--cp-high"].map((v) => styles.getPropertyValue(v).trim())
+      const N = 128
+      const angle = (i) => -Math.PI / 2 + (2 * Math.PI * i) / N
+      const at = (r, i) => [CX + r * Math.cos(angle(i)), CY + r * Math.sin(angle(i))]
+
+      function band(base, min, max, gain) {
+        const path = new Path2D()
+        const r = (v) => base + SWING * Math.max(-1, Math.min(1, v * gain))
+        for (let i = 0; i <= N; i++) path[i ? "lineTo" : "moveTo"](...at(r(max[i % N]), i))
+        for (let i = N; i >= 0; i--) path.lineTo(...at(r(min[i % N]), i))
+        path.closePath()
+        return path
+      }
+
+      function draw(rings) {
+        ctx.clearRect(0, 0, W, H)
+        // Beats.
+        for (let beat = 0; beat < 4; beat++) {
+          const a = -Math.PI / 2 + (beat * Math.PI) / 2
+          ctx.beginPath()
+          ctx.moveTo(CX + 18 * Math.cos(a), CY + 18 * Math.sin(a))
+          ctx.lineTo(CX + 86 * Math.cos(a), CY + 86 * Math.sin(a))
+          ctx.strokeStyle = beat === 0 ? "rgb(255 236 220 / 0.3)" : "rgb(255 236 220 / 0.1)"
+          ctx.lineWidth = 1
+          ctx.stroke()
+        }
+        for (let b = 0; b < 3; b++) {
+          const row = (k) => rings.slice((b * 4 + k) * N, (b * 4 + k + 1) * N)
+          const [dryMin, dryMax, wetMin, wetMax] = [0, 1, 2, 3].map(row)
+          let peak = 0
+          for (let k = b * 4 * N; k < (b + 1) * 4 * N; k++) peak = Math.max(peak, Math.abs(rings[k]))
+          const gain = 1 / Math.max(peak, 0.02)
+          ctx.beginPath()
+          ctx.arc(CX, CY, RINGS[b], 0, 2 * Math.PI)
+          ctx.strokeStyle = "rgb(255 236 220 / 0.12)"
+          ctx.lineWidth = 1
+          ctx.stroke()
+          ctx.globalAlpha = 0.9
+          ctx.fillStyle = heat[b]
+          ctx.fill(band(RINGS[b], wetMin, wetMax, gain))
+          ctx.globalAlpha = 1
+          ctx.strokeStyle = "rgb(244 238 232 / 0.5)"
+          ctx.lineWidth = 1.25
+          ctx.stroke(band(RINGS[b], dryMin, dryMax, gain))
+        }
+        // The write head.
+        if (head >= 0 && rings.some((v) => v !== 0)) {
+          const a = -Math.PI / 2 + 2 * Math.PI * head
+          ctx.beginPath()
+          ctx.moveTo(CX + 18 * Math.cos(a), CY + 18 * Math.sin(a))
+          ctx.lineTo(CX + 86 * Math.cos(a), CY + 86 * Math.sin(a))
+          ctx.strokeStyle = "rgb(255 236 220 / 0.7)"
+          ctx.lineWidth = 1.5
+          ctx.stroke()
+        }
+      }
+
+      NXS.onBuffer("rings", (data) => {
+        if (lastRings && lastRings.length === data.length && lastRings.every((v, i) => v === data[i])) return
+        lastRings = Array.from(data)
+        draw(lastRings)
+      })
+      draw(new Array(3 * 4 * N).fill(0))
+    </script>
+  </body>
+</html>
