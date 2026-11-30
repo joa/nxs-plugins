@@ -128,6 +128,13 @@ from its setting to that value, and a dot at the end.
 - Anything that shows data and takes no input (meters, scopes, spectra, pictures that
   move with the sound) sits in a `.nxs-display`: the kit's glass, with bezel, scanlines
   and reflection, so it never reads as a control.
+- Nothing jumps. No control, panel or text may move or change size when a value, a
+  mode (Sync, Loop, a tab) or a preset changes. Reserve room for the widest content
+  (knob readouts already do), and swap alternatives in place: stack them in one grid
+  cell and hide the unused one with `visibility`, never `display: none`, beside other
+  controls. The kit's free and synced knobs work this way (`.nxs-sync-slot`).
+  `scripts/ui-layout-check.js` reports anything that moves between value extremes and
+  Sync states.
 - Nothing animates while nothing changes. No idle `requestAnimationFrame` loops. Redraw on
   param changes and buffer arrivals only.
 - Drags: `begin()` → `set()`… → `end()` (one undo step). Wheel, keys and double-click

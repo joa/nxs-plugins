@@ -6,7 +6,9 @@
 //   - two knobs' texts closer than 6 px (they read as one),
 //   - a choice segment, or any element marked `data-layout-text` (readouts the page
 //     fills itself), whose text is wider or taller than its box, or that sits outside
-//     its panel or the page.
+//     its panel or the page,
+//   - a control or panel that moves or changes size between any two of those states
+//     (no UI element may jump: AGENTS.md).
 // It prints { ok: true } when the layout holds at every extreme.
 ;(() => {
   const MIN_TEXT_GAP = 6
@@ -18,13 +20,29 @@
   const inside = (a, b) => a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5
   const ids = (window.NXS_PLUGIN?.params ?? []).map((p) => p.id)
   const envelopes = (window.NXS_PLUGIN?.envelopes ?? []).map((e) => e.base)
+  const lfos = (window.NXS_PLUGIN?.lfos ?? []).map((l) => l.base)
+  // Where each control and panel was in the first state, to compare the others with.
+  const STEADY = ".nxs-header, .nxs-panel, .nxs-display, .nxs-knob, .nxs-toggle, .nxs-choice, .nxs-tabs"
+  const placed = new Map()
   const problems = []
   for (const [label, n] of [["min", 0], ["mid", 0.37], ["max", 1]]) {
     for (const sync of [0, 1]) {
       for (const id of ids) window.SPVFD(id, n)
       for (const base of envelopes) window.SPVFD(base + 4, sync)
+      for (const base of lfos) window.SPVFD(base + 1, sync)
+      for (const el of document.querySelectorAll(STEADY)) {
+        if (!el.getClientRects().length) continue
+        const { left, top, width, height } = el.getBoundingClientRect()
+        const first = placed.get(el)
+        if (!first) placed.set(el, { left, top, width, height, state: `${label}/sync ${sync}` })
+        else if ([left - first.left, top - first.top, width - first.width, height - first.height].some((d) => Math.abs(d) > 0.5)) {
+          const what = el.querySelector(".name")?.textContent ?? el.className
+          problems.push(`${label}/sync ${sync}: ${what} moved or resized since ${first.state}`)
+        }
+      }
       const page = document.querySelector("main").getBoundingClientRect()
-      const knobs = [...document.querySelectorAll(".nxs-knob")].filter((k) => k.getClientRects().length)
+      // Shown knobs only: a free/synced pair shares one slot and hides one of the two.
+      const knobs = [...document.querySelectorAll(".nxs-knob")].filter((k) => k.getClientRects().length && getComputedStyle(k).visibility !== "hidden")
       const texts = []
       for (const k of knobs) {
         const box = k.getBoundingClientRect()

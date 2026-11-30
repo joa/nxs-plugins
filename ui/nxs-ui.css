@@ -572,17 +572,28 @@ body {
   gap: 6px;
 }
 
-/* Show either the free (seconds, Hz) or the synced (note length) knobs. */
+/* Show either the free (seconds, Hz) or the synced (note length) knob. Both sit in
+   one slot, stacked in the same grid cell, and the hidden one keeps its room
+   (visibility, not display), so switching Sync moves nothing. A hidden knob takes no
+   pointer or focus. */
+.nxs-sync-slot {
+  display: grid;
+}
+
+.nxs-sync-slot > * {
+  grid-area: 1 / 1;
+}
+
 .nxs-envelope [data-mode="sync"],
 .nxs-envelope.is-synced [data-mode="free"],
 .nxs-lfo [data-mode="sync"],
 .nxs-lfo.is-synced [data-mode="free"] {
-  display: none;
+  visibility: hidden;
 }
 
 .nxs-envelope.is-synced [data-mode="sync"],
 .nxs-lfo.is-synced [data-mode="sync"] {
-  display: flex;
+  visibility: visible;
 }
 
 .nxs-lfo {

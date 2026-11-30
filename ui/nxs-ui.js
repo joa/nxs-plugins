@@ -212,6 +212,18 @@
    * A knob. With `invert`, turning right *lowers* the value: for params whose plain
    * unit runs against their meaning (Rd, where low is tense, on a "Tenseness" knob).
    */
+  // A free knob (seconds, Hz) and the synced knob after it (note lengths) share one
+  // slot, as wide as the wider of the two. Sync only swaps which is visible, so the
+  // knobs beside them never move.
+  function pairSyncKnobs(row) {
+    for (const free of row.querySelectorAll(':scope > [data-mode="free"]')) {
+      const synced = free.nextElementSibling
+      const slot = Object.assign(document.createElement("div"), { className: "nxs-sync-slot" })
+      free.before(slot)
+      slot.append(free, synced)
+    }
+  }
+
   function knob(element, param, { label = param.spec.name, size, invert = false } = {}) {
     // Knob position (0 = fully left) for a normalized value, and back.
     const position = (n) => (invert ? 1 - n : n)
@@ -500,6 +512,7 @@
     add(ENV.sustain, "Sustain")
     add(ENV.release, "Release", "free")
     add(ENV.releaseSync, "Release", "sync")
+    pairSyncKnobs(knobs)
 
     // The curve shows data and takes no input, so it sits behind display glass.
     const screen = Object.assign(document.createElement("div"), { className: "nxs-display nxs-envelope-screen" })
@@ -717,6 +730,7 @@
         knob(holder, p(offset), { label: name, size: "mini" })
         row.append(holder)
       }
+      pairSyncKnobs(row)
       return row
     }
     const wave = Object.assign(document.createElement("div"), { className: "nxs-lfo-page" })
