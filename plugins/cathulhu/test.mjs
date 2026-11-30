@@ -51,7 +51,7 @@ test("parity: the wasm plays what learn.js's reference synth renders (within −
       const ratio = midiHz(key) / model.rootHz
       const values = Object.fromEntries(Object.entries(params).map(([k, v]) => [ID[k], v]))
       const wasm = await play(learned.bytes, key, 0.6, values)
-      const reference = L.render(model, { rate: RATE, ratio, seconds: 0.6, params: { follow: 0.5, ...params, hold: 0 } })
+      const reference = L.render(model, { rate: RATE, ratio, seconds: 0.6, params: { ...params, hold: 0 } })
       // Skip the shared ADSR's 1 ms attack, which the reference doesn't have.
       const from = Math.round(0.002 * RATE)
       const a = reference.subarray(from)
