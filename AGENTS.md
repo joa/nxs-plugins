@@ -39,12 +39,50 @@ must have an ADSR envelope, and it must be the shared one:
 - **Params:** add `"envelope": { "base": <first free id>, ...defaults }` to `plugin.json`.
   The packer expands it into eight params: Attack, Decay, Sustain, Release, Sync, and
   Attack/Decay/Release as note lengths (`scripts/envelope.mjs`). Don't declare them by hand.
+  A second envelope (a filter envelope, say) is another shared block: list them under
+  `"envelopes": [{ "base", "title", "prefix", ...defaults }, ...]` instead. The prefix
+  keeps param names unique ("Filter Attack"); the title heads the block in the UI.
+  `"loop": true` adds a ninth param, Loop (base+8): a held key cycles attack and decay.
+  Read it with `EnvelopeParams::at(base).looping()`.
 - **DSP:** read the block with `nxs::EnvelopeParams::at(base).read(host, sample_rate)`, once
   per block, into one shared `nxs_dsp::Adsr`. Give each voice an `nxs_dsp::Envelope`. With
   Sync on, times are note lengths at the song tempo; with Sync off, they are seconds.
-- **UI:** put `<div class="nxs-panel" data-nxs-envelope></div>` in `ui.html`. It draws the
-  curve, the four knobs and the Sync pill. Don't build a custom one; restyle it in the theme.
-- Allow for the block's 8 ids in `NUM_PARAMS` (`base + nxs::envelope::COUNT`).
+- **Show where the voices are.** Every envelope shows its stages and the sound moving
+  through them: expose an `nxs::EnvelopeView` (buffer `env-<base>`) in `new` and call
+  `show(slot, &envelope, &adsr)` for every voice slot once per block or control chunk.
+  The kit then lights the stage each voice is in and draws a marker where it is.
+- **UI:** put `<div class="nxs-panel" data-nxs-envelope></div>` in `ui.html` (with several
+  blocks, `data-nxs-envelope="<base>"`). It draws the curve, the four knobs and the Sync
+  (and Loop) pills. Don't build a custom one; restyle it in the theme.
+- Allow for each block's 8 (or 9) ids in `NUM_PARAMS`.
+
+### LFOs are shared blocks
+
+Every LFO is the shared block, so each one has Sync and Retrigger:
+
+- **Params:** list it under `"lfos": [{ "base", "title", "prefix", "rate", "min", "max",
+  "step", "rateSync", "shape", "delay", "fade", "phase", "smooth", "unipolar" }]`. The
+  packer (`scripts/lfo.mjs`) expands it into ten params: Rate (Hz), Sync, Rate (sync)
+  as a note length, Retrigger, Shape (triangle, sine, square, saw up, saw down, S&H),
+  Delay, Fade In, Phase, Smooth and Polarity.
+- **DSP:** read it with `nxs::LfoParams::at(base).read(host)`; run phases with
+  `nxs_dsp::lfo::Lfo` (`value(shape, phase_offset)`), and per voice an
+  `nxs_dsp::lfo::Onset` for Delay and Fade In; `LfoSettings::smoothing` and `polarise`
+  do the rest. Free running and synced, follow `LfoSettings::song_phase` while the
+  transport plays. With Retrigger, each voice runs its own phase from 0 at note-on.
+  Expose an `nxs::LfoView` (`lfo-<base>`) with each voice's phase and output.
+- **UI:** `<div data-nxs-lfo="<base>"></div>` has two tabs. Wave: the wave as it plays,
+  with a marker per voice, the shape buttons, Rate and Sync. More: Delay, Fade In,
+  Phase, Smooth, Retrig and Uni. Depth knobs are the plugin's own, beside it.
+- Nyan Vocalist's vibrato stays a plain vibrato by decision: its 4–7 Hz range comes from
+  the singing literature, and sync or other shapes would leave it.
+
+### Show modulation on the knob
+
+A param that an envelope or LFO moves (a cutoff, a pulse width) shows where it is right
+now: expose a buffer `modulation` of `[id, plain, id, plain, ...]` for the newest
+sounding voice (id −1 for an empty slot, all −1 in silence). The knob draws a thin arc
+from its setting to that value, and a dot at the end.
 
 ### DSP (Rust)
 
@@ -84,13 +122,28 @@ must have an ADSR envelope, and it must be the shared one:
 
 - One self-contained document: no external URLs, fonts or images (use inline SVG, `data:`).
 - Layout is 800×600 CSS px, shown at half size in Studio. Design at 2x (24px text reads as 12px).
+- The header is the same everywhere: an inline `<svg class="nxs-logo">` and the name
+  (`<h1 class="nxs-title" data-nxs-text="name">`), then any controls the plugin puts there.
+  One compact row (56 px); no tagline. The packer fails without a logo or with a tagline.
+- Anything that shows data and takes no input (meters, scopes, spectra, pictures that
+  move with the sound) sits in a `.nxs-display`: the kit's glass, with bezel, scanlines
+  and reflection, so it never reads as a control.
 - Nothing animates while nothing changes. No idle `requestAnimationFrame` loops. Redraw on
   param changes and buffer arrivals only.
 - Drags: `begin()` → `set()`… → `end()` (one undo step). Wheel, keys and double-click
   reset are single `set()` calls.
+- Knob sizes: default for a plugin's main controls, `data-nxs-size="small"` for dense
+  sections, and `"mini"` for the shared blocks (envelopes and LFOs use it themselves).
+  Those are generic pieces, so they stay compact; give knobs that belong with them (an
+  envelope's range, an LFO's depths) `"mini"` too.
 - Kit controls: `data-nxs-knob` (with `data-nxs-invert`, `data-nxs-label`),
-  `data-nxs-toggle`, `data-nxs-choice`, `data-nxs-envelope`, `data-nxs-scope`; custom
-  state through `NXS.state`.
+  `data-nxs-toggle`, `data-nxs-choice` (with `data-nxs-labels="A|B"` for short button
+  labels), `data-nxs-envelope`, `data-nxs-lfo` (both with `data-nxs-layout="row"` to put the
+  screen beside the knobs), `data-nxs-scope`; custom state through `NXS.state`.
+- Factory presets: the `.fmx` format has none. List them under `"presets"` in
+  `plugin.json` (`{ name, about, values: { "<param name>": plain } }`); the packer hands
+  them to the UI as `NXS.plugin.presets`, and the UI applies one as one `set()` per
+  param.
 - Exposed buffers: at most 16, 2048 floats in total per plugin.
 
 ## Workflow
