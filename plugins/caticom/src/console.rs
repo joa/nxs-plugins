@@ -813,21 +813,100 @@ impl Console {
                     emit(RIGHT, position, parts.right);
                 }
             });
-        } else if s.linear_mixer {
-            apu.run(until, |t, levels| {
-                let position = ((t - chunk_start) * per_cycle) as f32;
-                let parts = dac_parts(s, &levels);
-                emit(SHARED, position, parts.mono + parts.rest);
+        } else {
+            let (steps, last) = (&mut steps[SHARED], &mut last_out[SHARED]);
+            let mono = Mono {
+                kernel,
+                chunk_start,
+                per_cycle,
+                linear: s.linear_mixer,
+            };
+            mono.run(apu, until, steps, last);
+        }
+    }
+}
+
+/// The chip's one output into one step buffer: the path every voice takes without
+/// Pulse Split, and the one the differential test (`render_register_log`) plays
+/// register logs through.
+struct Mono<'a> {
+    kernel: &'a StepKernel,
+    /// The chunk's start in CPU cycles, and samples per CPU cycle.
+    chunk_start: f64,
+    per_cycle: f64,
+    linear: bool,
+}
+
+impl Mono<'_> {
+    fn run(&self, apu: &mut Apu, until: f64, steps: &mut StepBuffer, last: &mut f32) {
+        let mut emit = |t: f64, out: f32| {
+            let delta = out - *last;
+            if delta != 0.0 {
+                let position = ((t - self.chunk_start) * self.per_cycle) as f32;
+                steps.step(self.kernel, position, delta);
+                *last = out;
+            }
+        };
+        if self.linear {
+            // The mixer's linear approximation [Mixer] (departure).
+            apu.run(until, |t, l| {
+                emit(t, 0.00752 * (l[0] + l[1]) + 0.00851 * l[2] + 0.00494 * l[3]);
             });
         } else {
-            // The chip's one output: whole levels, so the DAC is two table lookups.
-            apu.run(until, |t, levels| {
-                let out = apu::PULSE_TABLE[(levels[0] + levels[1]) as usize] + tnd(&levels);
-                let position = ((t - chunk_start) * per_cycle) as f32;
-                emit(SHARED, position, out);
+            // Whole levels, so the non-linear DAC is two table lookups.
+            apu.run(until, |t, l| {
+                emit(t, apu::PULSE_TABLE[(l[0] + l[1]) as usize] + tnd(&l));
             });
         }
     }
+}
+
+/// Plays a register log through the shipped chip path (the 2A03, the DAC, the
+/// band-limited steps at twice `sample_rate`, the halfband decimator) and returns
+/// `seconds` of mono output at `sample_rate`. No console filters, no DC block: what
+/// the chip puts out. `log` is (CPU cycle, address, value), in time order.
+pub fn render_register_log(
+    log: &[(u64, u16, u8)],
+    seconds: f64,
+    sample_rate: f32,
+    linear: bool,
+) -> Vec<f32> {
+    use nxs_dsp::halfband::Decimator;
+    let kernel = StepKernel::new();
+    let chunk = 2 * crate::CONTROL;
+    let voice_rate = 2.0 * sample_rate as f64;
+    let per_cycle = voice_rate / CPU_HZ;
+    let mut apu = Apu::new();
+    let mut steps = StepBuffer::new(chunk);
+    let mut last = 0.0_f32;
+    let mut decimator = Decimator::new();
+    let mut hi = vec![0.0_f32; chunk];
+    let total = (seconds * sample_rate as f64) as usize;
+    let mut out = Vec::with_capacity(total);
+    let mut next = 0;
+    while out.len() < total {
+        let chunk_start = apu.now();
+        let end = chunk_start + chunk as f64 / per_cycle;
+        let mono = Mono {
+            kernel: &kernel,
+            chunk_start,
+            per_cycle,
+            linear,
+        };
+        while next < log.len() && (log[next].0 as f64) < end {
+            let (at, address, value) = log[next];
+            mono.run(&mut apu, at as f64, &mut steps, &mut last);
+            apu.write(address, value);
+            next += 1;
+        }
+        mono.run(&mut apu, end, &mut steps, &mut last);
+        steps.render(&mut hi);
+        for pair in hi.chunks(2) {
+            out.push(decimator.process(pair[0], pair[1]));
+        }
+    }
+    out.truncate(total);
+    out
 }
 
 #[cfg(test)]
