@@ -8,7 +8,7 @@ import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { gunzipSync } from "node:zlib"
 
-import { loadPlugin, peak } from "../../scripts/harness.mjs"
+import { cpuLimit, loadPlugin, peak, reportCpu } from "../../scripts/harness.mjs"
 
 const fmx = fileURLToPath(new URL("../../dist/caticom.fmx", import.meta.url))
 const manifest = JSON.parse(readFileSync(new URL("./plugin.json", import.meta.url), "utf8"))
@@ -99,7 +99,8 @@ async function measureCpu(values) {
 }
 
 test("CPU: 8 voices stay under the ceilings at block sizes 1 and 4096", async () => {
-  const lines = ["cpu (wasm in Node V8, % of real time at 48 kHz), 8 voices held"]
+  const title = "Caticom CPU (wasm in Node V8, % of real time at 48 kHz), 8 voices held"
+  const lines = []
   // No macros reach silence (the vol macro holds), every channel at full level.
   const all = { "P2 Level": 15, Triangle: 1, "Noise Level": 15, "Release": 2 }
   const cases = [
@@ -113,14 +114,15 @@ test("CPU: 8 voices stay under the ceilings at block sizes 1 and 4096", async ()
     const measured = await measureCpu(values)
     lines.push(`  ${name}`)
     for (const block of [4096, 1]) {
+      const limit = cpuLimit(ceiling[block])
       const missed = measured[block] >= CEILING[block] ? ` MISSED the ${CEILING[block]} % budget` : ""
-      lines.push(`    block ${block}: ${measured[block].toFixed(2)} % (ceiling ${ceiling[block]} %)${missed}`)
-      if (!(measured[block] < ceiling[block])) failures.push(`${name}, block ${block}: ${measured[block].toFixed(2)} %`)
+      lines.push(`    block ${block}: ${measured[block].toFixed(2)} % (ceiling ${ceiling[block]} %, limit here ${limit} %)${missed}`)
+      if (!(measured[block] < limit)) failures.push(`${name}, block ${block}: ${measured[block].toFixed(2)} %`)
     }
   }
-  console.log(lines.join("\n"))
+  reportCpu(title, lines)
   mkdirSync(budgets, { recursive: true })
-  writeFileSync(`${budgets}caticom-cpu.txt`, lines.join("\n") + "\n")
+  writeFileSync(`${budgets}caticom-cpu.txt`, [title, ...lines].join("\n") + "\n")
   assert.deepEqual(failures, [])
 })
 
