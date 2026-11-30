@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=800, height=600" />
+    <title>Boots &amp; Cats Machine</title>
+    <!-- @nxs-kit -->
+    <style>
+      /*
+       * Page: 800 × 600, designed at 2× (Studio shows it at half size).
+       *
+       *   header (56)
+       *   club display ─────────────── │ Groove | Shape (tabs)        170
+       *   BOOTS │ AND │ CATS  (voice panels, small knobs)              200
+       *   step grid: 3 lanes × 16                                      106
+       */
+      .nxs-plugin {
+        gap: 10px;
+        padding: 16px 24px;
+      }
+      .top {
+        display: grid;
+        grid-template-columns: 1fr 322px;
+        gap: 10px;
+        height: 170px;
+      }
+      .club {
+        display: grid;
+        place-items: center;
+        padding: 0;
+      }
+      /* Square pixels: the canvas is drawn at its own size and shown at exactly 5×. */
+      .club canvas {
+        width: 420px;
+        height: 160px;
+        image-rendering: pixelated;
+        display: block;
+      }
+      .side {
+        padding: 8px 12px 10px;
+      }
+      .groove {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .groove .knobs {
+        display: flex;
+        justify-content: space-between;
+      }
+      .side .nxs-envelope {
+        padding: 0;
+        background: none;
+        border: 0;
+        box-shadow: none;
+      }
+
+      .voices {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        height: 200px;
+      }
+      .voice {
+        display: grid;
+        grid-template-columns: 52px 1fr;
+        align-items: center;
+        padding: 10px 10px 10px 8px;
+      }
+      .voice .badge {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        color: var(--lane);
+      }
+      .voice .badge svg {
+        width: 40px;
+        height: 40px;
+        filter: drop-shadow(0 0 6px color-mix(in srgb, var(--lane) 60%, transparent));
+      }
+      .voice .badge span {
+        font: 700 17px/1 var(--nxs-font-display);
+        letter-spacing: 0.08em;
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+      }
+      .voice .knobs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        row-gap: 6px;
+        justify-items: center;
+      }
+      .voice .open {
+        grid-column: span 3;
+        justify-self: center;
+        align-self: center;
+      }
+
+      .steps {
+        height: 106px;
+        padding: 8px 14px;
+        display: grid;
+        grid-template-rows: repeat(3, 1fr);
+        gap: 4px;
+      }
+      .lane {
+        display: grid;
+        grid-template-columns: 96px repeat(16, 1fr);
+        column-gap: 6px;
+        align-items: stretch;
+      }
+      .lane .name {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--lane);
+        font: 700 16px/1 var(--nxs-font-display);
+        letter-spacing: 0.08em;
+      }
+      .lane .name svg {
+        width: 24px;
+        height: 24px;
+        flex: none;
+      }
+      /* A step key: layout only; its look (raised key, LED, playhead) is in the theme. */
+      .step {
+        position: relative;
+        border: 0;
+        border-radius: 5px;
+        padding: 0;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="nxs-plugin">
+      <header class="nxs-header">
+        <!-- @nxs-icon -->
+        <h1 class="nxs-title" data-nxs-text="name"></h1>
+      </header>
+
+      <section class="top">
+        <div class="nxs-panel nxs-display club">
+          <canvas id="club" width="84" height="32" aria-label="The club: the techno cat stomps on the kick"></canvas>
+        </div>
+        <div class="nxs-panel side" data-nxs-tabs="Groove|Shape">
+          <div data-nxs-pane class="groove">
+            <div data-nxs-menu="2"></div>
+            <div class="knobs">
+              <div data-nxs-knob="3" data-nxs-size="small"></div>
+              <div data-nxs-knob="4" data-nxs-size="small"></div>
+              <div data-nxs-knob="1" data-nxs-size="small"></div>
+              <div data-nxs-knob="0" data-nxs-size="small"></div>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="env-20">
+            <div data-nxs-envelope data-nxs-layout="row"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="voices">
+        <div class="nxs-panel voice lane-boots">
+          <div class="badge"><svg data-icon="boot"></svg><span>BOOTS</span></div>
+          <div class="knobs">
+            <div data-nxs-knob="5" data-nxs-size="small" data-nxs-label="Morph"></div>
+            <div data-nxs-knob="6" data-nxs-size="small" data-nxs-label="Pitch"></div>
+            <div data-nxs-knob="7" data-nxs-size="small" data-nxs-label="Boom"></div>
+            <div data-nxs-knob="8" data-nxs-size="small" data-nxs-label="Punch"></div>
+            <div data-nxs-knob="9" data-nxs-size="small" data-nxs-label="Drive"></div>
+            <div data-nxs-knob="10" data-nxs-size="small" data-nxs-label="Rumble"></div>
+          </div>
+        </div>
+        <div class="nxs-panel voice lane-and">
+          <div class="badge"><svg data-icon="harness"></svg><span>AND</span></div>
+          <div class="knobs">
+            <div data-nxs-knob="11" data-nxs-size="small" data-nxs-label="Morph"></div>
+            <div data-nxs-knob="12" data-nxs-size="small" data-nxs-label="Tone"></div>
+            <div data-nxs-knob="13" data-nxs-size="small" data-nxs-label="Decay"></div>
+            <div class="open" data-nxs-choice="14"></div>
+          </div>
+        </div>
+        <div class="nxs-panel voice lane-cats">
+          <div class="badge"><svg data-icon="cat"></svg><span>CATS</span></div>
+          <div class="knobs">
+            <div data-nxs-knob="15" data-nxs-size="small" data-nxs-label="Morph"></div>
+            <div data-nxs-knob="16" data-nxs-size="small" data-nxs-label="Tone"></div>
+            <div data-nxs-knob="17" data-nxs-size="small" data-nxs-label="Snap"></div>
+            <div data-nxs-knob="18" data-nxs-size="small" data-nxs-label="Decay"></div>
+            <div data-nxs-knob="19" data-nxs-size="small" data-nxs-label="Room"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="nxs-panel steps" id="steps"></section>
+    </main>
+
+    <script src="icons.js"></script>
+    <script src="steps.js"></script>
+    <script src="club.js"></script>
+    <script>
+      BootsIcons.fill(document)
+      BootsSteps.build(document.getElementById("steps"))
+      NXS.mount()
+      BootsClub.start(document.getElementById("club"))
+
+      // ---------- Patterns ----------
+      // Picking a pattern in the menu applies its params (one edit each). Changes of
+      // the Pattern param from elsewhere (undo, a saved project) only show the name.
+      const patternParam = NXS.param(2)
+      const patternMenu = document.querySelector('[data-nxs-menu="2"]')
+      let picking = -Infinity
+      let shown = Math.round(patternParam.plain)
+      for (const type of ["pointerdown", "keydown"]) {
+        patternMenu.addEventListener(type, () => (picking = performance.now()), true)
+      }
+      patternParam.onChange((p) => {
+        const index = Math.round(p.plain)
+        if (index === shown) return
+        shown = index
+        if (performance.now() - picking > 2000) return
+        picking = -Infinity
+        const preset = NXS.plugin.presets[index]
+        if (!preset) return
+        for (const spec of NXS.plugin.params) {
+          if (spec.name === "Level" || spec.name === "Pattern") continue
+          const value = preset.values[spec.name] ?? spec.default
+          NXS.param(spec.id).set(NXS.toNormalized(spec, value))
+        }
+      })
+    </script>
+  </body>
+</html>

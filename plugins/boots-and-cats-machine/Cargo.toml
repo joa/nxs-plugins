@@ -1,0 +1,17 @@
+[package]
+name = "nxs-boots-and-cats-machine"
+description = "Boots & Cats Machine: a beatboxing drum machine that morphs every drum between a mouth and a machine."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true

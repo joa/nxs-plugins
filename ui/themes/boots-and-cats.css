@@ -1,0 +1,154 @@
+/*
+ * Theme: boots-and-cats. A Berlin-techno faceplate: charcoal steel under club light,
+ * cyan, fuchsia and amber LEDs. Each drum has its own light: Boots cyan, And amber,
+ * Cats fuchsia; the step grid and the knobs of a voice panel use it.
+ *
+ * Colours live in custom properties. The decoration only restyles the kit's own
+ * pieces: knob caps are brushed steel with a knurled grip (a fine dashed rim) and a
+ * brighter LED ring; faceplates carry a row of hex bolts along their top edge.
+ */
+
+:root {
+  --nxs-bg: #101013;
+  --nxs-surface: #19191d;
+  --nxs-surface-raised: #24242a;
+  --nxs-line: rgb(255 255 255 / 0.07);
+
+  --nxs-ink: #eef0f4;
+  --nxs-ink-dim: #8d909b;
+
+  --nxs-accent: #3fe6ff; /* cyan */
+  --nxs-accent-2: #ff3fb8; /* fuchsia */
+  --nxs-track: #2c2c33;
+
+  /* Brushed steel caps, lit from the top left. */
+  --nxs-cap-light: #c5cad4;
+  --nxs-cap-dark: #3c3f48;
+  --nxs-highlight: rgb(255 255 255 / 0.1);
+  --nxs-shadow: rgb(0 0 0 / 0.6);
+  --nxs-glass: rgb(200 240 255 / 0.06);
+
+  --nxs-radius: 14px;
+  --nxs-radius-small: 8px;
+  --nxs-font-display: "Eurostile", "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+
+  --nxs-display-bg: #08080b;
+  --nxs-display-tint: color-mix(in srgb, var(--nxs-accent-2) 9%, transparent);
+
+  /* The drums' lights. */
+  --bc-boots: #3fe6ff;
+  --bc-and: #ffb02e;
+  --bc-cats: #ff3fb8;
+}
+
+.nxs-theme-boots-and-cats {
+  background:
+    radial-gradient(60% 50% at 15% 0%, color-mix(in srgb, var(--bc-cats) 8%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 90% 100%, color-mix(in srgb, var(--bc-boots) 6%, transparent), transparent 70%),
+    var(--nxs-bg);
+}
+
+.nxs-theme-boots-and-cats .nxs-title {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Each voice panel lights its knobs in its drum's colour. */
+.nxs-theme-boots-and-cats .lane-boots {
+  --knob-color: var(--bc-boots);
+  --lane: var(--bc-boots);
+}
+.nxs-theme-boots-and-cats .lane-and {
+  --knob-color: var(--bc-and);
+  --lane: var(--bc-and);
+}
+.nxs-theme-boots-and-cats .lane-cats {
+  --knob-color: var(--bc-cats);
+  --lane: var(--bc-cats);
+}
+
+/* Knurled grip: the rim becomes a ring of fine ridges, light and dark. */
+.nxs-theme-boots-and-cats .nxs-knob .rim {
+  stroke-width: 4;
+  stroke-dasharray: 1.6 1.6;
+}
+
+/* Brushed steel: a second, darker rim inside the knurl reads as the cap's edge. */
+.nxs-theme-boots-and-cats .nxs-knob .body {
+  stroke: rgb(0 0 0 / 0.35);
+  stroke-width: 1.5;
+}
+
+/* The LED arc: brighter and wider glow, like a lit ring in a dark club. */
+.nxs-theme-boots-and-cats .nxs-knob .glow {
+  opacity: 0.3;
+  stroke-width: 16;
+}
+
+/* An LED pointer on the steel instead of an engraved groove. */
+.nxs-theme-boots-and-cats .nxs-knob .pointer .groove {
+  stroke: var(--knob-color);
+}
+
+.nxs-theme-boots-and-cats .nxs-knob .pointer .edge {
+  stroke: rgb(255 255 255 / 0.5);
+  stroke-width: 1.5;
+}
+
+/* Hex bolts in the faceplates' top corners (not on displays: they are glass). */
+.nxs-theme-boots-and-cats .nxs-panel:not(.nxs-display)::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  right: 8px;
+  height: 7px;
+  background:
+    radial-gradient(circle at 3.5px 3.5px, #6b6f7a 0 2px, #2a2b31 2.5px 3.5px, transparent 3.6px) left / 7px 7px no-repeat,
+    radial-gradient(circle at 3.5px 3.5px, #6b6f7a 0 2px, #2a2b31 2.5px 3.5px, transparent 3.6px) right / 7px 7px no-repeat;
+  pointer-events: none;
+}
+
+/* Step keys: raised keys with an LED in the lane's colour. */
+.nxs-theme-boots-and-cats .lane {
+  --lane-dim: color-mix(in srgb, var(--lane) 22%, var(--nxs-surface));
+}
+
+/* A step: a raised key with an LED. Off: dark; on: lit; accent: lit and bright
+   with a white core. Nothing about it changes size, whatever its state. */
+.nxs-theme-boots-and-cats .step {
+  background: linear-gradient(180deg, var(--nxs-surface-raised), var(--nxs-bg));
+  box-shadow: inset 0 1px 0 var(--nxs-highlight), 0 2px 3px var(--nxs-shadow);
+}
+/* Every fourth step starts a beat: a slightly lighter key. */
+.nxs-theme-boots-and-cats .step:nth-child(4n + 2) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--nxs-ink) 14%, var(--nxs-surface-raised)), var(--nxs-bg));
+}
+.nxs-theme-boots-and-cats .step::after {
+  content: "";
+  position: absolute;
+  inset: 6px 5px;
+  border-radius: 3px;
+  background: var(--lane-dim);
+  transition: background-color var(--nxs-quick) var(--nxs-ease), box-shadow var(--nxs-quick) var(--nxs-ease);
+}
+.nxs-theme-boots-and-cats .step[data-state="1"]::after {
+  background: var(--lane);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--lane) 70%, transparent);
+}
+.nxs-theme-boots-and-cats .step[data-state="2"]::after {
+  background: radial-gradient(circle, #fff 0 25%, var(--lane) 55%);
+  box-shadow: 0 0 14px var(--lane);
+}
+/* Beyond the pattern length: dimmed, still editable. */
+.nxs-theme-boots-and-cats .step.is-out {
+  opacity: 0.35;
+}
+/* The playhead: an outline of light around the step that is playing. */
+.nxs-theme-boots-and-cats .step.is-now {
+  box-shadow: inset 0 1px 0 var(--nxs-highlight), 0 0 0 2px var(--nxs-ink), 0 0 10px color-mix(in srgb, var(--nxs-ink) 60%, transparent);
+}
+.nxs-theme-boots-and-cats .step:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 1px;
+}

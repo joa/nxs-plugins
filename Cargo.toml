@@ -39,3 +39,5 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.nxs-caticom]
 opt-level = 3
+[profile.dev.package.nxs-boots-and-cats-machine]
+opt-level = 3
