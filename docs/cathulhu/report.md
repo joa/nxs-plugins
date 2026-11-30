@@ -23,17 +23,18 @@ held-out run, before the onset pass (acoustic and electronic notes):
 
 | | First run | After the onset pass |
 | --- | --- | --- |
-| Root MR-STFT | 1.85 | see below |
-| Root LSD | 6.75 dB | see below |
-| Root attack error | 13.4 ms | see below |
-| Root smear error | 14.8 ms | see below |
-| ±12 against the sampler, MR-STFT | better in 12/16 and 14/18 | see below |
-| Velocity LSD | 7.34 dB | see below |
-| Mallets: root attack | 9.4 ms | see below |
-| Mallets: root smear | 8.6 ms | see below |
+| Root MR-STFT | 1.85 | 1.81 |
+| Root LSD | 6.75 dB | 7.09 dB |
+| Root attack error | 13.4 ms | 14.1 ms |
+| Root smear error | 14.8 ms | 11.5 ms |
+| ±12 against the sampler, MR-STFT | better in 12/16 and 14/18 | 13/16 and 14/18 |
+| Velocity LSD | 7.34 dB | 7.47 dB |
+| Mallets: root attack | 9.4 ms | 1.4 ms |
+| Mallets: root smear | 8.6 ms | 1.3 ms |
 
-The onset pass helped the mallets' attacks and not the notes'. It did not change which
-gates pass.
+The onset pass sharpened the mallets' attacks and the notes' smear (14.8 → 11.5 ms),
+but not the notes' attack time, and it cost 0.3 dB of root LSD. It changed no gate's
+outcome.
 
 How to reproduce:
 
@@ -197,13 +198,13 @@ c 6, I 4, G 3).
 | | Gate | Measured | |
 | --- | --- | --- | --- |
 | Root MR-STFT | below the 3.5 kHz anchor | median 1.81 against the anchor's 1.40; below it in 16 of 50 | **missed** |
-| Root LSD | ≤ 6 dB | 7.08 dB | **missed** |
+| Root LSD | ≤ 6 dB | 7.09 dB | **missed** |
 | Root f0 | ≤ 10 cents | 3.9 cents | pass |
 | Root attack error | ≤ 10 ms | 14.1 ms | **missed** |
-| Root smear error | ≤ 10 ms | 12.1 ms | **missed** |
-| ±12 against the sampler | median MR-STFT **and** LSD lower; ≥ 60 % of pairs | −12 (n 16): MR-STFT 2.54 vs 2.97, better in 13 of 16; LSD 6.84 vs 4.99, better in 5 of 16. +12 (n 18): MR-STFT 2.38 vs 2.85, better in 14 of 18; LSD 10.47 vs 9.28, better in 10 of 18. | **missed** (passes on MR-STFT, fails on LSD) |
-| ±24 against the sampler | as ±12 | −24 (n 4): MR-STFT 3.17 vs 4.13, better in 3 of 4; LSD 9.45 vs 9.66, better in 1 of 4. +24 (n 18): MR-STFT 3.29 vs 2.84, better in 9 of 18; LSD 7.85 vs 8.33, better in 4 of 18. | **missed** |
-| f0 away from the root | ≤ 10 cents | 5.3 (−12), 7.8 (+12), 9.7 (+24), 12.6 (−24) cents | pass at ±12 and +24; **missed** at −24 |
+| Root smear error | ≤ 10 ms | 11.5 ms | **missed** |
+| ±12 against the sampler | median MR-STFT **and** LSD lower; ≥ 60 % of pairs | −12 (n 16): MR-STFT 2.54 vs 2.97, better in 13 of 16; LSD 6.85 vs 4.99, better in 5 of 16. +12 (n 18): MR-STFT 2.38 vs 2.85, better in 14 of 18; LSD 10.47 vs 9.28, better in 10 of 18. | **missed** (passes on MR-STFT, fails on LSD) |
+| ±24 against the sampler | as ±12 | −24 (n 4): MR-STFT 3.16 vs 4.13, better in 3 of 4; LSD 9.45 vs 9.66, better in 1 of 4. +24 (n 18): MR-STFT 3.29 vs 2.84, better in 9 of 18; LSD 7.85 vs 8.33, better in 4 of 18. | **missed** |
+| f0 away from the root | ≤ 10 cents | 5.3 (−12), 7.8 (+12), 9.3 (+24), 12.6 (−24) cents | pass at ±12 and +24; **missed** at −24 |
 
 Synthetic instruments, 9 roots (5 learned as H):
 
@@ -211,6 +212,19 @@ Synthetic instruments, 9 roots (5 learned as H):
 - Cathulhu loses to the sampler at every distance on LSD, and at ±12 on MR-STFT.
 - f0 errors of 154 and 1985 cents at +12 and +24 are octave confusions: YIN on 2–3
   harmonics at 16 kHz.
+
+**By the tier each root was learned as** (acoustic and electronic; the pooled rows above
+mix them):
+
+| Learned as | Roots | Root MR-STFT (anchor) | Root LSD | −12 vs sampler, MR-STFT / LSD | +12 vs sampler, MR-STFT / LSD |
+| --- | --- | --- | --- | --- | --- |
+| H | 37 | 1.78 (1.46) | 6.35 dB | 2.54 vs 2.95, 12/15 / 6.85 vs 4.99, 5/15 | 2.37 vs 3.16, 9/11 / 10.47 vs 9.28, 6/11 |
+| c (taken for a chord) | 6 | 2.04 (1.40) | 8.20 dB | ±12 pooled (n 5): MR-STFT 2.48 vs 2.79, 4/5; LSD 9.96 vs 8.92 | |
+| I | 4 | 3.30 (1.32) | 11.13 dB | ±12 (n 1): MR-STFT 3.55 vs 1.45 | |
+| G | 3 | 1.67 (4.13) | 10.81 dB | ±12 pooled (n 2): MR-STFT 1.66 vs 1.92, 2/2; LSD 10.79 vs 13.38 | |
+
+The H tier alone misses the same gates as the pooled notes: it wins on MR-STFT and loses
+on LSD. A note that was taken for a bell (I) is the worst case.
 
 **What this says.** Away from the root, Cathulhu is closer to the real note than the
 sampler on the multi-resolution STFT distance: in 13 of 16 pairs at −12 and 14 of 18
@@ -224,7 +238,7 @@ The pre-registered gate asked for both distances, and it is **missed**.
 
 | | Gate | Measured | |
 | --- | --- | --- | --- |
-| LSD at the other velocity | below the gain-only recording | 7.48 vs 2.78 dB, better in 1 of 73 | **missed** |
+| LSD at the other velocity | below the gain-only recording | 7.47 vs 2.78 dB, better in 1 of 73 | **missed** |
 | The measured tilt, on vs off | (diagnostic) | 7.48 vs 7.48 dB median; on is better in 44 of 73 | |
 
 The gate compares a resynthesis with the recording itself, so the model's own error at
@@ -240,8 +254,8 @@ E2:
 
 | Distance | Taken apart | As one | Sampler |
 | --- | --- | --- | --- |
-| root | 1.87 | 1.86 | |
-| −12 | 2.53 | 2.53 | 2.91 |
+| root | 1.89 | 1.86 | |
+| −12 | 2.55 | 2.45 | 2.91 |
 | +12 | 2.63 | 2.69 | 1.97 |
 
 Neither coding is ≥ 5 % better, so **chords are coded as one sound**.
@@ -250,8 +264,8 @@ The C gate, as one sound:
 
 | | Measured | |
 | --- | --- | --- |
-| Root | MR-STFT 1.86 against the anchor's 1.39; LSD 7.60 dB | **missed** |
-| −12 (n 21) | MR-STFT 2.53 vs 2.91, better in 13 of 21; LSD 8.59 vs 5.48 | **missed** (LSD) |
+| Root | MR-STFT 1.86 against the anchor's 1.39; LSD 7.55 dB | **missed** |
+| −12 (n 21) | MR-STFT 2.45 vs 2.91, better in 13 of 21; LSD 8.63 vs 5.48 | **missed** (LSD) |
 | +12 (n 20) | MR-STFT 2.69 vs 1.97, better in 4 of 20 | **missed** |
 
 What the user gains or loses with "as one":
@@ -290,10 +304,10 @@ bars, which are near-harmonic.
 
 | | Gate | NSynth sequences (n 10) | FMA mixes, 44.1 kHz (n 20) |
 | --- | --- | --- | --- |
-| MR-STFT | < 1.5 × the anchor's | 2.36 vs 2.20 (4 of 10 below): **missed** | 1.96 vs 6.60 (20 of 20 below): pass |
+| MR-STFT | < 1.5 × the anchor's | 2.35 vs 2.20 (4 of 10 below): **missed** | 1.96 vs 6.60 (20 of 20 below): pass |
 | LSD | ≤ 10 dB | 7.84 dB (7 of 10): pass | 9.00 dB (14 of 20): pass |
-| Onsets | within 10 ms | median 8.0 ms; 84 of 181 within 10 ms: pass on the median | median 49 ms; 263 of 945 within 10 ms: **missed** |
-| Model | | ε 4 dB, 43 KB | ε 8 dB, 45 KB |
+| Onsets | within 10 ms | median 8.0 ms; 76 of 181 within 10 ms: pass on the median | median 55 ms; 254 of 945 within 10 ms: **missed** |
+| Model | | ε 4 dB, 44 KB | ε 8 dB, 46 KB |
 
 Tiers chosen: sequences G 8, H 2; FMA G 17, H 2, c 1.
 
@@ -316,7 +330,7 @@ discarded; the numbers above are from the corrected excerpts (10–20 s).
 | Empty state | plays the built-in pluck | pass |
 | Model swap while notes sound | old voices fade within 20 ms, then the new model plays | pass |
 | No allocation in `process` or `onStateChanged` | the harness checks memory growth on every call | pass |
-| CPU, 8 voices, heaviest models, Blur and Hold on (block 4096 / 1; ceilings 12 % / 18 %) | H, 128 harmonics: 10.1 / 14.9 %. G, 96 moving lanes: 11.6 / 16.4 % (wasm in Node, this machine) | pass. G is within 0.5 % of its ceiling; it took linear frequency interpolation, a lookup table, a cheaper exp and envelope lookup, and skipping silent groups, down from 24 / 29 % (design §11) |
+| CPU, 8 voices, heaviest models, Blur and Hold on (block 4096 / 1; ceilings 12 % / 18 %) | H, 128 harmonics: 10.9 / 15.2 %. G, 96 moving lanes: 11.1 / 15.8 % (wasm in Node, this machine, idle) | pass, with under 1 % of margin for G: under load from other work on the machine it read 12.1 % once (other plugins' CPU tests failed in the same run). Getting there took linear frequency interpolation, a lookup table, a cheaper exp and envelope lookup, and skipping silent groups, and a fast log₂ on the amplitude path, down from 24 / 29 % (design §11). If it flakes, the design allows lowering the lane cap (96) |
 | UI layout check (`scripts/ui-layout-check.js`, every param at min/mid/max, Sync on/off) | ok, no console errors (headless Chromium) | pass |
 | Learning in the page (packed UI in headless Chrome; a 3 s WAV dropped on the display) | decoded by the browser; learned as "a note"; a 5.7 KB state saved through `vstSetCustomState`; header and facts updated; no errors | pass |
 | How long learning blocks the page (Node, the same V8; 10 s at 44.1 kHz, a note and a dense mix) | longest freeze 1.3 s and 1.1 s; 19.1 s and 20.7 s in all. The first build froze for 14 s (design §11). | "in chunks" holds; 1.3 s is noticeable |
@@ -342,13 +356,13 @@ report claims how Cathulhu sounds to people.
 
 - **H (notes):**
   - root MR-STFT not below the anchor (16 of 50);
-  - root LSD 7.08 dB, against ≤ 6;
-  - attack error 14.1 ms and smear 12.1 ms, against ≤ 10;
+  - root LSD 7.09 dB, against ≤ 6;
+  - attack error 14.1 ms and smear 11.5 ms, against ≤ 10;
   - LSD worse than the sampler at ±12 and ±24, so the ±12 gate fails even though
     MR-STFT wins;
   - f0 at −24: 12.6 cents;
   - synthetic instruments miss every gate but root f0;
-  - velocity: 7.48 against 2.78 dB.
+  - velocity: 7.47 against 2.78 dB.
 - **C (chords):**
   - multi-f0 found every note in 50 % of chords, against 80 % (so "taken apart" doesn't
     ship);
@@ -360,7 +374,7 @@ report claims how Cathulhu sounds to people.
 - **N (hits):** nothing missed.
 - **G (loops):**
   - NSynth sequences: MR-STFT (4 of 10 under 1.5 × anchor);
-  - FMA mixes: onsets (median 49 ms; 28 % within 10 ms).
+  - FMA mixes: onsets (median 55 ms; 27 % within 10 ms).
 - **Across tiers:**
   - E3d (inharmonicity against pitch) was not run;
   - E3a's measured attack scaling (−0.28) is not built;
