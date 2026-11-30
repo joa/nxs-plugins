@@ -8,6 +8,7 @@
 //! - [`aliasing`]: how much energy sits off the harmonic series of a known pitch (dB).
 //! - [`offgrid`]: aliasing in dBFS for any known set of partials (detuned unison).
 //! - [`stereo`]: mono-sum loss, per band and per moment, and channel correlation.
+//! - [`spectral`]: where a noise's energy sits (centre of gravity, spectral peak).
 //! - [`clicks`]: how far broadband transients rise above the steady sound (dB).
 //! - [`loudness`]: loudness (LUFS), loudness range and true peak (dBTP), validated
 //!   against EBU Tech 3341 and 3342.
@@ -25,6 +26,7 @@ pub mod loudness;
 pub mod lpc;
 pub mod offgrid;
 pub mod resample;
+pub mod spectral;
 pub mod stereo;
 pub mod synth;
 pub mod wav;
