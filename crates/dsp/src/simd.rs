@@ -43,6 +43,11 @@ mod imp {
         pub fn shift_in(self, x: f32) -> Self {
             F4(i32x4_shuffle::<4, 0, 1, 2>(self.0, f32x4_splat(x)))
         }
+        /// Each lane rounded down (wraps oscillator phases).
+        #[inline(always)]
+        pub fn floor(self) -> Self {
+            F4(f32x4_floor(self.0))
+        }
     }
 
     impl Add for F4 {
@@ -103,6 +108,11 @@ mod imp {
         #[inline(always)]
         pub fn shift_in(self, x: f32) -> Self {
             F4([x, self.0[0], self.0[1], self.0[2]])
+        }
+        /// Each lane rounded down (wraps oscillator phases).
+        #[inline(always)]
+        pub fn floor(self) -> Self {
+            F4(self.0.map(f32::floor))
         }
         #[inline(always)]
         fn zip(self, o: Self, f: impl Fn(f32, f32) -> f32) -> Self {

@@ -1,0 +1,56 @@
+/*
+ * Theme: cathulhu. A cat from the deep: abyssal blue-green faceplates, knob caps like
+ * wet sea glass, and the glow of deep-sea creatures (sea-foam green, with a coral
+ * violet for live things). The displays are a dark, slightly green sea window.
+ *
+ * Colours live only in custom properties. The decoration: a faint caustic shimmer
+ * across the background (a static gradient, nothing moves) and a thin luminous rim on
+ * the faceplates' top edges.
+ */
+
+:root {
+  --nxs-bg: #0b1413;
+  --nxs-surface: #13201f;
+  --nxs-surface-raised: #1b2c2a;
+  --nxs-line: rgb(200 255 240 / 0.08);
+
+  --nxs-ink: #e4f5ef;
+  --nxs-ink-dim: #8fa9a2;
+
+  --nxs-accent: #5ff2c4; /* bioluminescent sea-foam */
+  --nxs-accent-2: #c58cff; /* coral violet: playheads, live dots */
+  --nxs-track: #243634;
+
+  /* Sea glass: deep teal caps, lit from the top left. */
+  --nxs-cap-light: #3d8c7c;
+  --nxs-cap-dark: #0f2f2a;
+  --nxs-highlight: rgb(220 255 245 / 0.12);
+  --nxs-shadow: rgb(0 6 5 / 0.6);
+  --nxs-glass: rgb(200 255 240 / 0.06);
+
+  --nxs-radius: 18px;
+  --nxs-radius-small: 10px;
+
+  /* Displays: a dark sea window. */
+  --nxs-display-bg: #050d0c;
+  --nxs-display-tint: color-mix(in srgb, var(--nxs-accent) 9%, transparent);
+}
+
+.nxs-theme-cathulhu {
+  background:
+    radial-gradient(60% 50% at 85% 0%, color-mix(in srgb, var(--nxs-accent) 8%, transparent), transparent 70%),
+    radial-gradient(50% 45% at 0% 100%, color-mix(in srgb, var(--nxs-accent-2) 7%, transparent), transparent 70%),
+    var(--nxs-bg);
+}
+
+/* A thin luminous rim along each faceplate's top edge (not on displays: they are glass). */
+.nxs-theme-cathulhu .nxs-panel:not(.nxs-display)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--nxs-accent) 45%, transparent), transparent);
+  pointer-events: none;
+}

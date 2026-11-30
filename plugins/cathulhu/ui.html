@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=800, height=600" />
+    <title>Cathulhu</title>
+    <!-- @nxs-kit -->
+    <style>
+      .nxs-plugin {
+        gap: 14px;
+      }
+      .head {
+        gap: 14px;
+      }
+      .head .spacer {
+        flex: 1;
+      }
+      /* What the analyser made of the sound, in producer words. */
+      .tier {
+        font-size: 20px;
+        color: var(--nxs-ink-dim);
+        white-space: nowrap;
+        min-width: 230px;
+        text-align: right;
+      }
+      .tier b {
+        color: var(--nxs-accent);
+        font-weight: 600;
+      }
+      .learn {
+        font: inherit;
+        font-size: 20px;
+        color: var(--nxs-ink);
+        background: linear-gradient(180deg, var(--nxs-surface-raised), var(--nxs-surface));
+        border: 1px solid var(--nxs-line);
+        border-radius: var(--nxs-radius-small);
+        padding: 8px 18px;
+        cursor: pointer;
+        box-shadow:
+          inset 0 1px 0 var(--nxs-highlight),
+          0 2px 6px var(--nxs-shadow);
+      }
+      .learn:hover {
+        border-color: color-mix(in srgb, var(--nxs-accent) 50%, transparent);
+      }
+      .learn input {
+        display: none;
+      }
+
+      /* The model display: partials over time, the noise floor, the hold region and a
+         playhead per voice. It is also the drop target. */
+      .model {
+        position: relative;
+        height: 196px;
+        padding: 0;
+      }
+      .model canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .model .overlay {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        font-size: 22px;
+        color: var(--nxs-ink-dim);
+        pointer-events: none;
+      }
+      .model .overlay .bar {
+        width: 420px;
+        height: 8px;
+        margin: 14px auto 0;
+        border-radius: 4px;
+        background: var(--nxs-track);
+        overflow: hidden;
+      }
+      .model .overlay .bar i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: var(--nxs-accent);
+      }
+      .model.is-drop {
+        outline: 2px dashed var(--nxs-accent);
+        outline-offset: -8px;
+      }
+      .model .facts {
+        position: absolute;
+        left: 18px;
+        bottom: 10px;
+        font-size: 16px;
+        color: var(--nxs-ink-dim);
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      /* Tier override, shown only while the dropped audio is still in the page. */
+      .model .force {
+        position: absolute;
+        right: 14px;
+        bottom: 8px;
+        display: flex;
+        gap: 6px;
+        visibility: hidden;
+      }
+      .model .force.is-on {
+        visibility: visible;
+      }
+      .model .force button {
+        font: inherit;
+        font-size: 15px;
+        color: var(--nxs-ink-dim);
+        background: rgb(0 0 0 / 0.35);
+        border: 1px solid var(--nxs-line);
+        border-radius: 8px;
+        padding: 3px 9px;
+        cursor: pointer;
+      }
+      .model .force button[aria-pressed="true"] {
+        color: var(--nxs-accent);
+        border-color: var(--nxs-accent);
+      }
+
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 14px;
+      }
+      .sound .nxs-row,
+      .time .nxs-row {
+        justify-content: space-around;
+      }
+      .time .speed {
+        display: grid;
+      }
+      .time .speed > * {
+        grid-area: 1 / 1;
+      }
+      .bottom {
+        display: grid;
+        grid-template-columns: 1fr 1fr auto;
+        gap: 14px;
+        min-height: 0;
+      }
+      .bottom > .nxs-panel {
+        min-height: 0;
+      }
+      .lfo-panel {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .lfo-panel [data-nxs-lfo] {
+        flex: 1;
+      }
+      .lfo-panel .depths,
+      .play {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        align-items: center;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="nxs-plugin">
+      <header class="nxs-header head">
+        <!-- @nxs-icon -->
+        <h1 class="nxs-title" data-nxs-text="name"></h1>
+        <span class="spacer"></span>
+        <span class="tier" aria-live="polite"></span>
+        <label class="learn" title="Pick or drop a sound up to 10 s. It is read on this machine and never uploaded; only what Cathulhu learns from it is saved.">
+          Learn a sound…
+          <input type="file" accept="audio/*" />
+        </label>
+      </header>
+
+      <section class="nxs-panel nxs-display model" aria-label="The learned sound">
+        <canvas></canvas>
+        <div class="overlay"><div class="message"></div></div>
+        <div class="facts"></div>
+        <div class="force" aria-label="Learn it again as">
+          <button data-tier="H">note</button>
+          <button data-tier="I">bell</button>
+          <button data-tier="C">chord</button>
+          <button data-tier="c">chord as one</button>
+          <button data-tier="N">hit</button>
+          <button data-tier="G">texture</button>
+        </div>
+      </section>
+
+      <section class="controls">
+        <div class="nxs-panel sound">
+          <div class="nxs-row">
+            <div data-nxs-knob="1"></div>
+            <div data-nxs-knob="2"></div>
+            <div data-nxs-knob="3" data-nxs-label="Follow"></div>
+            <div data-nxs-knob="4" data-nxs-label="Formant"></div>
+            <div data-nxs-knob="5"></div>
+            <div data-nxs-knob="6"></div>
+          </div>
+        </div>
+        <div class="nxs-panel time">
+          <div class="nxs-row">
+            <div class="speed">
+              <div data-nxs-knob="7" class="free"></div>
+              <div data-nxs-knob="9" class="synced"></div>
+            </div>
+            <div data-nxs-knob="10"></div>
+            <div data-nxs-knob="12"></div>
+            <div class="play">
+              <button data-nxs-toggle="8" data-nxs-label="Sync"></button>
+              <button data-nxs-toggle="11"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bottom">
+        <div class="nxs-panel" data-nxs-envelope></div>
+        <div class="nxs-panel lfo-panel">
+          <div data-nxs-lfo="27"></div>
+          <div class="depths">
+            <div data-nxs-knob="15" data-nxs-size="mini" data-nxs-label="Pitch"></div>
+            <div data-nxs-knob="16" data-nxs-size="mini" data-nxs-label="Position"></div>
+            <div data-nxs-knob="17" data-nxs-size="mini" data-nxs-label="Bright"></div>
+          </div>
+        </div>
+        <div class="nxs-panel play">
+          <div data-nxs-knob="0" data-nxs-size="small"></div>
+          <div data-nxs-knob="14" data-nxs-size="small"></div>
+          <div data-nxs-knob="13" data-nxs-size="small" data-nxs-label="Vel Bright"></div>
+        </div>
+      </section>
+    </main>
+
+    <script src="metrics.js"></script>
+    <script src="learn.js"></script>
+    <script src="view.js"></script>
+  </body>
+</html>

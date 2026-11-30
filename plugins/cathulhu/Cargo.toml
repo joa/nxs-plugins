@@ -1,0 +1,18 @@
+[package]
+name = "nxs-cathulhu"
+description = "Cathulhu: learns any sound up to 10 s and plays it as a synth (a parametric model of sinusoids and noise)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# rlib too, so native tests can drive the engine directly.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260">
+  <defs>
+    <radialGradient id="cth-sea" cx="0.5" cy="0.32" r="0.8">
+      <stop offset="0" stop-color="#1d4a43"/>
+      <stop offset="0.55" stop-color="#0e2622"/>
+      <stop offset="1" stop-color="#050d0c"/>
+    </radialGradient>
+    <linearGradient id="cth-skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3fae95"/>
+      <stop offset="1" stop-color="#1b5c50"/>
+    </linearGradient>
+    <linearGradient id="cth-arm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f8f7b"/>
+      <stop offset="1" stop-color="#7a4fc4"/>
+    </linearGradient>
+    <radialGradient id="cth-eye" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f4fff9"/>
+      <stop offset="0.45" stop-color="#8dffd9"/>
+      <stop offset="1" stop-color="#2fd6a6"/>
+    </radialGradient>
+  </defs>
+  <!-- The deep sea, edge to edge, with a few rising bubbles. -->
+  <rect width="260" height="260" fill="url(#cth-sea)"/>
+  <g fill="none" stroke="#5ff2c4" stroke-opacity="0.35" stroke-width="3">
+    <circle cx="36" cy="58" r="7"/>
+    <circle cx="222" cy="40" r="5"/>
+    <circle cx="214" cy="84" r="9"/>
+  </g>
+  <!-- Tentacles where the whiskers and chin would be, curling at the tips. -->
+  <g fill="none" stroke="url(#cth-arm)" stroke-linecap="round">
+    <path d="M100 168 C 86 200, 54 204, 50 232 C 48 248, 66 252, 72 240" stroke-width="18"/>
+    <path d="M160 168 C 174 200, 206 204, 210 232 C 212 248, 194 252, 188 240" stroke-width="18"/>
+    <path d="M118 176 C 112 212, 96 230, 104 254" stroke-width="16"/>
+    <path d="M142 176 C 148 212, 164 230, 156 254" stroke-width="16"/>
+    <path d="M130 180 C 130 214, 128 236, 130 262" stroke-width="15"/>
+  </g>
+  <!-- Suckers on the outer arms. -->
+  <g fill="#c58cff" fill-opacity="0.75">
+    <circle cx="70" cy="210" r="3.5"/>
+    <circle cx="57" cy="226" r="3"/>
+    <circle cx="190" cy="210" r="3.5"/>
+    <circle cx="203" cy="226" r="3"/>
+  </g>
+  <!-- The head: a cat's, with ears. -->
+  <path d="M58 64 L 66 18 L 104 52 Q 130 44 156 52 L 194 18 L 202 64 Q 222 96 210 132 Q 196 178 130 182 Q 64 178 50 132 Q 38 96 58 64 Z" fill="url(#cth-skin)"/>
+  <path d="M72 58 L 74 34 L 94 54 Z M188 58 L 186 34 L 166 54 Z" fill="#c58cff" fill-opacity="0.55"/>
+  <!-- Glowing eyes with slit pupils. -->
+  <ellipse cx="98" cy="112" rx="24" ry="27" fill="url(#cth-eye)"/>
+  <ellipse cx="162" cy="112" rx="24" ry="27" fill="url(#cth-eye)"/>
+  <ellipse cx="98" cy="113" rx="5.5" ry="20" fill="#06201b"/>
+  <ellipse cx="162" cy="113" rx="5.5" ry="20" fill="#06201b"/>
+  <circle cx="106" cy="100" r="4.5" fill="#ffffff" fill-opacity="0.85"/>
+  <circle cx="170" cy="100" r="4.5" fill="#ffffff" fill-opacity="0.85"/>
+  <!-- Nose. -->
+  <path d="M122 146 L 138 146 L 130 156 Z" fill="#c58cff"/>
+</svg>

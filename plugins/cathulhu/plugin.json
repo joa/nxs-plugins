@@ -1,0 +1,49 @@
+{
+  "name": "Cathulhu",
+  "type": "vst_instrument",
+  "theme": "cathulhu",
+  "params": [
+    { "id": 0, "name": "Volume", "min": -40, "max": 6, "default": -6, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB" },
+    { "id": 1, "name": "Tone/Air", "min": -1, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 2, "name": "Brightness", "min": -12, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "none", "label": "dB/oct" },
+    { "id": 3, "name": "Formant Follow", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 4, "name": "Formant Shift", "min": -1, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "none", "label": "oct" },
+    { "id": 5, "name": "Stretch", "min": -1, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 6, "name": "Snap", "min": -1, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 7, "name": "Speed", "min": 0, "max": 400, "default": 100, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
+    { "id": 8, "name": "Speed Sync", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On"], "unit": "none", "label": "" },
+    {
+      "id": 9,
+      "name": "Length",
+      "min": 0,
+      "max": 16,
+      "default": 14,
+      "step": 1,
+      "curve": "linear",
+      "stepped": true,
+      "choices": ["0", "1/64", "1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1/2D", "1/1", "2/1", "4/1"],
+      "unit": "none",
+      "label": ""
+    },
+    { "id": 10, "name": "Position", "min": 0, "max": 1, "default": 0, "step": 0.001, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 11, "name": "Hold", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "On"], "unit": "none", "label": "" },
+    { "id": 12, "name": "Blur", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 13, "name": "Velocity Bright", "min": 0, "max": 2, "default": 1, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 14, "name": "Transpose", "min": -24, "max": 24, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "st" },
+    { "id": 15, "name": "LFO Pitch", "min": 0, "max": 100, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "ct" },
+    { "id": 16, "name": "LFO Position", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 17, "name": "LFO Bright", "min": 0, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "none", "label": "dB/oct" }
+  ],
+  "envelope": {
+    "base": 18,
+    "loop": true,
+    "attack": 0.001,
+    "decay": 0.3,
+    "sustain": 1,
+    "release": 0.3,
+    "attackSync": "0",
+    "decaySync": "1/8",
+    "releaseSync": "1/8"
+  },
+  "lfos": [{ "base": 27, "title": "LFO", "prefix": "LFO ", "rate": 5, "min": 0.05, "max": 20, "rateSync": "1/4", "shape": "sine" }]
+}
