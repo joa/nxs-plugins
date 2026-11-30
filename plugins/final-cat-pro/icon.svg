@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260">
+  <!-- Final Cat Pro: the noodle cat peering over a bowl of ramen under a warm lamp.
+       Edge to edge, no round badge; one big subject that still reads at 44x44. -->
+  <defs>
+    <radialGradient id="fcp-lamp" cx="50%" cy="8%" r="95%">
+      <stop offset="0" stop-color="#5a3d22" />
+      <stop offset="0.55" stop-color="#2a1e14" />
+      <stop offset="1" stop-color="#120e0a" />
+    </radialGradient>
+    <linearGradient id="fcp-fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a3626" />
+      <stop offset="1" stop-color="#2a1d13" />
+    </linearGradient>
+    <linearGradient id="fcp-bowl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2b862" />
+      <stop offset="1" stop-color="#a65f24" />
+    </linearGradient>
+    <linearGradient id="fcp-broth" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd98a" />
+      <stop offset="1" stop-color="#e9a85a" />
+    </linearGradient>
+  </defs>
+
+  <rect width="260" height="260" fill="url(#fcp-lamp)" />
+
+  <!-- Head and ears, outlined in noodle yellow. -->
+  <path d="M46 168 C40 128 44 96 52 70 L58 26 L102 62 Q130 54 158 62 L202 26 L208 70 C216 96 220 128 214 168 Z"
+        fill="url(#fcp-fur)" stroke="#ffcf5a" stroke-width="10" stroke-linejoin="round" />
+  <!-- Inner ears, naruto pink. -->
+  <path d="M68 54 L72 86 L94 70 Z" fill="#ff7d9a" />
+  <path d="M192 54 L188 86 L166 70 Z" fill="#ff7d9a" />
+  <!-- Happy closed eyes. -->
+  <path d="M84 116 Q100 98 116 116" fill="none" stroke="#f7ecd9" stroke-width="9" stroke-linecap="round" />
+  <path d="M144 116 Q160 98 176 116" fill="none" stroke="#f7ecd9" stroke-width="9" stroke-linecap="round" />
+  <!-- Cheeks. -->
+  <ellipse cx="76" cy="138" rx="13" ry="7" fill="#ff7d9a" opacity="0.6" />
+  <ellipse cx="184" cy="138" rx="13" ry="7" fill="#ff7d9a" opacity="0.6" />
+  <!-- Nose and mouth. -->
+  <path d="M123 128 L137 128 L130 136 Z" fill="#ff7d9a" />
+  <path d="M118 140 Q124 148 130 140 Q136 148 142 140" fill="none" stroke="#f7ecd9" stroke-width="5" stroke-linecap="round" />
+
+  <!-- Noodle whiskers: two wavy strands a side. -->
+  <g fill="none" stroke="#ffcf5a" stroke-width="7" stroke-linecap="round">
+    <path d="M62 132 Q44 122 30 130 T4 126" />
+    <path d="M64 148 Q46 146 34 156 T8 158" />
+    <path d="M198 132 Q216 122 230 130 T256 126" />
+    <path d="M196 148 Q214 146 226 156 T252 158" />
+  </g>
+
+  <!-- The bowl: broth surface, noodles, then the bowl's face over the cat's chin. -->
+  <path d="M18 172 H242 C242 236 196 256 130 256 C64 256 18 236 18 172 Z" fill="url(#fcp-bowl)" />
+  <path d="M18 172 H242" stroke="#ffe3ad" stroke-width="6" stroke-linecap="round" />
+  <path d="M26 164 Q130 150 234 164 L234 172 L26 172 Z" fill="url(#fcp-broth)" />
+  <g fill="none" stroke="#fff1c9" stroke-width="5" stroke-linecap="round" opacity="0.9">
+    <path d="M40 166 Q56 156 72 166 T104 166" />
+    <path d="M150 166 Q166 156 182 166 T214 166" />
+  </g>
+  <!-- A slurped noodle from the bowl up to the mouth. -->
+  <path d="M130 142 Q122 152 132 160 T128 172" fill="none" stroke="#ffcf5a" stroke-width="7" stroke-linecap="round" />
+  <!-- Pattern band on the bowl (a meander, not a circle). -->
+  <path d="M44 204 h16 v-10 h16 v10 h16 v-10 h16 v10 h16 v-10 h16 v10 h16 v-10 h16 v10 h16 v-10 h16 v10"
+        fill="none" stroke="#7a3f17" stroke-width="5" stroke-linejoin="round" opacity="0.65" />
+</svg>

@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=800, height=600" />
+    <title>Final Cat Pro</title>
+    <!-- @nxs-kit -->
+    <style>
+      /* Top to bottom: the header (logo, name, genre, Bypass); two displays (the
+         spectrum against the genre, the noodle cat); then the controls: Match, Master
+         and the loudness readouts. */
+      .nxs-plugin {
+        gap: 10px;
+        padding: 6px 18px 12px;
+      }
+      .nxs-title {
+        font-size: 28px;
+      }
+      .head .nxs-menu {
+        margin-left: auto;
+      }
+
+      /* ---------- Displays ---------- */
+      .screens {
+        display: grid;
+        grid-template-columns: 1fr 228px;
+        gap: 10px;
+        height: 278px;
+        flex: none;
+      }
+      .screens canvas,
+      .screens svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .tag {
+        position: absolute;
+        top: 8px;
+        left: 16px;
+        z-index: 1;
+        font-size: 13px;
+      }
+      /* The status line: one cell holds every message, so nothing moves when it
+         changes (only one is visible). */
+      .status {
+        position: absolute;
+        top: 7px;
+        right: 16px;
+        z-index: 1;
+        display: grid;
+        justify-items: end;
+        font: 600 13px/1.2 var(--nxs-font-mono);
+        color: var(--nxs-ink-dim);
+      }
+      .status > span {
+        grid-area: 1 / 1;
+        visibility: hidden;
+        white-space: nowrap;
+      }
+      .status > span.is-on {
+        visibility: visible;
+      }
+      .status .warn {
+        color: var(--nxs-accent-2);
+      }
+
+      /* The noodle cat: goofy on purpose. A shaded bowl of ramen, steam, toppings
+         and a cat made of one thick noodle. Noodles are tubes: a dark edge, the
+         noodle and a highlight, so they read as round. Everything moves only when
+         a buffer arrives with sound in it (see drawCat). */
+      .cat .tube {
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .cat .tube-edge {
+        stroke: #9c6a1c;
+      }
+      .cat .tube-body {
+        stroke: var(--nxs-accent);
+      }
+      .cat .tube-shine {
+        stroke: #fff4cf;
+        opacity: 0.75;
+      }
+      .cat .steam {
+        fill: none;
+        stroke: #fff6e6;
+        stroke-width: 7;
+        stroke-linecap: round;
+      }
+      .cat .ink {
+        fill: none;
+        stroke: #1b120c;
+        stroke-width: 2.2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      /* ---------- Controls ---------- */
+      .controls {
+        display: grid;
+        grid-template-columns: 290px 1fr 200px;
+        gap: 10px;
+        flex: 1;
+        min-height: 0;
+      }
+      .controls > .nxs-panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 14px 10px 8px;
+      }
+      .controls .nxs-label {
+        align-self: flex-start;
+        margin-left: 8px;
+      }
+      .row {
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        gap: 4px;
+      }
+      .match .row:not(.top) {
+        gap: 0;
+      }
+      .match .top {
+        align-items: center;
+        gap: 18px;
+      }
+
+      /* Readouts: data, so behind glass. Fixed-width numbers, so nothing moves. */
+      .controls > .readouts {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 7px;
+        padding: 14px 14px 10px;
+      }
+      .readout-row {
+        display: grid;
+        grid-template-columns: 44px 1fr;
+        align-items: baseline;
+      }
+      .readout-row .what,
+      .gr .what {
+        color: var(--nxs-ink-dim);
+        font: 600 12px/1 var(--nxs-font);
+        letter-spacing: 0.1em;
+      }
+      .readout-row .value {
+        justify-self: end;
+        font: 600 18px/1.35 var(--nxs-font-mono);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        color: var(--nxs-accent);
+      }
+      .readout-row .value small {
+        font-size: 12px;
+        color: var(--nxs-ink-dim);
+      }
+      .gr {
+        display: grid;
+        grid-template-columns: 46px 1fr;
+        align-items: center;
+        gap: 2px 0;
+      }
+      .gr .well {
+        position: relative;
+        height: 7px;
+        border-radius: 4px;
+        background: var(--nxs-track);
+        overflow: hidden;
+      }
+      .gr .bar {
+        position: absolute;
+        inset: 0;
+        transform-origin: right;
+        transform: scaleX(0);
+        background: linear-gradient(270deg, var(--nxs-accent-2), var(--nxs-accent));
+      }
+      .readouts .foot {
+        margin-top: auto;
+        color: var(--nxs-ink-dim);
+        font: 600 11px/1.2 var(--nxs-font-mono);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="nxs-plugin">
+      <header class="nxs-header head">
+        <!-- The plugin icon (icon.svg), inlined by the packer. -->
+        <!-- @nxs-icon -->
+        <h1 class="nxs-title" data-nxs-text="name"></h1>
+        <div data-nxs-menu="1"></div>
+        <button data-nxs-toggle="13"></button>
+      </header>
+
+      <section class="screens">
+        <div class="nxs-panel nxs-display spectrum">
+          <span class="nxs-label tag">Spectrum vs genre</span>
+          <div class="status" data-layout-text>
+            <span class="learning">learning 100%</span>
+            <span class="frozen">frozen</span>
+            <span class="waiting">waiting for audio</span>
+          </div>
+          <canvas></canvas>
+        </div>
+        <div class="nxs-panel nxs-display cat">
+          <span class="nxs-label tag">Noodle cat</span>
+          <svg viewBox="0 0 228 278" aria-label="The noodle cat shows the EQ: tail loop for Sub, noodle thickness for Body, ears for Bite, whiskers for Air; the broth level is Match Depth. It squishes when the compressor and limiter work, and the bowl steams and bubbles with the music.">
+            <defs>
+              <linearGradient id="fcp-bowl" x1="0" y1="0" x2="1" y2="0.3">
+                <stop offset="0" stop-color="#ffd690" />
+                <stop offset="0.35" stop-color="#e9a85a" />
+                <stop offset="0.78" stop-color="#a35a20" />
+                <stop offset="1" stop-color="#5e3011" />
+              </linearGradient>
+              <radialGradient id="fcp-broth" cx="0.42" cy="0.35" r="0.75">
+                <stop offset="0" stop-color="#ffc472" />
+                <stop offset="0.55" stop-color="#d27a2e" />
+                <stop offset="1" stop-color="#7c3a12" />
+              </radialGradient>
+              <linearGradient id="fcp-rim" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#fff1cc" />
+                <stop offset="1" stop-color="#d68e3e" />
+              </linearGradient>
+              <linearGradient id="fcp-stick" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#e6b77d" />
+                <stop offset="1" stop-color="#8a5a2e" />
+              </linearGradient>
+              <radialGradient id="fcp-fur" cx="0.36" cy="0.28" r="0.8">
+                <stop offset="0" stop-color="#6a4d36" />
+                <stop offset="0.6" stop-color="#3a281a" />
+                <stop offset="1" stop-color="#21160d" />
+              </radialGradient>
+              <radialGradient id="fcp-shadow" cx="0.5" cy="0.5" r="0.5">
+                <stop offset="0" stop-color="#000" stop-opacity="0.55" />
+                <stop offset="1" stop-color="#000" stop-opacity="0" />
+              </radialGradient>
+              <filter id="fcp-blur" x="-50%" y="-20%" width="200%" height="140%">
+                <feGaussianBlur stdDeviation="2.4" />
+              </filter>
+              <clipPath id="fcp-broth-clip">
+                <ellipse cx="114" cy="200" rx="87" ry="14" />
+              </clipPath>
+            </defs>
+
+            <!-- The table shadow, the back of the bowl, a sheet of nori standing in it. -->
+            <ellipse cx="114" cy="268" rx="84" ry="8" fill="url(#fcp-shadow)" />
+            <ellipse cx="114" cy="199" rx="96" ry="18" fill="url(#fcp-rim)" />
+            <path d="M34 201 L40 150 Q56 144 74 148 L72 200 Z" fill="#1d3622" stroke="#34583a" stroke-width="2" />
+            <path d="M42 160 L70 157 M41 172 L70 170" stroke="#2c4c31" stroke-width="2" />
+            <!-- The inside of the bowl, seen when the broth is low. -->
+            <ellipse cx="114" cy="200" rx="90" ry="16" fill="#5a2e10" />
+            <!-- The broth and everything floating in it: Match Depth fills the pot
+                 (drawCat moves and narrows this group). -->
+            <g id="broth">
+            <ellipse cx="114" cy="200" rx="88" ry="15" fill="url(#fcp-broth)" />
+
+            <!-- Noodles in the broth (wiggle with the spectrum), bubbles, toppings. -->
+            <g clip-path="url(#fcp-broth-clip)">
+              <g id="bowl-noodles"></g>
+              <g id="bubbles" fill="none" stroke="#ffe2b0" stroke-width="1.4"></g>
+            </g>
+            <g id="egg">
+              <ellipse cx="156" cy="206" rx="15" ry="7" fill="#fffaf0" stroke="#e7d6b8" stroke-width="1.2" />
+              <ellipse cx="157" cy="205" rx="7.5" ry="4" fill="#ffb02e" />
+              <ellipse cx="155" cy="204" rx="2.5" ry="1.2" fill="#fff3cc" opacity="0.8" />
+            </g>
+            <g id="naruto">
+              <ellipse cx="82" cy="208" rx="11" ry="5.5" fill="#fffdf8" stroke="#f0c7d2" stroke-width="1.2" />
+              <path d="M82 208 q3 -1 2 1.5 q-2 2 -5 -0.5 q-1 -3.5 4 -3.5 q5 0.5 5 3.5" fill="none" stroke="#ff7d9a" stroke-width="1.6" stroke-linecap="round" />
+            </g>
+            <ellipse id="splash" cx="114" cy="201" rx="15" ry="3.5" fill="none" stroke="#ffd49a" stroke-width="2" opacity="0.8" />
+            </g>
+
+            <!-- Chopsticks, resting in the bowl. -->
+            <path d="M150 204 L206 74" stroke="#5c3a1c" stroke-width="7.5" stroke-linecap="round" />
+            <path d="M150 204 L206 74" stroke="url(#fcp-stick)" stroke-width="5.5" stroke-linecap="round" />
+            <path d="M162 206 L222 88" stroke="#5c3a1c" stroke-width="7.5" stroke-linecap="round" />
+            <path d="M162 206 L222 88" stroke="url(#fcp-stick)" stroke-width="5.5" stroke-linecap="round" />
+
+            <!-- Steam: wisps rise and swell with the loudness. -->
+            <g id="steam" filter="url(#fcp-blur)"></g>
+
+            <!-- The cat: one thick noodle rising from the broth. -->
+            <g id="body"></g>
+            <g id="head">
+              <path id="ear-l-in" fill="#ff7d9a" />
+              <path id="ear-r-in" fill="#ff7d9a" />
+              <path id="face" fill="url(#fcp-fur)" stroke="#ffcf5a" stroke-width="3.5" stroke-linejoin="round" />
+              <path id="ear-l-pink" fill="#ff9db3" opacity="0.9" />
+              <path id="ear-r-pink" fill="#ff9db3" opacity="0.9" />
+              <ellipse cx="-24" cy="12" rx="7.5" ry="4" fill="#ff7d9a" opacity="0.65" />
+              <ellipse cx="24" cy="12" rx="7.5" ry="4" fill="#ff7d9a" opacity="0.65" />
+              <!-- Googly eyes: big, one a little bigger; pupils that jiggle; lids
+                   that drop when the cat gets squished. -->
+              <circle cx="-14" cy="-5" r="11" fill="#fffdf6" stroke="#1b120c" stroke-width="2" />
+              <circle cx="15" cy="-6" r="9.5" fill="#fffdf6" stroke="#1b120c" stroke-width="2" />
+              <circle id="pupil-l" r="4.8" fill="#1b120c" />
+              <circle id="pupil-r" r="4.2" fill="#1b120c" />
+              <circle id="glint-l" r="1.4" fill="#fff" />
+              <circle id="glint-r" r="1.2" fill="#fff" />
+              <path id="lid-l" fill="#3a281a" stroke="#1b120c" stroke-width="2" />
+              <path id="lid-r" fill="#3a281a" stroke="#1b120c" stroke-width="2" />
+              <path d="M-3 5 L3 5 L0 8.5 Z" fill="#ff7d9a" stroke="#1b120c" stroke-width="1" stroke-linejoin="round" />
+              <ellipse id="mouth" cx="0" cy="15" fill="#2a0f12" stroke="#1b120c" stroke-width="1.5" />
+              <ellipse id="tongue" cx="0" fill="#ff7d9a" />
+              <g id="whiskers"></g>
+            </g>
+
+            <!-- The front of the bowl, over everything that sinks into it. -->
+            <path d="M18 199 C20 250 64 272 114 272 C164 272 208 250 210 199 A96 18 0 0 1 18 199 Z" fill="url(#fcp-bowl)" />
+            <path d="M18 199 A96 18 0 0 0 210 199" fill="none" stroke="#fff0c8" stroke-width="3.5" opacity="0.9" />
+            <path d="M30 236 Q114 262 198 236" fill="none" stroke="#b3372a" stroke-width="9" />
+            <path d="M34 238 q8 -6 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0" transform="translate(0 2)" fill="none" stroke="#ffe7c2" stroke-width="2" opacity="0.85" />
+            <path d="M30 214 Q34 246 66 262" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.32" />
+          </svg>
+        </div>
+      </section>
+
+      <section class="controls">
+        <div class="nxs-panel match">
+          <span class="nxs-label">Match</span>
+          <div class="row top">
+            <button data-nxs-toggle="3"></button>
+            <div data-nxs-knob="2" data-nxs-size="small" data-nxs-label="Depth"></div>
+          </div>
+          <div class="row">
+            <div data-nxs-knob="4" data-nxs-size="mini"></div>
+            <div data-nxs-knob="5" data-nxs-size="mini"></div>
+            <div data-nxs-knob="6" data-nxs-size="mini"></div>
+            <div data-nxs-knob="7" data-nxs-size="mini"></div>
+          </div>
+        </div>
+        <div class="nxs-panel master">
+          <span class="nxs-label">Master</span>
+          <div class="row">
+            <div data-nxs-knob="0" data-nxs-size="small"></div>
+            <div data-nxs-knob="8" data-nxs-size="small"></div>
+            <div data-nxs-knob="9" data-nxs-size="small"></div>
+          </div>
+          <div class="row">
+            <div data-nxs-knob="10" data-nxs-size="small"></div>
+            <div data-nxs-knob="11" data-nxs-size="small" data-nxs-label="Mono"></div>
+            <div data-nxs-knob="12" data-nxs-size="small"></div>
+          </div>
+        </div>
+        <div class="nxs-panel nxs-display readouts">
+          <div class="readout-row"><span class="what">SHORT</span><span class="value" data-layout-text><b id="short">-99.9</b> <small>LUFS</small></span></div>
+          <div class="readout-row"><span class="what">INTEG</span><span class="value" data-layout-text><b id="integrated">-99.9</b> <small>LUFS</small></span></div>
+          <div class="readout-row"><span class="what">PEAK</span><span class="value" data-layout-text><b id="peak">-99.9</b> <small>dBTP</small></span></div>
+          <div class="gr">
+            <span class="what">GLUE</span>
+            <div class="well"><div class="bar" id="gr-comp"></div></div>
+            <span class="what">LIMIT</span>
+            <div class="well"><div class="bar" id="gr-limit"></div></div>
+          </div>
+          <span class="foot" id="foot" data-layout-text>latency 0.0 ms</span>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      NXS.mount()
+
+      const BANDS = 31
+      const centre = (b) => 1000 * 2 ** ((b - 17) / 3)
+      const css = (name) => getComputedStyle(document.body).getPropertyValue(name).trim()
+      const colours = {
+        ink: css("--nxs-ink"),
+        dim: css("--nxs-ink-dim"),
+        line: css("--nxs-line"),
+        noodle: css("--nxs-accent"),
+        naruto: css("--nxs-accent-2"),
+        scallion: css("--nxs-accent-3"),
+        broth: css("--nxs-broth"),
+      }
+
+      // Latest buffers. Each arrives on its own; one redraw per batch, never idle.
+      const data = { meters: null, spectrum: null, learned: null, target: null, eq: null, curve: null }
+      let pending = false
+      for (const name of Object.keys(data)) {
+        NXS.onBuffer(name, (values) => {
+          data[name] = values
+          if (!pending) {
+            pending = true
+            requestAnimationFrame(() => {
+              pending = false
+              drawSpectrum()
+              drawCat()
+              drawReadouts()
+            })
+          }
+        })
+      }
+
+      // ---------- Spectrum ----------
+      // Top: levels relative to loudness (dB re LUFS), bars for the input now, a
+      // line for the learned spectrum, the genre's median dashed and its 10-90 band
+      // shaded. Bottom strip: the EQ, fitted curve and the raw correction per band.
+      const canvas = document.querySelector(".spectrum canvas")
+      const ctx = canvas.getContext("2d")
+      const TOP = { min: -70, max: 0 }
+      const EQ_RANGE = 9
+      let lastSpectrumKey = ""
+
+      function drawSpectrum() {
+        const key = JSON.stringify([data.spectrum, data.learned, data.target, data.eq, data.curve])
+        if (key === lastSpectrumKey) return
+        lastSpectrumKey = key
+        const ratio = window.devicePixelRatio || 1
+        const w = canvas.clientWidth
+        const h = canvas.clientHeight
+        if (canvas.width !== Math.round(w * ratio)) {
+          canvas.width = Math.round(w * ratio)
+          canvas.height = Math.round(h * ratio)
+        }
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+        ctx.clearRect(0, 0, w, h)
+        const left = 40
+        const right = w - 34
+        const top = 34
+        const split = top + (h - top) * 0.64
+        const bottom = h - 12
+        const x = (f) => left + ((Math.log10(f) - Math.log10(20)) / 3) * (right - left)
+        const y = (db) => top + ((TOP.max - db) / (TOP.max - TOP.min)) * (split - 8 - top)
+        const eqMid = (split + 6 + bottom) / 2
+        const ye = (db) => eqMid - (db / EQ_RANGE) * ((bottom - split - 6) / 2)
+
+        // Grid: dB every 10 above, ±6 below, octaves across.
+        ctx.font = "600 11px ui-monospace, Menlo, monospace"
+        ctx.lineWidth = 1
+        ctx.strokeStyle = colours.line
+        ctx.fillStyle = colours.dim
+        ctx.textAlign = "right"
+        ctx.textBaseline = "middle"
+        for (let db = TOP.max; db >= TOP.min; db -= 10) {
+          ctx.beginPath()
+          ctx.moveTo(left, y(db))
+          ctx.lineTo(right, y(db))
+          ctx.stroke()
+          ctx.fillText(String(db), left - 6, y(db))
+        }
+        ctx.textAlign = "left"
+        for (const db of [EQ_RANGE - 3, 0, -(EQ_RANGE - 3)]) {
+          ctx.beginPath()
+          ctx.moveTo(left, ye(db))
+          ctx.lineTo(right, ye(db))
+          ctx.stroke()
+          ctx.fillText((db > 0 ? "+" : "") + db, right + 6, ye(db))
+        }
+        ctx.textAlign = "center"
+        ctx.textBaseline = "top"
+        for (const [f, label] of [[50, "50"], [100, "100"], [500, "500"], [1000, "1k"], [5000, "5k"], [10000, "10k"]]) {
+          ctx.beginPath()
+          ctx.moveTo(x(f), top)
+          ctx.lineTo(x(f), bottom)
+          ctx.stroke()
+          ctx.fillText(label, x(f), bottom + 1)
+        }
+        ctx.textAlign = "left"
+        ctx.fillStyle = colours.scallion
+        ctx.fillText("EQ", 6, split + 4)
+
+        const edge = (b, side) => centre(b) * 2 ** (side / 6)
+        const target = data.target
+        if (target) {
+          // The genre's 10-90 band, shaded.
+          ctx.beginPath()
+          for (let b = 0; b < BANDS; b++) ctx.lineTo(x(centre(b)), y(target[2 * BANDS + b]))
+          for (let b = BANDS - 1; b >= 0; b--) ctx.lineTo(x(centre(b)), y(target[b]))
+          ctx.closePath()
+          ctx.fillStyle = colours.naruto + "26"
+          ctx.fill()
+        }
+        // Input now: 16 bars over pairs of bands, shown per band (the DSP sums a
+        // pair's power, so 3 dB come off to compare with the per-band lines).
+        if (data.spectrum) {
+          ctx.fillStyle = colours.noodle + "44"
+          for (let i = 0; i < 16; i++) {
+            const a = edge(2 * i, -1)
+            const z = edge(Math.min(2 * i + 1, BANDS - 1), 1)
+            const level = data.spectrum[i] - (2 * i + 1 < BANDS ? 3.01 : 0)
+            const yy = Math.max(top, Math.min(split - 8, y(level)))
+            ctx.fillRect(x(a) + 1.5, yy, x(z) - x(a) - 3, split - 8 - yy)
+          }
+        }
+        // The learned spectrum (what is matched).
+        if (data.learned && data.meters && data.meters[12] > 0.01) {
+          ctx.beginPath()
+          for (let b = 0; b < BANDS; b++) ctx.lineTo(x(centre(b)), y(data.learned[b]))
+          ctx.strokeStyle = colours.noodle
+          ctx.lineWidth = 2.5
+          ctx.stroke()
+        }
+        if (target) {
+          ctx.beginPath()
+          for (let b = 0; b < BANDS; b++) ctx.lineTo(x(centre(b)), y(target[BANDS + b]))
+          ctx.setLineDash([7, 5])
+          ctx.strokeStyle = colours.naruto
+          ctx.lineWidth = 2
+          ctx.stroke()
+          ctx.setLineDash([])
+        }
+        // EQ: raw correction per band (dots) and the fitted filters (line).
+        if (data.eq) {
+          ctx.fillStyle = colours.scallion + "99"
+          for (let b = 0; b < BANDS; b++) {
+            ctx.beginPath()
+            ctx.arc(x(centre(b)), ye(Math.max(-EQ_RANGE, Math.min(EQ_RANGE, data.eq[8 + b]))), 2.2, 0, 2 * Math.PI)
+            ctx.fill()
+          }
+        }
+        if (data.curve) {
+          ctx.beginPath()
+          data.curve.forEach((db, p) => ctx.lineTo(x(20 * 1000 ** (p / (data.curve.length - 1))), ye(Math.max(-EQ_RANGE, Math.min(EQ_RANGE, db)))))
+          ctx.strokeStyle = colours.scallion
+          ctx.lineWidth = 2.5
+          ctx.stroke()
+        }
+      }
+
+      // ---------- Noodle cat ----------
+      // What drives it: the mid EQ gains (Sub: the tail loop; Body: how thick the
+      // noodle is; Bite: the ears; Air: the whiskers), gain reduction (squish and
+      // squint), short-term loudness (sway, steam, bubbles), momentary over
+      // short-term (the eyes jiggle on hits) and the spectrum (the noodles in the
+      // broth wiggle per band). Its clock only runs while there is sound, so with
+      // silence nothing changes and nothing is redrawn.
+      const svgNS = "http://www.w3.org/2000/svg"
+      const el = (id) => document.getElementById(id)
+      // A noodle: edge, body and highlight paths in a group, made once.
+      function tubeIn(group, count) {
+        const g = el(group)
+        const tubes = []
+        for (let i = 0; i < count; i++) {
+          const parts = ["tube-edge", "tube-body", "tube-shine"].map((cls) => {
+            const path = document.createElementNS(svgNS, "path")
+            path.setAttribute("class", `tube ${cls}`)
+            g.appendChild(path)
+            return path
+          })
+          tubes.push(parts)
+        }
+        return tubes
+      }
+      function setTube([edge, body, shine], d, width) {
+        for (const p of [edge, body, shine]) p.setAttribute("d", d)
+        edge.setAttribute("stroke-width", (width + 3.5).toFixed(2))
+        body.setAttribute("stroke-width", width.toFixed(2))
+        shine.setAttribute("stroke-width", (width * 0.32).toFixed(2))
+        shine.setAttribute("transform", `translate(${(-width * 0.14).toFixed(2)} ${(-width * 0.18).toFixed(2)})`)
+      }
+      const bodyTube = tubeIn("body", 1)[0]
+      const whiskerTubes = tubeIn("whiskers", 4)
+      const bowlTubes = tubeIn("bowl-noodles", 5)
+      const steamPaths = [0, 1, 2, 3].map(() => el("steam").appendChild(document.createElementNS(svgNS, "path")))
+      steamPaths.forEach((p) => p.setAttribute("class", "steam"))
+      const bubbles = [0, 1, 2].map(() => el("bubbles").appendChild(document.createElementNS(svgNS, "circle")))
+
+      // A wavy line from (x0, y) to (x1, y): `amp` high, `waves` across, at `phase`.
+      function wave(x0, x1, y, amp, waves, phase) {
+        let d = ""
+        for (let i = 0; i <= 16; i++) {
+          const u = i / 16
+          const x = x0 + (x1 - x0) * u
+          const yy = y + amp * Math.sin(2 * Math.PI * waves * u + phase)
+          d += `${i ? "L" : "M"}${x.toFixed(1)} ${yy.toFixed(1)}`
+        }
+        return d
+      }
+
+      let clock = 0
+      let lastCat = ""
+      function drawCat() {
+        if (!data.eq || !data.meters) return
+        const m = data.meters
+        const [sub, body, bite, air] = data.eq
+        const k = (v) => Math.max(-1, Math.min(1, v / 6))
+        const squish = Math.min(1, Math.max(0, -(m[9] + m[10]) / 8))
+        // Energy 0..1 from short-term loudness; hits from momentary above it.
+        const energy = Math.max(0, Math.min(1, (m[7] + 36) / 24))
+        const hit = Math.max(0, Math.min(1, (m[6] - m[7]) / 6))
+        if (energy > 0.01) clock += 0.033 * (0.3 + 1.7 * energy)
+        const bands = data.spectrum ?? new Array(16).fill(-100)
+        // Match Depth fills the pot: at 0 the broth sits low and narrow in the bowl,
+        // at 100% it reaches the rim.
+        const depth = NXS.param(2).plain
+        const key = [sub, body, bite, air, squish, clock, hit, depth].map((v) => v.toFixed(3)).join()
+        if (key === lastCat) return
+        lastCat = key
+        const t = clock
+
+        // The body: out of the broth, a loop (Sub), up in an S to the neck, swaying.
+        const sway = 6 * energy * Math.sin(2.2 * t)
+        const loop = 24 + 12 * k(sub)
+        // The neck sits low enough that the ears clear the display's label.
+        const neck = 102 + 16 * squish - 4 * hit
+        const hx = 114 + sway
+        const surface = 200 + 13 * (1 - depth) // the broth's centre line
+        const narrow = 1 - 0.2 * (1 - depth)
+        el("broth").setAttribute("transform", `translate(114 ${surface.toFixed(1)}) scale(${narrow.toFixed(3)}) translate(-114 -200)`)
+        const span = surface + 3 - neck // from the broth to the neck
+        const y = (f) => (neck + f * span).toFixed(1)
+        setTube(
+          bodyTube,
+          `M114 ${surface + 3} C ${114 - 2 * loop} ${(surface + 3 - 0.1 * span - 0.4 * loop).toFixed(1)}, ${114 - 2 * loop} ${y(0.5)}, ${(114 + sway / 2).toFixed(1)} ${y(0.55)} ` +
+            `S ${(150 + loop + sway).toFixed(1)} ${y(0.3)}, ${hx.toFixed(1)} ${y(0.28)} S ${(hx - 12).toFixed(1)} ${y(0.1)}, ${hx.toFixed(1)} ${neck}`,
+          11 + 5 * k(body),
+        )
+        el("splash").setAttribute("rx", (13 + 4 * energy * (0.5 + 0.5 * Math.sin(3 * t))).toFixed(1))
+
+        // The head: squashed by gain reduction, bobbing on hits.
+        const head = el("head")
+        const sx = 1 + 0.12 * squish
+        const sy = 1 - 0.16 * squish
+        head.setAttribute("transform", `translate(${hx.toFixed(1)} ${(neck - 26).toFixed(1)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})`)
+        const ear = 26 + 12 * k(bite)
+        el("face").setAttribute(
+          "d",
+          `M-38 20 Q-41 -12 -30 -19 L-28 ${-19 - ear} L-10 -26 Q0 -28 10 -26 L28 ${-19 - ear} L30 -19 Q41 -12 38 20 Q0 40 -38 20 Z`,
+        )
+        el("ear-l-pink").setAttribute("d", `M-26 -21 L-25 ${-14 - ear * 0.78} L-14 -25 Z`)
+        el("ear-r-pink").setAttribute("d", `M26 -21 L25 ${-14 - ear * 0.78} L14 -25 Z`)
+
+        // Googly eyes: pupils roll with the clock, jitter on hits, look down at the
+        // bowl; lids drop with gain reduction.
+        const jitter = 2.5 * hit
+        const look = (cx, cy, r, phase) => [
+          cx + 0.45 * r * Math.sin(1.7 * t + phase) + jitter * Math.sin(19 * t + phase),
+          cy + 0.3 * r + 0.25 * r * Math.cos(1.3 * t + phase) + jitter * Math.cos(23 * t),
+        ]
+        for (const [side, cx, cy, r, phase] of [["l", -14, -5, 11, 0], ["r", 15, -6, 9.5, 1.9]]) {
+          const [px, py] = look(cx, cy, r, phase)
+          el(`pupil-${side}`).setAttribute("cx", px.toFixed(2))
+          el(`pupil-${side}`).setAttribute("cy", py.toFixed(2))
+          el(`glint-${side}`).setAttribute("cx", (px - 1.6).toFixed(2))
+          el(`glint-${side}`).setAttribute("cy", (py - 1.6).toFixed(2))
+          // The lid: the top of the eye down to depth h.
+          const h = Math.max(0.01, 2 * r * (0.08 + 0.55 * squish))
+          const y = cy - r + h
+          const dx = Math.sqrt(Math.max(0, r * r - (r - h) * (r - h)))
+          el(`lid-${side}`).setAttribute("d", `M${(cx - dx).toFixed(2)} ${y.toFixed(2)} A${r} ${r} 0 ${h > r ? 1 : 0} 1 ${(cx + dx).toFixed(2)} ${y.toFixed(2)} Z`)
+        }
+        // The mouth opens with the music, the tongue in it.
+        el("mouth").setAttribute("rx", (4.5 + 2 * energy).toFixed(2))
+        el("mouth").setAttribute("ry", (3 + 4.5 * energy).toFixed(2))
+        el("tongue").setAttribute("cy", (16.5 + 2.5 * energy).toFixed(2))
+        el("tongue").setAttribute("rx", (2.5 + 1 * energy).toFixed(2))
+        el("tongue").setAttribute("ry", (1.2 + 1.6 * energy).toFixed(2))
+
+        // Noodle whiskers: two a side, longer with Air, wiggling.
+        const whisker = 20 + 14 * k(air)
+        whiskerTubes.forEach((tube, i) => {
+          const sign = i < 2 ? -1 : 1
+          const y = i % 2 ? 9 : 2
+          const x0 = sign * 34
+          const x1 = x0 + sign * whisker
+          const tilt = i % 2 ? 4 : -4
+          setTube(tube, `M${x0} ${y} Q${(x0 + x1) / 2} ${(y + tilt + 5 * Math.sin(2.6 * t + i)).toFixed(1)} ${x1} ${y + tilt}`, 4)
+        })
+
+        // Noodles in the broth: five strands, each wiggling with a part of the
+        // spectrum (low bands at the back, high at the front).
+        bowlTubes.forEach((tube, i) => {
+          const band = Math.max(...bands.slice(i * 3, i * 3 + 3))
+          const level = Math.max(0, Math.min(1, (band + 45) / 35))
+          const y = 192 + i * 4
+          setTube(tube, wave(24 + 6 * i, 204 - 4 * i, y, 1.2 + 3.5 * level * energy, 3 + i * 0.6, t * (2 + i * 0.4) + i), 3.4)
+        })
+
+        // Bubbles: grow and pop in the broth, faster when it's loud.
+        bubbles.forEach((b, i) => {
+          const u = (t * 0.9 + i / 3) % 1
+          b.setAttribute("cx", [100, 132, 70][i])
+          b.setAttribute("cy", [196, 203, 200][i])
+          b.setAttribute("r", (0.8 + 3.2 * u).toFixed(2))
+          b.setAttribute("opacity", (energy * (1 - u)).toFixed(2))
+        })
+
+        // Steam: four wisps rising out of the bowl, thicker with the music.
+        steamPaths.forEach((p, i) => {
+          const u = (t * 0.22 + i / 4) % 1
+          const x = [62, 96, 140, 176][i]
+          const y0 = 196 - 120 * u
+          let d = ""
+          for (let j = 0; j <= 8; j++) {
+            const v = j / 8
+            const yy = y0 - 44 * v
+            const xx = x + 7 * Math.sin(5 * v + 2.4 * t + i)
+            d += `${j ? "L" : "M"}${xx.toFixed(1)} ${yy.toFixed(1)}`
+          }
+          p.setAttribute("d", d)
+          p.setAttribute("opacity", ((0.2 + 0.6 * energy) * Math.sin(Math.PI * u)).toFixed(3))
+        })
+      }
+
+      // Depth fills the pot, so turning it redraws the cat even in silence.
+      NXS.param(2).onChange(() => drawCat())
+
+      // ---------- Readouts ----------
+      const out = (id) => document.getElementById(id)
+      const fmt = (v) => (v <= -99.9 ? "-inf" : v.toFixed(1)).padStart(5, " ")
+      function drawReadouts() {
+        const m = data.meters
+        if (!m) return
+        out("short").textContent = fmt(m[7])
+        out("integrated").textContent = fmt(m[8])
+        out("peak").textContent = fmt(m[5])
+        out("gr-comp").style.transform = `scaleX(${Math.min(1, -m[9] / 12).toFixed(3)})`
+        out("gr-limit").style.transform = `scaleX(${Math.min(1, -m[10] / 12).toFixed(3)})`
+        const rate = window.__nxsSampleRate ?? 48000
+        out("foot").textContent = `latency ${((1000 * m[11]) / rate).toFixed(1)} ms`
+        const learn = NXS.param(3).plain >= 0.5
+        const status = m[12] < 0.01 ? "waiting" : learn ? "learning" : "frozen"
+        document.querySelector(".status .learning").textContent = `learning ${Math.round(100 * m[12])}%`
+        for (const span of document.querySelectorAll(".status > span")) span.classList.toggle("is-on", span.classList.contains(status))
+      }
+      window.__vstOnState = (s) => {
+        window.__nxsSampleRate = s?.sampleRate
+      }
+      window.IPlugSendMsg?.({ msg: "vstGetState" })
+
+      // ---------- Learn: freezing saves the spectrum ----------
+      // When Learn goes off, the learned spectrum goes into the custom state, so a
+      // reload or an offline render (which never runs this page) matches the same.
+      let learnWas = NXS.param(3).plain >= 0.5
+      NXS.param(3).onChange((p) => {
+        const learn = p.plain >= 0.5
+        if (learnWas && !learn && data.learned && data.meters && data.meters[12] > 0.01) {
+          // 62 values (mid, side; dB re loudness), then how far the learning got.
+          const values = [...Array.from(data.learned, (v) => v.toFixed(2)), data.meters[12].toFixed(4)]
+          NXS.state.set({ learned: values.join(",") })
+        }
+        learnWas = learn
+      })
+    </script>
+  </body>
+</html>

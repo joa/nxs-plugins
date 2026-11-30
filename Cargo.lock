@@ -21,6 +21,15 @@ name = "nxs-dsp"
 version = "0.1.0"
 
 [[package]]
+name = "nxs-final-cat-pro"
+version = "0.1.0"
+dependencies = [
+ "nxs",
+ "nxs-analysis",
+ "nxs-dsp",
+]
+
+[[package]]
 name = "nxs-nyan-vocalist"
 version = "0.1.0"
 dependencies = [

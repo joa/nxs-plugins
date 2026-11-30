@@ -35,3 +35,5 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.nxs-sedere-di-gatto]
 opt-level = 3
+[profile.dev.package.nxs-final-cat-pro]
+opt-level = 3

@@ -1,0 +1,17 @@
+[package]
+name = "nxs-final-cat-pro"
+description = "Final Cat Pro: a master-bus effect that matches a mix's spectrum to genre statistics."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true
