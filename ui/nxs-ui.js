@@ -10,6 +10,7 @@
  *   <div data-nxs-knob="2" data-nxs-invert>        turning right lowers the value
  *   <div data-nxs-knob="2" data-nxs-label="Tense">  a knob with its own label
  *   <button data-nxs-toggle="4"></button>          an on/off pill for a two-choice param
+ *                                                  (data-nxs-label: its own text)
  *   <div data-nxs-choice="10"></div>               one button per choice (segmented)
  *   <div data-nxs-choice="1" data-nxs-labels="A|B">  ...with short button labels
  *   <div data-nxs-menu="1"></div>                  a compact picker for many choices: the
@@ -20,6 +21,11 @@
  *   <div data-nxs-envelope="29"></div>             the ADSR block whose base id is 29
  *   <div data-nxs-lfo="39"></div>                  the LFO block whose base id is 39
  *   ...data-nxs-layout="row"                       (envelope or LFO) screen beside the knobs
+ *   <div data-nxs-tabs="Amp|Filter">               panes on tabs: one [data-nxs-pane] child
+ *                                                  per label, stacked so nothing jumps;
+ *                                                  data-nxs-live="<buffer>" lights a tab
+ *   <div data-nxs-sequence="vol" data-nxs-range="0:15" data-nxs-playhead="buf:0">
+ *                                                  a tracker macro kept in custom state
  *
  * Live state from the DSP, drawn by the controls themselves:
  *   - buffer "env-<base>": where each voice is on an envelope (nxs::EnvelopeView)
@@ -992,6 +998,323 @@
     return true
   }
 
+  // ---------- Tabs ----------
+
+  /**
+   * Panes on tabs: `<div data-nxs-tabs="Amp|Filter">` holding one `[data-nxs-pane]` per
+   * label. Every pane sits in the same grid cell and the hidden ones are only made
+   * invisible, so the container is always as big as its biggest pane and nothing jumps
+   * when the tab changes. The tab strip uses the LFO block's look.
+   *
+   * A pane with `data-nxs-live="<buffer>"` lights a dot on its tab while that buffer
+   * holds anything but zeros (an envelope or LFO view: a voice is using it), and with
+   * `"<buffer>:<i>"` while value i is 0 or more (a step index, −1 when idle). So a
+   * hidden block that moves the sound is never a surprise.
+   */
+  function tabs(element) {
+    const labels = element.dataset.nxsTabs.split("|")
+    const panes = [...element.querySelectorAll(":scope > [data-nxs-pane]")]
+    element.classList.add("nxs-tabbed")
+    const head = Object.assign(document.createElement("div"), { className: "nxs-tabbed-head" })
+    const strip = Object.assign(document.createElement("div"), { className: "nxs-tabs" })
+    strip.setAttribute("role", "tablist")
+    const stack = Object.assign(document.createElement("div"), { className: "nxs-tabbed-panes" })
+    const buttons = labels.map((text, i) => {
+      const button = Object.assign(document.createElement("button"), { type: "button" })
+      button.setAttribute("role", "tab")
+      const dot = Object.assign(document.createElement("span"), { className: "nxs-tab-dot" })
+      button.append(dot, document.createTextNode(text))
+      button.addEventListener("click", () => show(i))
+      button.addEventListener("keydown", (event) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+        if (!step) return
+        event.preventDefault()
+        show((i + step + labels.length) % labels.length)
+        buttons[(i + step + labels.length) % labels.length].focus()
+      })
+      return button
+    })
+    strip.append(...buttons)
+    head.append(strip)
+    // Anything else the page put in the container stays in the head, after the tabs.
+    for (const child of [...element.children]) if (!child.hasAttribute("data-nxs-pane")) head.append(child)
+    stack.append(...panes)
+    element.replaceChildren(head, stack)
+
+    function show(index) {
+      panes.forEach((pane, i) => pane.classList.toggle("is-shown", i === index))
+      buttons.forEach((b, i) => {
+        b.setAttribute("aria-selected", String(i === index))
+        b.tabIndex = i === index ? 0 : -1
+      })
+      element.dataset.tab = String(index)
+    }
+    show(0)
+
+    panes.forEach((pane, i) => {
+      const live = pane.dataset.nxsLive
+      if (!live) return
+      const [name, at] = live.split(":")
+      let lit = false
+      onBuffer(name, (data) => {
+        const now = at === undefined ? data.some((x) => x !== 0) : data[Number(at)] >= 0
+        if (now === lit) return
+        lit = now
+        buttons[i].classList.toggle("is-live", now)
+      })
+    })
+    return { show }
+  }
+
+  // ---------- Sequence ----------
+
+  /**
+   * A step sequence kept in custom state, as tracker macros are: values, a loop point
+   * and a release point, saved as text under one state key ("15 13 | 11 / 4 0": `|`
+   * marks the loop, `/` follows the released value).
+   *
+   *   <div data-nxs-sequence="vol" data-nxs-range="0:15"
+   *        data-nxs-playhead="macro-pos:0"></div>
+   *
+   * Paint values by dragging across the bars (one state write when the drag ends);
+   * click the two lanes below them to set or clear the loop and release points; or
+   * type the text. While the state has no value for the key, the editor shows its
+   * fallback text (`NXS.sequence(key).setFallback(text)`), e.g. a factory preset's.
+   * The playhead shows the step a buffer value names (−1: none).
+   */
+  const MAX_STEPS = 64
+
+  function parseSequence(text, [min, max]) {
+    const values = []
+    let loop = -1
+    let release = -1
+    for (const token of String(text ?? "").match(/-?\d+|[|/]/g) ?? []) {
+      if (values.length >= MAX_STEPS) break
+      if (token === "|") loop = values.length
+      else if (token === "/") release = values.length - 1
+      else values.push(Math.min(max, Math.max(min, Number(token))))
+    }
+    if (loop >= values.length) loop = -1
+    if (release < 0 || release >= values.length) release = -1
+    return { values, loop, release }
+  }
+
+  function sequenceText({ values, loop, release }) {
+    const parts = []
+    values.forEach((v, i) => {
+      if (i === loop) parts.push("|")
+      parts.push(String(v))
+      if (i === release) parts.push("/")
+    })
+    return parts.join(" ")
+  }
+
+  const sequences = new Map()
+
+  function sequence(element) {
+    const key = element.dataset.nxsSequence
+    const [min, max] = (element.dataset.nxsRange ?? "0:15").split(":").map(Number)
+    const range = [min, max]
+    let fallback = ""
+    let seq = parseSequence("", range)
+    let playhead = -1
+    let painting = null
+
+    element.classList.add("nxs-sequence")
+    const graph = svg("svg", { class: "nxs-seq-graph", "aria-label": `${key} sequence` })
+    const bars = svg("g", {})
+    const zero = svg("line", { class: "nxs-seq-zero" })
+    const lanes = svg("g", {})
+    graph.append(zero, bars, lanes)
+    const foot = Object.assign(document.createElement("div"), { className: "nxs-seq-foot" })
+    const input = Object.assign(document.createElement("input"), { type: "text", className: "nxs-seq-text", spellcheck: false })
+    input.setAttribute("aria-label", `${key} sequence text`)
+    const length = Object.assign(document.createElement("span"), { className: "nxs-seq-length" })
+    length.dataset.layoutText = ""
+    const shorter = Object.assign(document.createElement("button"), { type: "button", className: "nxs-menu-step", textContent: "−" })
+    const longer = Object.assign(document.createElement("button"), { type: "button", className: "nxs-menu-step", textContent: "+" })
+    shorter.setAttribute("aria-label", "One step shorter")
+    longer.setAttribute("aria-label", "One step longer")
+    foot.append(input, shorter, length, longer)
+    element.replaceChildren(graph, foot)
+
+    // Geometry: the bars fill the graph above two marker lanes.
+    const LANE = 14
+    let width = 0
+    let height = 0
+    const slots = () => Math.min(MAX_STEPS, Math.max(16, Math.ceil((seq.values.length + 1) / 8) * 8))
+    const barsHeight = () => height - 2 * LANE - 4
+    const yOf = (v) => {
+      const top = 2
+      const h = barsHeight() - top
+      return top + ((max - v) / (max - min)) * h
+    }
+
+    function stored() {
+      const value = state.get()
+      return value && typeof value === "object" && key in value ? value[key] : undefined
+    }
+
+    function load() {
+      const text = stored() ?? fallback
+      seq = parseSequence(text, range)
+      if (document.activeElement !== input) input.value = sequenceText(seq)
+      draw()
+    }
+
+    function commit() {
+      const current = state.get()
+      const next = current && typeof current === "object" ? { ...current } : {}
+      next[key] = sequenceText(seq)
+      state.set(next)
+      input.value = next[key]
+      draw()
+    }
+
+    function draw() {
+      if (!width || !height) return
+      const n = slots()
+      const w = width / n
+      const base = yOf(Math.min(max, Math.max(min, 0)))
+      zero.setAttribute("x1", 0)
+      zero.setAttribute("x2", width)
+      zero.setAttribute("y1", base)
+      zero.setAttribute("y2", base)
+      const rects = []
+      for (let i = 0; i < n; i++) {
+        const inside = i < seq.values.length
+        const v = inside ? seq.values[i] : 0
+        const y = yOf(v)
+        const top = Math.min(y, base)
+        const h = Math.max(2, Math.abs(y - base))
+        const cls = ["nxs-seq-bar"]
+        if (!inside) cls.push("is-empty")
+        if (i === playhead) cls.push("is-playing")
+        if (seq.loop >= 0 && i >= seq.loop && (seq.release < 0 || i <= seq.release || seq.loop > seq.release)) cls.push("is-looped")
+        rects.push(svg("rect", { class: cls.join(" "), x: i * w + 1, y: inside ? top : base - 1, width: Math.max(1, w - 2), height: inside ? h : 2, rx: 1.5 }))
+      }
+      bars.replaceChildren(...rects)
+      const laneTop = barsHeight() + 2
+      const marks = []
+      for (const [row, index, glyph, cls] of [
+        [0, seq.loop, "|", "is-loop"],
+        [1, seq.release, "/", "is-release"],
+      ]) {
+        const y = laneTop + row * (LANE + 2)
+        marks.push(svg("rect", { class: "nxs-seq-lane", x: 0, y, width, height: LANE, rx: 3 }))
+        const label = svg("text", { class: "nxs-seq-lane-label", x: 4, y: y + LANE - 3 })
+        label.textContent = row === 0 ? "loop" : "rel"
+        marks.push(label)
+        if (index >= 0) {
+          marks.push(svg("rect", { class: `nxs-seq-mark ${cls}`, x: index * w + 1, y: y + 1, width: Math.max(2, w - 2), height: LANE - 2, rx: 2 }))
+          const g = svg("text", { class: "nxs-seq-mark-glyph", x: index * w + w / 2, y: y + LANE - 3 })
+          g.textContent = glyph
+          marks.push(g)
+        }
+      }
+      lanes.replaceChildren(...marks)
+      length.textContent = `${seq.values.length}`.padStart(2, " ")
+    }
+
+    function at(event) {
+      const box = graph.getBoundingClientRect()
+      const n = slots()
+      const i = Math.max(0, Math.min(n - 1, Math.floor(((event.clientX - box.left) / box.width) * n)))
+      const y = event.clientY - box.top
+      return { i, y }
+    }
+
+    graph.addEventListener("pointerdown", (event) => {
+      const { i, y } = at(event)
+      if (y > barsHeight()) {
+        // A lane: set or clear the loop (top) or release (bottom) point.
+        if (i >= seq.values.length) return
+        const lane = y > barsHeight() + LANE + 2 ? "release" : "loop"
+        seq[lane] = seq[lane] === i ? -1 : i
+        commit()
+        return
+      }
+      graph.setPointerCapture(event.pointerId)
+      painting = true
+      paint(event)
+    })
+    graph.addEventListener("pointermove", (event) => {
+      if (painting) paint(event)
+    })
+    const finish = () => {
+      if (!painting) return
+      painting = false
+      commit()
+    }
+    graph.addEventListener("pointerup", finish)
+    graph.addEventListener("pointercancel", finish)
+
+    function paint(event) {
+      const { i, y } = at(event)
+      const h = barsHeight() - 2
+      const v = Math.round(max - (Math.min(h, Math.max(0, y - 2)) / h) * (max - min))
+      // Painting past the end makes the sequence longer, filling the gap with zeros.
+      while (seq.values.length <= i && seq.values.length < MAX_STEPS) seq.values.push(Math.min(max, Math.max(min, 0)))
+      seq.values[i] = v
+      input.value = sequenceText(seq)
+      draw()
+    }
+
+    shorter.addEventListener("click", () => {
+      if (!seq.values.length) return
+      seq.values.pop()
+      if (seq.loop >= seq.values.length) seq.loop = -1
+      if (seq.release >= seq.values.length) seq.release = -1
+      commit()
+    })
+    longer.addEventListener("click", () => {
+      if (seq.values.length >= MAX_STEPS) return
+      seq.values.push(seq.values.at(-1) ?? Math.min(max, Math.max(min, 0)))
+      commit()
+    })
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") input.blur()
+      if (event.key === "Escape") {
+        input.value = sequenceText(seq)
+        input.blur()
+      }
+    })
+    input.addEventListener("change", () => {
+      seq = parseSequence(input.value, range)
+      commit()
+    })
+
+    const [bufferName, index] = (element.dataset.nxsPlayhead ?? "").split(":")
+    if (bufferName) {
+      onBuffer(bufferName, (data) => {
+        const now = Math.round(data[Number(index ?? 0)] ?? -1)
+        if (now === playhead) return
+        playhead = now
+        draw()
+      })
+    }
+
+    new ResizeObserver(() => {
+      width = graph.clientWidth
+      height = graph.clientHeight
+      graph.setAttribute("viewBox", `0 0 ${width} ${height}`)
+      draw()
+    }).observe(graph)
+    state.onChange(load)
+
+    const api = {
+      setFallback(text) {
+        fallback = text ?? ""
+        if (stored() === undefined) load()
+      },
+      get text() {
+        return sequenceText(seq)
+      },
+    }
+    sequences.set(key, api)
+    return api
+  }
+
   // ---------- Mounting ----------
 
   const scopes = new Map()
@@ -1018,6 +1341,9 @@
   function mount(root = document) {
     document.body.classList.add(`nxs-theme-${plugin.theme}`)
     defs()
+    // Tabs first: they only move the panes, which the controls below then fill.
+    for (const element of root.querySelectorAll("[data-nxs-tabs]")) tabs(element)
+    for (const element of root.querySelectorAll("[data-nxs-sequence]")) sequence(element)
     for (const element of root.querySelectorAll("[data-nxs-text]")) {
       element.textContent = plugin[element.dataset.nxsText] ?? ""
     }
@@ -1050,7 +1376,8 @@
     }
     for (const element of root.querySelectorAll("[data-nxs-toggle]")) {
       const param = params.get(Number(element.dataset.nxsToggle))
-      if (param) toggle(element, param)
+      const label = element.dataset.nxsLabel
+      if (param) toggle(element, param, label ? { label } : {})
     }
     for (const element of root.querySelectorAll("[data-nxs-envelope]")) {
       const blocks = plugin.envelopes ?? []
@@ -1088,6 +1415,7 @@
     plugin,
     param: (id) => params.get(id),
     scope: (name) => scopes.get(name),
+    sequence: (key) => sequences.get(key),
     onBuffer,
     state,
     mount,

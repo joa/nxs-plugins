@@ -696,6 +696,12 @@ impl Apu {
         ]
     }
 
+    /// True while the triangle's sequencer runs (both its counters non-zero). Halted,
+    /// it holds a level that is only a DC offset.
+    pub fn triangle_running(&self) -> bool {
+        self.triangle.running()
+    }
+
     /// A pulse's or the triangle's 11-bit timer period, as the chip holds it now (the
     /// sweep may have moved a pulse's).
     pub fn period(&self, channel: usize) -> u16 {

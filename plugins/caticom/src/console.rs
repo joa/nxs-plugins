@@ -598,6 +598,10 @@ impl Console {
             self.next_tick = self.next_tick.max(self.apu.now()) + s.tick_cycles.max(1.0);
         }
         self.levels_now = self.apu.levels();
+        if !self.apu.triangle_running() {
+            // A halted triangle holds its level, but nothing moves: show it dark.
+            self.levels_now[2] = 0.0;
+        }
 
         // Filter settings for the chunk.
         let coefficients = if s.filter == FilterMode::Off {

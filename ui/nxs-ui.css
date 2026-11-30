@@ -847,3 +847,169 @@ body {
   width: 100%;
   height: 100%;
 }
+
+/* ---------- Tabs ---------- */
+
+/* Panes on tabs. Every pane sits in the same grid cell, so the container is as big as
+   the biggest pane and switching never moves anything; the hidden panes are only
+   invisible. */
+.nxs-tabbed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 10px;
+}
+
+.nxs-tabbed-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.nxs-tabbed-head > .nxs-tabs {
+  margin-left: 0;
+}
+
+.nxs-tabbed-panes {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+}
+
+.nxs-tabbed-panes > [data-nxs-pane] {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+  visibility: hidden;
+}
+
+.nxs-tabbed-panes > [data-nxs-pane].is-shown {
+  visibility: visible;
+}
+
+/* Inside a hidden pane nothing may show, not even what a control makes visible
+   itself (a synced knob in an envelope). */
+.nxs-tabbed-panes > [data-nxs-pane]:not(.is-shown) * {
+  visibility: hidden !important;
+}
+
+.nxs-tabbed .nxs-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* A tab's dot lights while its pane's block moves a sound. */
+.nxs-tab-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--nxs-track);
+}
+
+.nxs-tabs button.is-live .nxs-tab-dot {
+  background: var(--nxs-accent-2);
+  box-shadow: 0 0 6px var(--nxs-accent-2);
+}
+
+/* ---------- Sequence ---------- */
+
+.nxs-sequence {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  height: 100%;
+}
+
+/* The bars are a control (you paint them), so they sit on a recessed track, not
+   behind display glass. */
+.nxs-seq-graph {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border-radius: var(--nxs-radius-small);
+  background: var(--nxs-bg);
+  box-shadow: inset 0 2px 6px var(--nxs-shadow);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.nxs-seq-zero {
+  stroke: var(--nxs-line);
+  stroke-width: 1;
+}
+
+.nxs-seq-bar {
+  fill: color-mix(in srgb, var(--nxs-accent) 75%, transparent);
+}
+
+.nxs-seq-bar.is-looped {
+  fill: var(--nxs-accent);
+}
+
+.nxs-seq-bar.is-empty {
+  fill: var(--nxs-track);
+}
+
+.nxs-seq-bar.is-playing {
+  fill: var(--nxs-accent-2);
+}
+
+.nxs-seq-lane {
+  fill: var(--nxs-surface);
+  cursor: pointer;
+}
+
+.nxs-seq-lane-label {
+  fill: var(--nxs-ink-dim);
+  font: 600 10px/1 var(--nxs-font);
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+
+.nxs-seq-mark {
+  fill: color-mix(in srgb, var(--nxs-accent-2) 70%, transparent);
+  pointer-events: none;
+}
+
+.nxs-seq-mark-glyph {
+  fill: var(--nxs-bg);
+  font: 700 11px/1 var(--nxs-font-mono);
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.nxs-seq-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nxs-seq-text {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 2px solid var(--nxs-line);
+  border-radius: 999px;
+  background: var(--nxs-bg);
+  box-shadow: inset 0 2px 4px var(--nxs-shadow);
+  color: var(--nxs-ink);
+  font: 500 14px/1.2 var(--nxs-font-mono);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.nxs-seq-text:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--nxs-accent) 60%, transparent);
+}
+
+.nxs-seq-length {
+  min-width: 2.2ch;
+  text-align: center;
+  color: var(--nxs-ink-dim);
+  font: 600 14px/1.3 var(--nxs-font-mono);
+  white-space: pre;
+}
