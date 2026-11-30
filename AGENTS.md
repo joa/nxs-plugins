@@ -123,6 +123,8 @@ from its setting to that value, and a dot at the end.
 - One self-contained document: no external URLs, fonts or images (use inline SVG, `data:`).
   A plugin's own script beside `ui.html` (`<script src="name.js"></script>`) is inlined
   by the packer, so node tests can load the same file.
+- Files the user picks or drops (Final Cat Pro's reference track) are read in the UI,
+  on their machine, and never uploaded; only measurements go into the custom state.
 - Layout is 800×600 CSS px, shown at half size in Studio. Design at 2x (24px text reads as 12px).
 - The header is the same everywhere: an inline `<svg class="nxs-logo">` and the name
   (`<h1 class="nxs-title" data-nxs-text="name">`), then any controls the plugin puts there.

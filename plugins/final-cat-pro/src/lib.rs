@@ -25,6 +25,11 @@
 //!   report it to the host; on the master bus it only shifts the whole mix.
 //! - **Bypass** plays the input (delayed by the same latency) at the processed
 //!   signal's short-term loudness, so a comparison hears tone, not level.
+//! - **Custom** (the last Genre) matches a reference track instead of a genre. The UI
+//!   decodes and measures the user's file locally (`reference.js`, the same ltas-1)
+//!   and saves only the 62 band values in the custom state ("reference"). With one
+//!   track all three percentile rows are that track, so the dead band is gone and
+//!   the match is as close as four filters at ±6 dB get.
 
 pub mod genres;
 pub mod matching;
@@ -55,6 +60,34 @@ pub mod params {
     pub const MONO_BELOW: u32 = 11;
     pub const CEILING: u32 = 12;
     pub const BYPASS: u32 = 13;
+    /// The Genre choice after the tables: match the reference track.
+    pub const CUSTOM: usize = super::GENRES.len();
+}
+
+/// A reference's side below this everywhere (dB re loudness) is a mono file: its side
+/// is not matched, or every mix would be pulled towards mono.
+const MONO_SIDE_DB: f32 = -70.0;
+
+/// [10th, 50th, 90th percentile] per band, dB re loudness, as in `genres.rs`.
+type Percentiles = [[f32; BANDS]; 3];
+
+/// A reference track as a target: three equal percentile rows, so `matching` treats it
+/// like a genre whose tracks all sound like it.
+#[derive(Clone, Copy)]
+struct Reference {
+    mid: Percentiles,
+    /// None for a mono reference.
+    side: Option<Percentiles>,
+}
+
+impl Reference {
+    fn new(mid: &[f32; BANDS], side: &[f32; BANDS]) -> Self {
+        let stereo = side.iter().any(|&v| v > MONO_SIDE_DB);
+        Self {
+            mid: [*mid; 3],
+            side: stereo.then_some([*side; 3]),
+        }
+    }
 }
 
 /// Time constant of the Learn average, seconds.
@@ -88,7 +121,7 @@ pub mod meters {
     pub const LATENCY: usize = 11; // samples
     pub const CONFIDENCE: usize = 12; // how much of the learned spectrum is real, 0..1
     pub const BYPASS_MATCH: usize = 13; // dB applied to the dry signal in bypass
-    pub const TRACKS: usize = 14; // tracks behind the genre's table
+    pub const TRACKS: usize = 14; // tracks behind the genre's table (1: a reference, 0: none)
     pub const LEN: usize = 15;
 }
 
@@ -186,6 +219,8 @@ pub struct FinalCatPro {
     /// Set by a new frame or a param change: correction and fit need redoing.
     dirty: bool,
     genre: usize,
+    /// The reference track Custom matches, from the custom state.
+    reference: Option<Reference>,
     depth: f32,
     offsets: [f32; 4],
     correction_mid: [f32; BANDS],
@@ -247,6 +282,7 @@ impl Plugin for FinalCatPro {
             learning: true,
             dirty: true,
             genre: 0,
+            reference: None,
             depth: 1.0,
             offsets: [0.0; 4],
             correction_mid: [0.0; BANDS],
@@ -369,6 +405,18 @@ impl Plugin for FinalCatPro {
     }
 
     fn state_changed(&mut self, state: &State) {
+        // The reference always follows the state: loaded, replaced or cleared.
+        let reference = state
+            .string("reference", &mut self.state_text)
+            .and_then(|text| {
+                let (mut mid, mut side) = ([0.0_f32; BANDS], [0.0_f32; BANDS]);
+                parse_learned(text, &mut mid, &mut side).map(|_| Reference::new(&mid, &side))
+            });
+        if reference.is_some() || self.reference.is_some() {
+            self.reference = reference;
+            self.dirty = true;
+        }
+
         // The saved spectrum seeds a fresh instance (a reload, an offline render). Once
         // running, it only replaces the learned one while Learn is off; with Learn on,
         // what this instance hears wins over an older save.
@@ -404,7 +452,7 @@ impl FinalCatPro {
 
     fn read_params(&mut self, host: &Host) {
         self.trim.set_target(db_to_gain(host.param(params::TRIM)));
-        let genre = (host.param(params::GENRE).round().max(0.0) as usize).min(GENRES.len() - 1);
+        let genre = (host.param(params::GENRE).round().max(0.0) as usize).min(params::CUSTOM);
         let depth = host.param(params::DEPTH);
         let learning = host.param(params::LEARN) >= 0.5;
         let offsets = params::OFFSETS.map(|id| host.param(id));
@@ -455,21 +503,37 @@ impl FinalCatPro {
         }
     }
 
-    /// Correction and fit from the learned spectrum and the genre table.
+    /// What the mix is matched to: the genre's table, or the reference in Custom
+    /// (None while Custom has no reference yet). Mid, then side (None: leave it be).
+    fn target(&self) -> Option<(&Percentiles, Option<&Percentiles>)> {
+        if self.genre == params::CUSTOM {
+            let r = self.reference.as_ref()?;
+            Some((&r.mid, r.side.as_ref()))
+        } else {
+            let table = &GENRES[self.genre];
+            Some((&table.mid, Some(&table.side)))
+        }
+    }
+
+    /// Correction and fit from the learned spectrum and the target.
     fn rematch(&mut self) {
         self.dirty = false;
-        let table = &GENRES[self.genre];
         let (mut mid, mut side) = ([0.0_f32; BANDS], [0.0_f32; BANDS]);
         self.learned.values(&mut mid, &mut side);
         let weights = matching::fit_weights();
         let sample_rate = self.rate as f64;
         let mut fitted = [[0.0_f32; 4]; 2];
         let mut correction_side = [0.0_f32; BANDS];
-        if self.learned.confidence > 0.0 {
+        let target = self.target();
+        let target_mid = target.map(|(m, _)| *m);
+        let target_side = target.and_then(|(_, s)| s.copied());
+        if let (Some(target_mid), true) = (target_mid, self.learned.confidence > 0.0) {
             // A half-learned spectrum is half trusted: the correction grows with it.
             let trust = (self.learned.confidence as f32).min(1.0);
-            matching::correction(&mid, &table.mid, &mut self.correction_mid);
-            matching::correction(&side, &table.side, &mut correction_side);
+            matching::correction(&mid, &target_mid, &mut self.correction_mid);
+            if let Some(target_side) = target_side {
+                matching::correction(&side, &target_side, &mut correction_side);
+            }
             for c in self
                 .correction_mid
                 .iter_mut()
@@ -491,9 +555,11 @@ impl FinalCatPro {
         let learned = self.learned_view.as_mut_slice();
         learned[..BANDS].copy_from_slice(&mid);
         learned[BANDS..].copy_from_slice(&side);
-        let target = self.target_view.as_mut_slice();
-        for (row, values) in table.mid.iter().enumerate() {
-            target[row * BANDS..(row + 1) * BANDS].copy_from_slice(values);
+        // No target: −100 dB, which the UI doesn't draw.
+        let rows = target_mid.unwrap_or([[-100.0; BANDS]; 3]);
+        let view = self.target_view.as_mut_slice();
+        for (row, values) in rows.iter().enumerate() {
+            view[row * BANDS..(row + 1) * BANDS].copy_from_slice(values);
         }
         let eq = self.eq_view.as_mut_slice();
         eq[..4].copy_from_slice(&self.mid.targets);
@@ -583,7 +649,11 @@ impl FinalCatPro {
 
         let db = |x: f32| (20.0 * x.max(1e-6).log10()).max(-120.0);
         let lufs = |x: f64| (x as f32).max(-120.0);
-        let table = &GENRES[self.genre];
+        let tracks = match (self.genre == params::CUSTOM, &self.reference) {
+            (false, _) => GENRES[self.genre].tracks as f32,
+            (true, Some(_)) => 1.0,
+            (true, None) => 0.0,
+        };
         let m = self.meters.as_mut_slice();
         m[meters::IN_PEAK] = db(self.in_peak[0]);
         m[meters::IN_PEAK + 1] = db(self.in_peak[1]);
@@ -599,7 +669,7 @@ impl FinalCatPro {
         m[meters::LATENCY] = (self.dry[0].len() - 1) as f32;
         m[meters::CONFIDENCE] = self.learned.confidence as f32;
         m[meters::BYPASS_MATCH] = db(self.match_gain.value());
-        m[meters::TRACKS] = table.tracks as f32;
+        m[meters::TRACKS] = tracks;
 
         // 16 bars from the 31 bands: pairs, power-summed; the last band alone.
         let (mut mid, mut side) = ([0.0_f32; BANDS], [0.0_f32; BANDS]);
