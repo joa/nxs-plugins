@@ -17,6 +17,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nxs-caticom"
+version = "0.1.0"
+dependencies = [
+ "nxs",
+ "nxs-analysis",
+ "nxs-dsp",
+]
+
+[[package]]
 name = "nxs-dsp"
 version = "0.1.0"
 
