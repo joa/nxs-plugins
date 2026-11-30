@@ -89,6 +89,21 @@ test("the transport stopping (reset) and starting again plays on cleanly", async
   assert.ok(peak(l) > 0.01 && peak(l) < 4)
 })
 
+test("bypassed, it plays the input delayed by the latency, exactly", async () => {
+  const LATENCY = 46 // docs/cat-a-pult.md: halfbands 38.5 + a stage 7.5
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, values: { [idOf("Bypass")]: 1, [idOf("Low Drive")]: 48 } })
+  const x = noise(RATE)
+  const [l, r] = plugin.render(x.length, x)
+  for (let i = LATENCY; i < x.length; i++) {
+    assert.equal(l[i], x[i - LATENCY], `left ${i}`)
+    assert.equal(r[i], x[i - LATENCY], `right ${i}`)
+  }
+})
+
+test("presets never touch Bypass", () => {
+  for (const preset of manifest.presets) assert.ok(!("Bypass" in preset.values), preset.name)
+})
+
 /** A bare instance for timing (the harness's checks would dominate the clock). */
 async function bareInstance(values) {
   const fmxJson = JSON.parse(readFileSync(fmx, "utf8"))

@@ -163,7 +163,7 @@ pub fn manifest() -> Json {
 
 /// Every param at its default, indexed by id.
 pub fn defaults() -> Vec<f32> {
-    let mut v = vec![0.0; 17];
+    let mut v = vec![0.0; 18];
     for p in manifest().get("params").list() {
         v[p.get("id").number() as usize] = p.get("default").number() as f32;
     }

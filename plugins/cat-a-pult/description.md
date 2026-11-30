@@ -28,6 +28,8 @@ volume, so you can push it as hard as you like and judge it fairly.
   bite.
 - **Gain** sets each band's level afterwards. **Mix** blends the dry sound back in.
   **Output** trims the overall level.
+- **Bypass** (top right) switches to the untouched sound, perfectly in time, so you
+  can compare.
 - The display shows one bar of each band wrapped around a ring, with the dry sound as a
   pale outline and the distorted sound in colour. The meters show input, output and
   each band's level.

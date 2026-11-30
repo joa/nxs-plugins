@@ -19,7 +19,8 @@
     { "id": 13, "name": "High Tone", "min": -100, "max": 100, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
     { "id": 14, "name": "Mix", "min": 0, "max": 1, "default": 1, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
     { "id": 15, "name": "Output", "min": -24, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB" },
-    { "id": 16, "name": "Preset", "min": 0, "max": 8, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "choices": ["Init", "Bass Grit", "Drum Smash", "Vocal Air", "Tape Crunch", "Lo-Fi Crush", "Metal Bite", "Parallel Glue", "Full Brutal"] }
+    { "id": 16, "name": "Preset", "min": 0, "max": 8, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "choices": ["Init", "Bass Grit", "Drum Smash", "Vocal Air", "Tape Crunch", "Lo-Fi Crush", "Metal Bite", "Parallel Glue", "Full Brutal"] },
+    { "id": 17, "name": "Bypass", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"] }
   ],
   "presets": [
     {

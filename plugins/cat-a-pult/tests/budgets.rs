@@ -502,6 +502,8 @@ fn finite_and_bounded_for_any_input_params_and_block_size() {
             for b in BANDS {
                 values[id_of(&format!("{b} Type")) as usize] = kind as f32;
             }
+            // Bypassed it would only test the delay line.
+            values[id_of("Bypass") as usize] = 0.0;
             let mut rig = Rig::new(values);
             let mut pos = 0;
             for block in 1..=4096_usize {
