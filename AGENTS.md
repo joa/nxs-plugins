@@ -172,6 +172,27 @@ from its setting to that value, and a dot at the end.
   param.
 - Exposed buffers: at most 16, 2048 floats in total per plugin.
 
+### Descriptions
+
+Every plugin has a `plugins/<name>/description.md`. It is written for the people who
+make music with the plugin, not for the people who build it.
+
+- **Who reads it.** Music producers: they make tracks at home, some of them
+  semi-professionally, and few are trained audio engineers. Many are young. Write for
+  them, and don't talk down to them.
+- **Start with the idea.** Say what the plugin is for and what it sounds like: the kind
+  of music you make with it, and the part it plays in a track (a lead, a pad, the final
+  polish on a beat).
+- **Use their words.** If a producer wouldn't say a term, explain it in a few plain
+  words or leave it out (formant, BBD, true peak, LUFS). Don't name old hardware,
+  famous studios, engineers or papers that most readers won't know, such as a vintage
+  synth model. Describe the sound instead.
+- **No developer content.** Leave out param ids, DSP, measurements, tests and file
+  names; those go in `docs/`. Don't promise more than the plugin does.
+- **Keep it short.** Use a title, one or two sentences that sell the idea, then short
+  sections or bullets on how to use it and what to try first. Update it whenever the
+  plugin changes in a way a user would notice.
+
 ## Workflow
 
 1. Change code.
