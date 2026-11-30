@@ -1,0 +1,57 @@
+/*
+ * Theme: caticom. A home console from the eighties, re-imagined: a warm-grey chassis,
+ * lavender and purple instead of the usual red, and knob caps like the rubber buttons
+ * of a game pad. No console's trademarks, logos or trade dress.
+ *
+ * Colours live only in custom properties. The decoration: the faceplates carry the
+ * fine horizontal ridges of a moulded plastic case along their top edge, and the
+ * displays are a dark CRT-violet glass.
+ */
+
+:root {
+  --nxs-bg: #1f1c1b;
+  --nxs-surface: #2c2826;
+  --nxs-surface-raised: #3a3532;
+  --nxs-line: rgb(255 242 232 / 0.09);
+
+  --nxs-ink: #f3ede7;
+  --nxs-ink-dim: #a99f98;
+
+  --nxs-accent: #b59dff; /* lavender */
+  --nxs-accent-2: #ff9ccb; /* plum pink: playheads, live dots */
+  --nxs-track: #4a4340;
+
+  /* Game-pad rubber: purple caps, lit from the top left. */
+  --nxs-cap-light: #8f72e6;
+  --nxs-cap-dark: #34246b;
+  --nxs-highlight: rgb(255 242 232 / 0.12);
+  --nxs-shadow: rgb(10 6 4 / 0.55);
+  --nxs-glass: rgb(230 220 255 / 0.06);
+
+  --nxs-radius: 16px;
+  --nxs-radius-small: 9px;
+  --nxs-font-display: "Avenir Next", "Futura", "Century Gothic", "Segoe UI", system-ui, sans-serif;
+
+  /* Displays: a dark violet screen. */
+  --nxs-display-bg: #120f1a;
+  --nxs-display-tint: color-mix(in srgb, var(--nxs-accent) 11%, transparent);
+}
+
+.nxs-theme-caticom {
+  background:
+    radial-gradient(70% 60% at 100% 0%, color-mix(in srgb, var(--nxs-accent) 7%, transparent), transparent 65%),
+    var(--nxs-bg);
+}
+
+/* Moulded ridges along each faceplate's top edge (not on displays: they are glass). */
+.nxs-theme-caticom .nxs-panel:not(.nxs-display)::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 16px;
+  right: 16px;
+  height: 5px;
+  background: repeating-linear-gradient(180deg, var(--nxs-highlight) 0 1px, transparent 1px 2.5px);
+  opacity: 0.7;
+  pointer-events: none;
+}

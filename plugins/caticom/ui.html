@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=800, height=600" />
+    <title>Caticom</title>
+    <!-- @nxs-kit -->
+    <style>
+      /* One page, 800 × 600: the header, then two rows.
+         Top: the Chip (four channel strips, the sweep, the console settings) and the
+         Macros (one sequence on each of four tabs, the tick and the arp).
+         Bottom: Shape (the envelopes and LFOs on tabs, each with the knobs it moves),
+         Dirt & Width, and the output display.
+         Caticom's own knobs are mini by decision (AGENTS.md): the page has to hold the
+         whole chip. */
+      .nxs-plugin {
+        gap: 8px;
+        padding: 6px 14px 10px;
+      }
+      .nxs-title {
+        font-size: 26px;
+      }
+      .nxs-label {
+        font-size: 12px;
+      }
+      .nxs-choice button,
+      .nxs-toggle {
+        padding: 1px 6px;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .nxs-choice {
+        padding: 2px;
+      }
+
+      /* ---------- Header ---------- */
+      .head .spacer {
+        flex: 1;
+      }
+      .head .group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      /* ---------- Rows ---------- */
+      .top,
+      .bottom {
+        display: grid;
+        gap: 8px;
+        min-height: 0;
+      }
+      .top {
+        grid-template-columns: 404px 1fr;
+        height: 250px;
+        flex: none;
+      }
+      .bottom {
+        grid-template-columns: 436px 1fr;
+        flex: 1;
+      }
+      .nxs-panel {
+        padding: 8px 10px 8px;
+      }
+      .panel-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 22px;
+      }
+      .panel-head .nxs-label {
+        margin-right: auto;
+      }
+
+      /* ---------- Chip ---------- */
+      .chip {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .strips {
+        display: grid;
+        grid-template-columns: 94px 112px 78px 100px;
+        gap: 0;
+      }
+      .strip {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        padding: 0 2px;
+        border-left: 2px solid var(--nxs-line);
+      }
+      .strip:first-child {
+        border-left: 0;
+      }
+      .strip-head {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 22px;
+        width: 100%;
+      }
+      .strip-head .name {
+        color: var(--nxs-ink-dim);
+        font: 700 12px/1 var(--nxs-font);
+        letter-spacing: 0.08em;
+      }
+      /* The channel's LED: as bright as its level right now. */
+      .led {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--nxs-track);
+        box-shadow: inset 0 1px 1px var(--nxs-shadow);
+        position: relative;
+      }
+      .led::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: var(--nxs-accent-2);
+        box-shadow: 0 0 8px var(--nxs-accent-2);
+        opacity: var(--level, 0);
+      }
+      .pair {
+        display: flex;
+        justify-content: center;
+      }
+      .duty.nxs-choice button {
+        padding: 1px 3px;
+        font-size: 11px;
+      }
+      .tri-body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 64px;
+      }
+      .sweep,
+      .console {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .sweep {
+        border-top: 2px solid var(--nxs-line);
+        padding-top: 2px;
+      }
+      .console {
+        justify-content: space-between;
+        gap: 4px;
+        border-top: 2px solid var(--nxs-line);
+        padding-top: 6px;
+      }
+
+      /* ---------- Macros ---------- */
+      .macros {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .macros > [data-nxs-tabs] {
+        flex: 1;
+        min-height: 0;
+        padding: 0;
+      }
+      .pane {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        height: 100%;
+      }
+      .targets {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 20px;
+      }
+      .targets .nxs-label {
+        margin-right: 2px;
+      }
+      .targets .nxs-toggle {
+        padding: 0 6px;
+        font-size: 11px;
+        gap: 4px;
+      }
+      .pane [data-nxs-sequence] {
+        flex: 1;
+        min-height: 0;
+      }
+      .macro-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 2px;
+        border-top: 2px solid var(--nxs-line);
+        padding-top: 2px;
+      }
+
+      /* ---------- Shape ---------- */
+      .shape {
+        padding: 6px 10px 8px;
+      }
+      .shape-pane {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 6px;
+        height: 100%;
+        min-height: 0;
+      }
+      .shape-pane > [data-nxs-envelope],
+      .shape-pane > [data-nxs-lfo] {
+        min-width: 0;
+        min-height: 0;
+        padding: 0;
+      }
+      .side {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+      }
+      .filter-pane {
+        grid-template-columns: auto 1fr;
+      }
+      .filter-controls {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        gap: 2px;
+      }
+
+      /* ---------- Dirt & Width, output ---------- */
+      .right {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 0;
+      }
+      .dirt {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .dirt .knobs {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        justify-items: center;
+      }
+      .out {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        padding: 6px 10px;
+      }
+      .out .screen {
+        position: relative;
+        min-height: 0;
+      }
+      .peaks {
+        display: flex;
+        gap: 4px;
+        padding: 2px 0;
+      }
+      .peak {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
+      .peak .well {
+        position: relative;
+        width: 7px;
+        flex: 1;
+        border-radius: 2px;
+        background: var(--nxs-track);
+        overflow: hidden;
+      }
+      .peak .bar {
+        position: absolute;
+        inset: 0;
+        transform-origin: bottom;
+        transform: scaleY(0);
+        background: linear-gradient(0deg, var(--nxs-accent), var(--nxs-accent-2));
+      }
+      .peak .ch {
+        color: var(--nxs-ink-dim);
+        font: 600 10px/1 var(--nxs-font-mono);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="nxs-plugin">
+      <header class="nxs-header head">
+        <!-- Logo: the packer inlines icon.svg here (the cat with game-pad eyes). -->
+        <!-- @nxs-icon -->
+        <h1 class="nxs-title" data-nxs-text="name"></h1>
+        <span class="spacer"></span>
+        <div data-nxs-menu="1"></div>
+        <div class="group"><span class="nxs-label">Voices</span><div data-nxs-choice="2" data-nxs-labels="Poly|Mono"></div></div>
+        <div class="group"><span class="nxs-label">Glide</span><div data-nxs-choice="3" data-nxs-labels="Off|Leg|Slide"></div></div>
+      </header>
+
+      <section class="top">
+        <!-- The chip: one strip per channel, its LED lit with the channel's level. -->
+        <div class="nxs-panel chip">
+          <div class="strips">
+            <div class="strip">
+              <div class="strip-head"><span class="led" data-channel="0"></span><span class="name">P1</span></div>
+              <div data-nxs-knob="10" data-nxs-size="mini" data-nxs-label="Level"></div>
+              <div class="duty" data-nxs-choice="11" data-nxs-labels="12|25|50|75"></div>
+            </div>
+            <div class="strip">
+              <div class="strip-head"><span class="led" data-channel="1"></span><span class="name">P2</span><div data-nxs-choice="15" data-nxs-labels="−|0|+"></div></div>
+              <div class="pair">
+                <div data-nxs-knob="12" data-nxs-size="mini" data-nxs-label="Level"></div>
+                <div data-nxs-knob="14" data-nxs-size="mini" data-nxs-label="Detune"></div>
+              </div>
+              <div class="duty" data-nxs-choice="13" data-nxs-labels="12|25|50|75"></div>
+            </div>
+            <div class="strip">
+              <div class="strip-head"><span class="led" data-channel="2"></span><span class="name">TRI</span></div>
+              <div class="tri-body">
+                <button data-nxs-toggle="16" data-nxs-label="On"></button>
+              </div>
+              <div data-nxs-choice="17" data-nxs-labels="−2|−1|0"></div>
+            </div>
+            <div class="strip">
+              <div class="strip-head"><span class="led" data-channel="3"></span><span class="name">NOISE</span><button data-nxs-toggle="21" data-nxs-label="Key"></button></div>
+              <div class="pair">
+                <div data-nxs-knob="18" data-nxs-size="mini" data-nxs-label="Level"></div>
+                <div data-nxs-knob="20" data-nxs-size="mini" data-nxs-label="Pitch"></div>
+              </div>
+              <div data-nxs-choice="19" data-nxs-labels="Long|Short"></div>
+            </div>
+          </div>
+          <div class="sweep">
+            <span class="nxs-label">Sweep</span>
+            <div data-nxs-choice="22" data-nxs-labels="Off|P1|P2|Both"></div>
+            <div data-nxs-knob="23" data-nxs-size="mini" data-nxs-label="Period"></div>
+            <div data-nxs-knob="24" data-nxs-size="mini" data-nxs-label="Shift"></div>
+            <div data-nxs-choice="25" data-nxs-labels="Down|Up"></div>
+          </div>
+          <div class="console">
+            <div data-nxs-choice="26" data-nxs-labels="DAC|Lin"></div>
+            <div data-nxs-choice="27" data-nxs-labels="Off|Fami|NES"></div>
+            <div data-nxs-choice="28" data-nxs-labels="Reg|Smooth"></div>
+            <button data-nxs-toggle="29" data-nxs-label="Fine"></button>
+          </div>
+        </div>
+
+        <!-- The macros: one sequence per tab, played once per tick. -->
+        <div class="nxs-panel macros">
+          <div data-nxs-tabs="Volume|Arp|Pitch|Duty">
+            <div data-nxs-pane data-nxs-live="macro-pos:0">
+              <div class="pane">
+                <div class="targets" data-targets="86"><span class="nxs-label">Drives</span></div>
+                <div data-nxs-sequence="vol" data-nxs-range="0:15" data-nxs-playhead="macro-pos:0"></div>
+              </div>
+            </div>
+            <div data-nxs-pane data-nxs-live="macro-pos:1">
+              <div class="pane">
+                <div class="targets" data-targets="87"><span class="nxs-label">Drives</span></div>
+                <div data-nxs-sequence="arp" data-nxs-range="-24:24" data-nxs-playhead="macro-pos:1"></div>
+              </div>
+            </div>
+            <div data-nxs-pane data-nxs-live="macro-pos:2">
+              <div class="pane">
+                <div class="targets" data-targets="88"><span class="nxs-label">Drives</span></div>
+                <div data-nxs-sequence="pitch" data-nxs-range="-32:32" data-nxs-playhead="macro-pos:2"></div>
+              </div>
+            </div>
+            <div data-nxs-pane data-nxs-live="macro-pos:3">
+              <div class="pane">
+                <div class="targets" data-targets="89"><span class="nxs-label">Drives</span></div>
+                <div data-nxs-sequence="duty" data-nxs-range="0:3" data-nxs-playhead="macro-pos:3"></div>
+              </div>
+            </div>
+          </div>
+          <div class="macro-foot">
+            <div data-nxs-choice="5" data-nxs-labels="60|50|Sync"></div>
+            <div data-nxs-knob="6" data-nxs-size="mini" data-nxs-label="Tick/beat"></div>
+            <div data-nxs-choice="7" data-nxs-labels="Off|Seq|Chd"></div>
+            <div data-nxs-knob="8" data-nxs-size="mini" data-nxs-label="Arp"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bottom">
+        <!-- Envelopes and LFOs, each with the knobs it moves. -->
+        <div class="nxs-panel shape" data-nxs-tabs="Amp|Filter|LFO 1|LFO 2">
+          <div data-nxs-pane data-nxs-live="env-48">
+            <div class="shape-pane">
+              <div data-nxs-envelope="48"></div>
+              <div class="side">
+                <div data-nxs-knob="9" data-nxs-size="mini" data-nxs-label="Vel"></div>
+                <div data-nxs-knob="4" data-nxs-size="mini" data-nxs-label="Slide"></div>
+              </div>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="env-57">
+            <div class="shape-pane filter-pane">
+              <div class="filter-controls">
+                <div data-nxs-choice="40" data-nxs-labels="Off|LP|BP|HP"></div>
+                <div class="pair">
+                  <div data-nxs-knob="41" data-nxs-size="mini"></div>
+                  <div data-nxs-knob="42" data-nxs-size="mini" data-nxs-label="Reso"></div>
+                </div>
+                <div class="pair">
+                  <div data-nxs-knob="43" data-nxs-size="mini" data-nxs-label="Range"></div>
+                  <div data-nxs-knob="44" data-nxs-size="mini" data-nxs-label="Key"></div>
+                </div>
+              </div>
+              <div data-nxs-envelope="57"></div>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="lfo-66">
+            <div class="shape-pane">
+              <div data-nxs-lfo="66"></div>
+              <div class="side">
+                <div data-nxs-knob="45" data-nxs-size="mini" data-nxs-label="Pitch"></div>
+                <div data-nxs-knob="46" data-nxs-size="mini" data-nxs-label="PW"></div>
+              </div>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="lfo-76">
+            <div class="shape-pane">
+              <div data-nxs-lfo="76"></div>
+              <div class="side">
+                <div data-nxs-knob="47" data-nxs-size="mini" data-nxs-label="Cutoff"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="right">
+          <div class="nxs-panel dirt">
+            <div class="panel-head">
+              <span class="nxs-label">Dirt · Width</span>
+              <div data-nxs-choice="30" data-nxs-labels="Chip PW|Free PW"></div>
+            </div>
+            <div class="knobs">
+              <div data-nxs-knob="31" data-nxs-size="mini" data-nxs-label="Width"></div>
+              <div data-nxs-knob="32" data-nxs-size="mini"></div>
+              <div data-nxs-knob="33" data-nxs-size="mini" data-nxs-label="Bias"></div>
+              <div data-nxs-knob="34" data-nxs-size="mini" data-nxs-label="Bits"></div>
+              <div data-nxs-knob="35" data-nxs-size="mini" data-nxs-label="Down"></div>
+              <div data-nxs-knob="36" data-nxs-size="mini" data-nxs-label="Spread"></div>
+              <div data-nxs-knob="37" data-nxs-size="mini" data-nxs-label="Split"></div>
+              <div data-nxs-knob="38" data-nxs-size="mini" data-nxs-label="Stereo"></div>
+              <div data-nxs-knob="39" data-nxs-size="mini" data-nxs-label="Mono <"></div>
+              <div data-nxs-knob="0" data-nxs-size="mini"></div>
+            </div>
+          </div>
+          <div class="nxs-panel nxs-display out" aria-label="Output">
+            <div class="screen"><canvas data-nxs-scope="scope"></canvas></div>
+            <div class="peaks">
+              <div class="peak"><div class="well"><div class="bar" id="peak-l"></div></div><span class="ch">L</span></div>
+              <div class="peak"><div class="well"><div class="bar" id="peak-r"></div></div><span class="ch">R</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      NXS.mount()
+
+      // ---------- Macro targets ----------
+      // Each macro's target param is a 4-bit mask (Pulse 1, Pulse 2, Triangle, Noise).
+      // One pill per channel; a click flips its bit as one edit.
+      const CHANNELS = ["P1", "P2", "TRI", "NS"]
+      for (const row of document.querySelectorAll("[data-targets]")) {
+        const param = NXS.param(Number(row.dataset.targets))
+        const pills = CHANNELS.map((name, bit) => {
+          const pill = Object.assign(document.createElement("button"), { type: "button", className: "nxs-toggle", textContent: name })
+          pill.addEventListener("click", () => {
+            const mask = Math.round(param.plain) ^ (1 << bit)
+            param.set(NXS.toNormalized(param.spec, mask))
+          })
+          row.append(pill)
+          return pill
+        })
+        param.onChange((p) => pills.forEach((pill, bit) => pill.setAttribute("aria-pressed", String((Math.round(p.plain) >> bit) & 1 ? true : false))))
+      }
+
+      // ---------- Presets ----------
+      // A preset is a set of param values plus its macros. The DSP keeps the factory
+      // macros itself and uses them while the state holds none, so picking a preset
+      // sets the params (one edit each) and clears the state. While the state is empty,
+      // the editors show the factory macros of the chosen preset.
+      const KEYS = ["vol", "arp", "pitch", "duty"]
+      const presetParam = NXS.param(1)
+      presetParam.onChange((p) => {
+        const preset = NXS.plugin.presets[Math.round(p.plain)]
+        for (const key of KEYS) NXS.sequence(key)?.setFallback(preset?.macros?.[key] ?? "")
+      })
+      const presetMenu = document.querySelector('[data-nxs-menu="1"]')
+      // Capture phase: the menu changes the param in its own click handler, so the
+      // value before the click has to be read first.
+      presetMenu.addEventListener("click", () => {
+        const before = Math.round(presetParam.plain)
+        queueMicrotask(() => {
+          const index = Math.round(presetParam.plain)
+          if (index === before) return
+          const preset = NXS.plugin.presets[index]
+          if (!preset) return
+          for (const spec of NXS.plugin.params) {
+            if (spec.name === "Volume" || spec.name === "Preset") continue
+            const value = preset.values[spec.name] ?? spec.default
+            NXS.param(spec.id).set(NXS.toNormalized(spec, value))
+          }
+          NXS.state.set({})
+        })
+      }, true)
+
+      // ---------- Live views ----------
+      // Redrawn only when a buffer value changes; the DSP holds them at zero in silence.
+      const leds = [...document.querySelectorAll(".led")]
+      let lastChip = []
+      NXS.onBuffer("chip", (chip) => {
+        leds.forEach((led, i) => {
+          if (chip[i] === lastChip[i]) return
+          led.style.setProperty("--level", (chip[i] / 15).toFixed(3))
+        })
+        lastChip = chip
+      })
+      const dbScale = (amplitude, floor) => (amplitude <= 0 ? 0 : Math.min(1, Math.max(0, (20 * Math.log10(amplitude) - floor) / -floor)))
+      const bars = [document.getElementById("peak-l"), document.getElementById("peak-r")]
+      let lastPeaks = []
+      NXS.onBuffer("peaks", (peaks) => {
+        peaks.forEach((p, i) => {
+          if (p !== lastPeaks[i]) bars[i].style.transform = `scaleY(${dbScale(p, -60).toFixed(3)})`
+        })
+        lastPeaks = peaks
+      })
+    </script>
+  </body>
+</html>

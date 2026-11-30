@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260">
+  <!-- Caticom: a lavender cat whose eyes are two rubber game-pad buttons and whose nose
+       is a D-pad, on the warm-grey moulded case with its ridges along the top. Edge to
+       edge, one subject, bold enough for 44 px. -->
+  <defs>
+    <linearGradient id="cc-case" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a4441" />
+      <stop offset="1" stop-color="#1f1c1b" />
+    </linearGradient>
+    <radialGradient id="cc-glow" gradientUnits="userSpaceOnUse" cx="130" cy="150" r="150">
+      <stop offset="0" stop-color="#b59dff" stop-opacity="0.35" />
+      <stop offset="1" stop-color="#b59dff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="cc-fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d3c6ff" />
+      <stop offset="1" stop-color="#9c82f0" />
+    </linearGradient>
+    <radialGradient id="cc-button" cx="38%" cy="30%" r="78%">
+      <stop offset="0" stop-color="#9b7ff0" />
+      <stop offset="1" stop-color="#2e2063" />
+    </radialGradient>
+  </defs>
+
+  <!-- The case: warm grey, ridges across the top, a soft lavender glow behind the cat. -->
+  <rect width="260" height="260" fill="url(#cc-case)" />
+  <rect width="260" height="260" fill="url(#cc-glow)" />
+  <g fill="#f3ede7" opacity="0.13">
+    <rect x="0" y="10" width="260" height="3" />
+    <rect x="0" y="19" width="260" height="3" />
+    <rect x="0" y="28" width="260" height="3" />
+  </g>
+
+  <!-- The head: ears, a wide face, filling the lower square to its edges. -->
+  <path fill="url(#cc-fur)" stroke="#5a43b2" stroke-width="5" stroke-linejoin="round"
+        d="M22 264 C 14 200, 16 150, 34 112 L 38 34 L 98 84 C 118 79, 142 79, 162 84
+           L 222 34 L 226 112 C 244 150, 246 200, 238 264 Z" />
+  <!-- Tabby stripes on the forehead. -->
+  <g fill="#8a6fe2">
+    <path d="M122 92 h16 l-4 30 h-8 Z" />
+    <path d="M96 98 l14 -3 l2 24 l-8 2 Z" />
+    <path d="M164 98 l-14 -3 l-2 24 l8 2 Z" />
+  </g>
+  <!-- Cheeks. -->
+  <ellipse cx="62" cy="200" rx="18" ry="10" fill="#ff9ccb" opacity="0.4" />
+  <ellipse cx="198" cy="200" rx="18" ry="10" fill="#ff9ccb" opacity="0.4" />
+  <!-- Inner ears. -->
+  <path fill="#7c5fd6" d="M50 64 L 54 104 L 84 88 Z" />
+  <path fill="#7c5fd6" d="M210 64 L 206 104 L 176 88 Z" />
+
+  <!-- Eyes: two rubber game-pad buttons, each with its shine. -->
+  <g>
+    <circle cx="88" cy="157" r="31" fill="#241a4a" />
+    <path d="M60 165 a30 30 0 0 0 56 0" fill="none" stroke="#c9b8ff" stroke-width="2" opacity="0.5" />
+    <circle cx="88" cy="153" r="25" fill="url(#cc-button)" />
+    <ellipse cx="79" cy="143" rx="9" ry="6" fill="#ffffff" opacity="0.55" />
+    <circle cx="172" cy="157" r="31" fill="#241a4a" />
+    <path d="M144 165 a30 30 0 0 0 56 0" fill="none" stroke="#c9b8ff" stroke-width="2" opacity="0.5" />
+    <circle cx="172" cy="153" r="25" fill="url(#cc-button)" />
+    <ellipse cx="163" cy="143" rx="9" ry="6" fill="#ffffff" opacity="0.55" />
+  </g>
+
+  <!-- The nose: a D-pad, lit along its top edges, and a small mouth below. -->
+  <path fill="#2b2140"
+        d="M122 180 h16 v12 h12 v16 h-12 v12 h-16 v-12 h-12 v-16 h12 Z" />
+  <path fill="none" stroke="#6a58a0" stroke-width="2.5" stroke-linecap="round"
+        d="M123.5 191 v-9.5 h13 M112 206 v-12.5 h9 M139 193.5 h9.5" />
+  <circle cx="130" cy="200" r="3.5" fill="#463a66" />
+  <path fill="none" stroke="#2b2140" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"
+        d="M116 230 q7 7 14 0 q7 7 14 0" />
+
+  <!-- Whiskers. -->
+  <g stroke="#f3ede7" stroke-width="5" stroke-linecap="round" opacity="0.9">
+    <path d="M100 206 L 40 198" />
+    <path d="M100 218 L 44 226" />
+    <path d="M160 206 L 220 198" />
+    <path d="M160 218 L 216 226" />
+  </g>
+</svg>

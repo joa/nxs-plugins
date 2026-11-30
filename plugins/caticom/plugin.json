@@ -17,7 +17,7 @@
       "choices": ["4", "6", "8", "12", "16", "24", "32", "48"]
     },
     { "id": 7, "name": "Arp Mode", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "choices": ["Off", "Macro", "Chord"] },
-    { "id": 8, "name": "Arp Speed", "min": 1, "max": 16, "default": 1, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "ticks" },
+    { "id": 8, "name": "Arp Speed", "min": 1, "max": 16, "default": 1, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "tk" },
     { "id": 9, "name": "Velocity", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
 
     { "id": 10, "name": "P1 Level", "min": 0, "max": 15, "default": 15, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "" },
