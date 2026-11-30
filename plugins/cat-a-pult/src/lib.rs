@@ -19,7 +19,10 @@
 //! - **Dry for Mix** is the sum of the unshaped bands, delayed like the shaped ones:
 //!   the crossover's own output. Mixing that with the shaped bands can't comb, and at
 //!   Drive 0 every Mix setting gives the same flat sum.
-//! - **Latency**: [`LATENCY`] samples (41): the halfbands (38.5) and a stage (2.5).
+//! - **Bypass** plays the input delayed by [`LATENCY`], crossfaded over 20 ms, so a
+//!   comparison hears the sound change, not the timing.
+//! - **Latency**: [`LATENCY`] samples (46): the halfbands (38.5) and a stage (7.5: the
+//!   4× path, to which the 2× types are padded).
 //!   NXS can't report latency to the host; it is under a millisecond.
 //! - The **display** draws one bar (4 quarter notes; the DSP has no time signature)
 //!   around three rings, one per band, input and output, indexed by the song position
@@ -56,15 +59,19 @@ pub mod params {
     pub const OUTPUT: u32 = 15;
     /// The factory preset last picked; the UI applies it, the DSP ignores it.
     pub const PRESET: u32 = 16;
+    /// On: the input, delayed by the latency (AGENTS.md, "Effects have a bypass").
+    pub const BYPASS: u32 = 17;
 }
 
-/// Total latency in host samples: halfband pair (77 high-rate samples) + a stage (5).
+/// Total latency in host samples: halfband pair (77 high-rate samples) + a stage (15).
 pub const LATENCY: usize = (77 + STAGE_DELAY) / 2;
 const _: () = assert!(
     (77 + STAGE_DELAY).is_multiple_of(2),
     "the latency must be whole host samples"
 );
 
+/// Bypass crossfade, seconds.
+const BYPASS_FADE_SECONDS: f32 = 0.02;
 /// Host samples per inner chunk (buffers are sized for it).
 const CHUNK: usize = 128;
 /// High-rate samples between crossover coefficient updates while the splits glide.
@@ -93,6 +100,10 @@ pub struct CatAPult {
     level_applied: f64,
     mix: Smoothed,
     output: Smoothed,
+    /// 1 while bypassed, gliding over 20 ms; and the input delayed by the latency.
+    bypass: Smoothed,
+    bypass_delay: Box<[[f32; LATENCY]; 2]>,
+    bypass_pos: usize,
     display: Display,
     derived: Derived,
     corners_for: (f32, f32),
@@ -111,7 +122,7 @@ struct Derived {
     splits: [f32; 2],
 }
 
-const NUM_PARAMS: usize = 17;
+const NUM_PARAMS: usize = params::BYPASS as usize + 1;
 
 impl Derived {
     fn read(host: &Host) -> [f32; NUM_PARAMS] {
@@ -191,6 +202,17 @@ impl Plugin for CatAPult {
             level_applied: 1.0,
             mix: Smoothed::new(host.param(params::MIX).clamp(0.0, 1.0), 0.02, sample_rate),
             output: Smoothed::new(db_to_gain(host.param(params::OUTPUT)), 0.02, sample_rate),
+            bypass: Smoothed::new(
+                if derived.raw[params::BYPASS as usize] >= 0.5 {
+                    1.0
+                } else {
+                    0.0
+                },
+                BYPASS_FADE_SECONDS / 3.0,
+                sample_rate,
+            ),
+            bypass_delay: Box::new([[0.0; LATENCY]; 2]),
+            bypass_pos: 0,
             display: Display::new(sample_rate),
             derived,
             corners_for: (lo.ln(), hi.ln()),
@@ -228,6 +250,12 @@ impl CatAPult {
         self.mix
             .set_target(d.raw[params::MIX as usize].clamp(0.0, 1.0));
         self.output.set_target(d.output);
+        self.bypass
+            .set_target(if d.raw[params::BYPASS as usize] >= 0.5 {
+                1.0
+            } else {
+                0.0
+            });
         let high_rate = 2.0 * self.rate;
 
         let frames = audio.frames();
@@ -328,6 +356,24 @@ impl CatAPult {
                         0.0
                     };
                 }
+                // Bypass: the input, delayed by the latency, crossfaded in.
+                let bypass = self.bypass.tick();
+                let input = [audio.in_left[start + i], audio.in_right[start + i]];
+                for (ch, o) in out.iter_mut().enumerate() {
+                    let delayed = self.bypass_delay[ch][self.bypass_pos];
+                    self.bypass_delay[ch][self.bypass_pos] = input[ch];
+                    // Fully bypassed it is the input itself, bit for bit.
+                    *o = if bypass == 1.0 {
+                        delayed
+                    } else {
+                        *o + bypass * (delayed - *o)
+                    };
+                }
+                self.bypass_pos = if self.bypass_pos + 1 == LATENCY {
+                    0
+                } else {
+                    self.bypass_pos + 1
+                };
                 audio.out_left[start + i] = out[0];
                 audio.out_right[start + i] = out[1];
                 let k = 2 * i + 1;
@@ -356,6 +402,7 @@ impl CatAPult {
         }
         self.level.reset();
         self.level_applied = 1.0;
+        *self.bypass_delay = [[0.0; LATENCY]; 2];
         self.display.reset();
     }
 }

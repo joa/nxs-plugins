@@ -247,6 +247,7 @@
         <h1 class="nxs-title" data-nxs-text="name"></h1>
         <span class="spacer"></span>
         <div data-nxs-menu="16"></div>
+        <button data-nxs-toggle="17"></button>
       </header>
 
       <section class="scope">
@@ -339,7 +340,7 @@
         const preset = NXS.plugin.presets[index]
         if (!preset) return
         for (const spec of NXS.plugin.params) {
-          if (spec.name === "Preset") continue
+          if (spec.name === "Preset" || spec.name === "Bypass") continue
           const value = preset.values[spec.name] ?? spec.default
           NXS.param(spec.id).set(NXS.toNormalized(spec, value))
         }
@@ -402,15 +403,24 @@
       // Between buffers the frames below carry the head and the fade on.
       const canvas = document.getElementById("rings")
       const ctx = canvas.getContext("2d")
-      const scale = window.devicePixelRatio || 1
-      const box = canvas.getBoundingClientRect()
-      const W = box.width
-      const H = box.height
-      canvas.width = Math.round(W * scale)
-      canvas.height = Math.round(H * scale)
-      ctx.scale(scale, scale)
-      const CX = W / 2
-      const CY = H / 2
+      // Sized from its box whenever the box changes, never once at load: a host may
+      // lay the frame out at zero size first (Audiotool does), and a canvas measured
+      // then stays 0 × 0 and draws nothing.
+      let W = 0
+      let H = 0
+      let CX = 0
+      let CY = 0
+      new ResizeObserver(() => {
+        const scale = window.devicePixelRatio || 1
+        W = canvas.clientWidth
+        H = canvas.clientHeight
+        canvas.width = Math.round(W * scale)
+        canvas.height = Math.round(H * scale)
+        ctx.setTransform(scale, 0, 0, scale, 0, 0)
+        CX = W / 2
+        CY = H / 2
+        draw(lastRings ?? new Array(3 * 4 * N).fill(0))
+      }).observe(canvas)
       const RINGS = [30, 52, 74]
       const SWING = 10
       const styles = getComputedStyle(document.body)
@@ -522,7 +532,6 @@
         draw(lastRings)
         animate()
       })
-      draw(new Array(3 * 4 * N).fill(0))
     </script>
   </body>
 </html>

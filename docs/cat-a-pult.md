@@ -216,9 +216,12 @@ in ─ 2× up ─ LR4 crossover ─ per band: emphasis ─ type (+ 4× inside fo
   can't comb.
 - **Type changes** crossfade over 30 ms. Both types run during the fade; the incoming
   one's ADAA is seeded with the current input.
-- **Latency**: 41 samples at any rate. That's the halfbands (77 samples at 2×) plus a
-  stage (5 at 2× for 2× types; the 4× path is 25 + 5 at 4×, i.e. 15 at 2×, and every
-  stage is padded to that).
+- **Latency**: 46 samples at any rate (about 1 ms at 48 kHz). That's the halfbands
+  (77 samples at 2×) plus a stage: the 4× path is 25 + 5 samples at 4×, i.e. 15 at 2×,
+  and the 2× types are padded to it. NXS can't report latency to the host.
+- **Bypass** (AGENTS.md, "Effects have a bypass") plays the input delayed by those 46
+  samples, crossfaded over 20 ms, so switching compares the sound and not the timing.
+  A test checks that bypassed output equals the delayed input sample for sample.
 
 ### Tone: after the shaper (D)
 
