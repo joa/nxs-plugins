@@ -1,0 +1,309 @@
+"""Build the per-genre spectral tables for Final Cat Pro.
+
+    python tools/genre-tables/build.py features   # analyse every track (cached)
+    python tools/genre-tables/build.py tables     # write the Rust table + provenance
+
+`features` decodes each manifest track (FMA clips from <data>/fma_large, local files in
+place), and stores its ltas-1 spectrum (ltas.py), its BS.1770 integrated loudness and
+where its top bands stop being real, in <data>/features/. `tables` reads those and
+writes, into the repo:
+
+- plugins/final-cat-pro/src/genres.rs: per genre, the 10th, 50th and 90th
+  percentile of each band, mid and side, dB re loudness; and the track count.
+- plugins/final-cat-pro/docs/genre-tables.md: how the tables were made, counts per
+  source, the checks below, and which genres are thin.
+- plugins/final-cat-pro/docs/genre-provenance.json: the held-out FMA track ids, the
+  number of held-out local tracks (nothing that identifies them), and per-band track
+  counts.
+
+Top bands of MP3s: encoders low-pass (around 16 kHz at 128 kbps, 19-20 kHz at 320).
+A track's band at 11 kHz or above, and every band after it, is dropped from the
+statistics once the level falls 15 dB from one third-octave to the next: masters
+don't do that, low-pass filters do.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+import ltas  # noqa: E402
+from genres import GENRES, MIN_TRACKS, NOTES  # noqa: E402
+
+DATA = Path(os.environ.get("FCP_DATA", Path.home() / "data" / "final-cat-pro"))
+ROOT = Path(__file__).resolve().parents[2]
+PLUGIN = ROOT / "plugins" / "final-cat-pro"
+FEATURES = DATA / "features"
+
+
+def track_key(entry):
+    return f"{entry['source']}-{entry['id']}"
+
+
+def track_path(entry):
+    if entry["source"] == "fma":
+        return DATA / "fma_large" / f"{int(entry['id']):06d}.mp3"
+    return Path(entry["path"])
+
+
+def top_band_cut(mid):
+    """Index of the first band that an MP3 low-pass removed, or 31 if none."""
+    for b in range(1, ltas.BANDS):
+        if ltas.CENTRES[b] >= 11000 and mid[b] - mid[b - 1] < -15.0:
+            return b
+    return ltas.BANDS
+
+
+def analyse(entry):
+    out = FEATURES / f"{track_key(entry)}.json"
+    if out.exists():
+        return "cached"
+    path = track_path(entry)
+    if not path.exists():
+        return f"missing {track_key(entry)}"
+    try:
+        left, right, rate = ltas.decode(path)
+    except Exception as e:  # unreadable file: skip it, report it
+        return f"decode {track_key(entry)}: {e}"
+    if len(left) < rate * 10:
+        return f"short {track_key(entry)}"
+    result = ltas.ltas(left, right, rate)
+    if result is None:
+        return f"silent {track_key(entry)}"
+    mid, side, info = result
+    feature = {
+        "rate": rate,
+        "seconds": len(left) / rate,
+        "mid": [round(float(v), 3) for v in mid],
+        "side": [round(float(v), 3) for v in side],
+        "cut": top_band_cut(mid),
+        "integrated": ltas.integrated_lufs(left, right, rate),
+        **info,
+    }
+    out.write_text(json.dumps(feature))
+    return "ok"
+
+
+def features():
+    FEATURES.mkdir(parents=True, exist_ok=True)
+    manifest = json.load(open(DATA / "manifest.json", encoding="utf8"))
+    unique = {track_key(e): e for es in manifest.values() for e in es}
+    print(f"{len(unique)} tracks", flush=True)
+    done = 0
+    with ProcessPoolExecutor(12) as pool:
+        for status in pool.map(analyse, unique.values(), chunksize=4):
+            done += 1
+            if status not in ("ok", "cached"):
+                print(status, flush=True)
+            if done % 500 == 0:
+                print(f"{done}/{len(unique)}", flush=True)
+
+
+def load(entry):
+    path = FEATURES / f"{track_key(entry)}.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def percentiles(rows, cuts):
+    """10/50/90th percentile per band, ignoring each track's low-passed bands."""
+    rows = np.array(rows)
+    out = np.zeros((3, ltas.BANDS))
+    counts = []
+    for b in range(ltas.BANDS):
+        column = rows[[i for i, c in enumerate(cuts) if b < c], b]
+        counts.append(len(column))
+        out[:, b] = np.percentile(column, [10, 50, 90]) if len(column) else np.nan
+    return out, counts
+
+
+def rust_array(values):
+    return "[" + ", ".join(f"{v:.2f}" for v in values) + "]"
+
+
+def tables():
+    manifest = json.load(open(DATA / "manifest.json", encoding="utf8"))
+    rows = {}
+    pooled = {}
+    for g in GENRES:
+        train = [(e, load(e)) for e in manifest[g] if not e["held_out"]]
+        train = [(e, f) for e, f in train if f]
+        rows[g] = train
+        for e, f in train:
+            pooled[track_key(e)] = (e, f)
+    rows["Other"] = list(pooled.values())
+
+    genres_rs = [
+        "//! Genre tables: generated by tools/genre-tables/build.py. Do not edit.",
+        "//!",
+        "//! Per genre and band (31 ISO 1/3-octaves, 20 Hz–20 kHz): the 10th, 50th and",
+        "//! 90th percentile of the ltas-1 spectrum (dB re loudness, see",
+        "//! nxs_dsp::spectrum) over the genre's tracks, for mid and side. Provenance:",
+        "//! docs/genre-tables.md.",
+        "",
+        "use nxs_dsp::spectrum::BANDS;",
+        "",
+        "pub struct GenreTable {",
+        "    pub name: &'static str,",
+        "    /// Tracks behind the table.",
+        "    pub tracks: u32,",
+        "    /// [10th, 50th, 90th percentile] per band, dB re loudness.",
+        "    pub mid: [[f32; BANDS]; 3],",
+        "    pub side: [[f32; BANDS]; 3],",
+        "}",
+        "",
+        "SIZE_PLACEHOLDER",
+    ]
+    shipped = 0
+    provenance = {"definition": "ltas-1", "min_tracks": MIN_TRACKS, "genres": {}}
+    summary = []
+    for g in GENRES:
+        train = rows[g]
+        held = [e for e in manifest[g] if e["held_out"] and load(e)]
+        n = len(train)
+        ok = n >= MIN_TRACKS
+        if ok:
+            mid, mid_counts = percentiles([f["mid"] for _, f in train], [f["cut"] for _, f in train])
+            side, _ = percentiles([f["side"] for _, f in train], [f["cut"] for _, f in train])
+        else:
+            mid = side = np.zeros((3, ltas.BANDS))
+            mid_counts = [0] * ltas.BANDS
+        by_source = {s: sum(e["source"] == s for e, _ in train) for s in ("fma", "local")}
+        # Only genres with a table reach the plugin; the others are documented here.
+        if ok:
+            shipped += 1
+            genres_rs.append("    GenreTable {")
+            genres_rs.append(f"        name: {json.dumps(g)},")
+            genres_rs.append(f"        tracks: {n},")
+            for name, table in (("mid", mid), ("side", side)):
+                genres_rs.append(f"        {name}: [")
+                for row in table:
+                    genres_rs.append(f"            {rust_array(row)},")
+                genres_rs.append("        ],")
+            genres_rs.append("    },")
+        provenance["genres"][g] = {
+            "tracks": n,
+            "by_source": by_source,
+            "shipped": ok,
+            "band_tracks": mid_counts,
+            # FMA ids are public; local tracks are only counted.
+            "held_out_fma": [e["id"] for e in held if e["source"] == "fma"],
+            "held_out_local": sum(e["source"] == "local" for e in held),
+            "note": NOTES.get(g, ""),
+        }
+        summary.append((g, n, by_source, len(held), ok))
+    genres_rs.append("];")
+    # The plugin's Genre param lists exactly these, in this order (a test checks it).
+    genres_rs[genres_rs.index("SIZE_PLACEHOLDER")] = f"pub static GENRES: [GenreTable; {shipped}] = ["
+    (PLUGIN / "src" / "genres.rs").write_text("\n".join(genres_rs) + "\n", encoding="utf8")
+    # Formatted like the rest of the code, so `cargo fmt --check` passes as generated.
+    subprocess.run(["rustfmt", "--edition", "2024", str(PLUGIN / "src" / "genres.rs")], check=True)
+
+    # Checks that go into the provenance document.
+    everyone = [f for _, f in pooled.values()]
+    gap = np.array([f["k_power_lufs"] - f["integrated"] for f in everyone if np.isfinite(f["integrated"])])
+    cut_share = np.mean([f["cut"] < ltas.BANDS for f in everyone])
+    bias = []
+    for g in GENRES:
+        sources = {s: [f["mid"] for e, f in rows[g] if e["source"] == s and f["cut"] >= ltas.BANDS - 1] for s in ("fma", "local")}
+        if g != "Other" and all(len(v) >= MIN_TRACKS for v in sources.values()):
+            d = np.median(sources["local"], axis=0) - np.median(sources["fma"], axis=0)
+            bias.append((g, len(sources["fma"]), len(sources["local"]), d))
+    provenance["checks"] = {
+        "ltas_normalisation_minus_bs1770_lu": {"median": float(np.median(gap)), "p10": float(np.percentile(gap, 10)), "p90": float(np.percentile(gap, 90))},
+        "share_of_tracks_with_low_passed_top_bands": float(cut_share),
+    }
+    (PLUGIN / "docs").mkdir(exist_ok=True)
+    (PLUGIN / "docs" / "genre-provenance.json").write_text(json.dumps(provenance, indent=1), encoding="utf8")
+    write_markdown(summary, provenance, bias)
+    for g, n, by_source, held, ok in summary:
+        print(f"{g:14} {n:4} (fma {by_source['fma']}, local {by_source['local']}), held out {held}{'' if ok else '  NOT SHIPPED'}")
+
+
+def write_markdown(summary, provenance, bias):
+    c = provenance["checks"]
+    gap = c["ltas_normalisation_minus_bs1770_lu"]
+    lines = [
+        "# Genre tables: where the numbers come from",
+        "",
+        "Generated by `tools/genre-tables/build.py`; edit the script, not this file.",
+        "",
+        "## Method",
+        "",
+        "Each track is decoded at its own sample rate and analysed with **ltas-1**",
+        "(`crates/dsp/src/spectrum.rs`, mirrored in `tools/genre-tables/ltas.py`, kept in",
+        "step by a fixture test): mid and side power in 31 ISO 1/3-octave bands from",
+        "8192-point Hann frames, averaged over the track's audible frames and divided",
+        "by its mean K-weighted (BS.1770) power. A value is how loud a band is relative",
+        "to the whole track's loudness, so level doesn't matter. Per genre, each band's",
+        "10th, 50th (median) and 90th percentile across tracks forms the table.",
+        "",
+        "The method follows Matchering's idea (average mid/side spectra, compare against",
+        "a reference) without its code: Matchering compares one track with one",
+        "reference; here the reference is a distribution over many tracks.",
+        "",
+        "**Loudness normalisation.** The divisor is the mean K-weighted power of the",
+        "audible frames, which is BS.1770 loudness without its relative gate. The plugin",
+        "can compute exactly that while it listens. Across all tracks it differs from",
+        f"BS.1770-4 gated integrated loudness by a median {gap['median']:+.2f} LU",
+        f"(10th–90th percentile {gap['p10']:+.2f} to {gap['p90']:+.2f} LU). The difference",
+        "only shifts all bands of a track together.",
+        "",
+        "**Top bands.** "
+        f"{100 * c['share_of_tracks_with_low_passed_top_bands']:.0f}% of the tracks are",
+        "MP3s whose encoder low-pass cuts a top band (a 15 dB drop from one third-octave",
+        "to the next, at 11 kHz or above). Those bands are left out of that track's",
+        "statistics; the per-band counts are in `genre-provenance.json`. The plugin",
+        "also gives the 16 and 20 kHz bands less weight when it fits its EQ.",
+        "",
+        "## Sources",
+        "",
+        "- **FMA** (Free Music Archive, `fma_large`: 30 s clips from the middle of each",
+        "  track; Defferrard et al., ISMIR 2017). Creative Commons licences, some",
+        "  non-commercial. Only tracks of 256 kbps and up. Mostly independent and",
+        "  netlabel releases, not commercial masters.",
+        "- **Local**: a local collection of commercial releases (full tracks, MP3s of",
+        "  128 kbps and up, duplicates removed, only genre tags that map cleanly).",
+        "  Only counts and derived statistics are published from it.",
+        "",
+        "Only derived statistics ship (the percentiles below); no audio, file names or",
+        "track titles. At most 3 tracks per artist per genre. Whole artists are held out",
+        "(15%, by a hash of the artist's name) for validation and never enter a table.",
+        "",
+        "## Genres",
+        "",
+        "| Genre | Tracks | FMA | Local | Held out | Table | Note |",
+        "| --- | ---: | ---: | ---: | ---: | --- | --- |",
+    ]
+    for g, n, by_source, held, ok in summary:
+        note = provenance["genres"][g]["note"]
+        status = "yes" if ok else f"**no** (left out): fewer than {MIN_TRACKS} tracks"
+        lines.append(f"| {g} | {n} | {by_source['fma']} | {by_source['local']} | {held} | {status} | {note} |")
+    lines += [
+        "",
+        "Genres without a table aren't padded with a neighbour's data: they are left out",
+        "of the plugin's Genre list.",
+        "",
+        "## Source bias",
+        "",
+        "Where both sources have at least 30 full-band tracks of a genre, the local",
+        "median minus the FMA median per band (dB), from 40 Hz to 16 kHz:",
+        "",
+    ]
+    if bias:
+        idx = [i for i, c in enumerate(ltas.CENTRES) if 35 <= c <= 17000][::3]
+        lines.append("| Genre | FMA | Local | " + " | ".join(f"{ltas.CENTRES[i]:.0f}" for i in idx) + " |")
+        lines.append("| --- | ---: | ---: |" + " ---: |" * len(idx))
+        for g, nf, nn, d in bias:
+            lines.append(f"| {g} | {nf} | {nn} | " + " | ".join(f"{d[i]:+.1f}" for i in idx) + " |")
+    else:
+        lines.append("No genre has 30 full-band tracks from both sources.")
+    (PLUGIN / "docs" / "genre-tables.md").write_text("\n".join(lines) + "\n", encoding="utf8")
+
+
+if __name__ == "__main__":
+    {"features": features, "tables": tables}[sys.argv[1]]()
