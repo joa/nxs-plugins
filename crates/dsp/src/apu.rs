@@ -655,6 +655,8 @@ pub struct Apu {
     noise: Noise,
     frame: FrameCounter,
     reported: Option<Levels>,
+    /// Something was written since the levels were last reported.
+    dirty: bool,
 }
 
 impl Default for Apu {
@@ -678,6 +680,7 @@ impl Apu {
                 index: 0,
             },
             reported: None,
+            dirty: true,
         }
     }
 
@@ -714,6 +717,7 @@ impl Apu {
     /// Writes `value` to `address` ($4000–$4017) at the current time.
     pub fn write(&mut self, address: u16, value: u8) {
         let now = self.now;
+        self.dirty = true;
         match address {
             0x4000..=0x4003 => self.pulses[0].write(address - 0x4000, value, now),
             0x4004..=0x4007 => self.pulses[1].write(address - 0x4004, value, now),
@@ -768,6 +772,7 @@ impl Apu {
     /// sequencer; this doesn't, so a pitch can move continuously.
     pub fn set_period(&mut self, channel: usize, period: u16, fraction: f64) {
         let period = period.min(0x7FF);
+        self.dirty = true;
         match channel {
             0 | 1 => {
                 self.pulses[channel].period = period;
@@ -784,6 +789,7 @@ impl Apu {
     /// Departure: a continuous duty (0.03..0.97) for a pulse, or `None` for the chip's
     /// four. Takes effect at the pulse's next step.
     pub fn set_width(&mut self, pulse: usize, width: Option<f32>) {
+        self.dirty = true;
         let p = &mut self.pulses[pulse];
         if p.width.is_none() && width.is_some() {
             // Entering the continuous mode: start from what the duty wave shows now.
@@ -814,7 +820,10 @@ impl Apu {
     /// `changed(time, levels)` is called, in time order: first for anything the
     /// writes since the last run changed (at the current time), then for each event.
     pub fn run(&mut self, until: f64, mut changed: impl FnMut(f64, Levels)) {
-        self.report(&mut changed);
+        if self.dirty {
+            self.dirty = false;
+            self.report(&mut changed);
+        }
         loop {
             // The earliest audible event due before `until`.
             let candidates = [
@@ -828,6 +837,18 @@ impl Apu {
             if at >= until {
                 break;
             }
+            // The noise can clock 447,443 times a second. While nothing else is due,
+            // clock it in a tight loop and report only the changes of its level: the
+            // other three levels can't move until `others`.
+            let others = candidates[..3]
+                .iter()
+                .copied()
+                .chain([candidates[4], until])
+                .fold(f64::INFINITY, f64::min);
+            if candidates[3] < others && self.noise.next > self.now {
+                self.noise_burst(others, &mut changed);
+                continue;
+            }
             // Never step backwards (an event time can fall behind a write).
             let at = at.max(self.now);
             self.advance_to(at);
@@ -840,6 +861,26 @@ impl Apu {
         }
         self.advance_to(until.max(self.now));
         self.now = self.now.max(until);
+    }
+
+    /// Clocks the (audible) noise up to `until` while the other channels hold still.
+    fn noise_burst(&mut self, until: f64, changed: &mut impl FnMut(f64, Levels)) {
+        let mut levels = self.reported.unwrap_or_else(|| self.levels());
+        let volume = self.noise.envelope.volume() as f32;
+        let step = NOISE_PERIODS[self.noise.period as usize] as f64;
+        let short = self.noise.short;
+        while self.noise.next < until {
+            let t = self.noise.next;
+            self.noise.lfsr.clock(short);
+            self.noise.next = t + step;
+            let level = if self.noise.lfsr.muted() { 0.0 } else { volume };
+            if level != levels[3] {
+                levels[3] = level;
+                self.now = t;
+                self.reported = Some(levels);
+                changed(t, levels);
+            }
+        }
     }
 
     /// Every channel's timers up to `at`.
@@ -893,6 +934,31 @@ pub fn tnd_out(triangle: f32, noise: f32) -> f32 {
         159.79 / (1.0 / sum + 100.0)
     }
 }
+
+/// [`pulse_out`] for every whole sum of the two pulses (0..=30), computed at compile
+/// time: the mixer's lookup table [Mixer].
+pub const PULSE_TABLE: [f32; 31] = {
+    let mut table = [0.0; 31];
+    let mut n = 1;
+    while n < 31 {
+        table[n] = 95.88 / (8128.0 / n as f32 + 100.0);
+        n += 1;
+    }
+    table
+};
+
+/// [`tnd_out`] for every whole triangle (0..=15) and noise (0..=15) level, at
+/// index triangle·16 + noise.
+pub const TND_TABLE: [f32; 256] = {
+    let mut table = [0.0; 256];
+    let mut i = 1;
+    while i < 256 {
+        let sum = (i / 16) as f32 / 8227.0 + (i % 16) as f32 / 12241.0;
+        table[i] = 159.79 / (1.0 / sum + 100.0);
+        i += 1;
+    }
+    table
+};
 
 /// The mixer's linear approximation [Mixer]: a departure that removes the channels'
 /// interaction.
@@ -1183,6 +1249,17 @@ mod tests {
         }
         let duty = high / (10.0 * cycle);
         assert!((duty - 0.3).abs() < 0.01, "{duty}");
+    }
+
+    #[test]
+    fn the_tables_match_the_formulas() {
+        for n in 0..31 {
+            assert!((PULSE_TABLE[n] - pulse_out(n as f32)).abs() < 1e-7);
+        }
+        for i in 0..256 {
+            let (t, n) = ((i / 16) as f32, (i % 16) as f32);
+            assert!((TND_TABLE[i] - tnd_out(t, n)).abs() < 1e-7);
+        }
     }
 
     #[test]

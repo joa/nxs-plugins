@@ -141,6 +141,8 @@ impl BlepPhase {
 /// equals the sum of all steps. The buffer then snaps its integrator to that exact sum,
 /// so rounding can't drift into DC.
 pub const STEP_TAPS: usize = 16;
+
+use crate::simd::F4;
 pub const STEP_PHASES: usize = 512;
 /// How late a step appears, in samples: it is half way up STEP_DELAY − 0.5 samples
 /// after its position (the same for every step, so it is plain latency).
@@ -239,8 +241,15 @@ impl StepBuffer {
         let t = phase - r as f32;
         let (a, b) = (kernel.row(r), kernel.row(r + 1));
         let target = &mut self.impulses[at..at + STEP_TAPS];
-        for k in 0..STEP_TAPS {
-            target[k] += size * (a[k] + t * (b[k] - a[k]));
+        // Four taps at a time: a fast noise channel adds hundreds of thousands of
+        // steps a second.
+        let (t4, size4) = (F4::splat(t), F4::splat(size));
+        for k in (0..STEP_TAPS).step_by(4) {
+            let four = |x: &[f32]| F4::new(x[k], x[k + 1], x[k + 2], x[k + 3]);
+            let (ak, bk) = (four(a), four(b));
+            let add = ((bk - ak) * t4 + ak) * size4;
+            let sum = (four(target) + add).to_array();
+            target[k..k + 4].copy_from_slice(&sum);
         }
         self.level += size as f64;
         self.busy = self.busy.max(at + STEP_TAPS);
@@ -249,6 +258,12 @@ impl StepBuffer {
     /// Integrates the chunk into `out` (overwriting it) and moves on by its length.
     pub fn render(&mut self, out: &mut [f32]) {
         let n = out.len().min(self.impulses.len() - STEP_TAPS - 1);
+        if self.busy == 0 {
+            // Nothing in flight: the output is the settled level.
+            self.integral = self.level as f32;
+            out[..n].fill(self.integral);
+            return;
+        }
         for (i, y) in out.iter_mut().enumerate().take(n) {
             if i >= self.busy {
                 // Every impulse has passed: the exact sum replaces the running one.
@@ -258,15 +273,23 @@ impl StepBuffer {
             }
             *y = self.integral;
         }
-        // What is still in flight moves to the front.
+        // What is still in flight moves to the front; what was used is cleared. (Steps
+        // only ever reach index n + STEP_TAPS − 1, so everything after that is zero.)
         self.impulses.copy_within(n..n + STEP_TAPS + 1, 0);
-        self.impulses[STEP_TAPS + 1..].fill(0.0);
+        let used = (STEP_TAPS + 1)..(n + STEP_TAPS + 1).max(STEP_TAPS + 1);
+        self.impulses[used].fill(0.0);
         self.busy = self.busy.saturating_sub(n);
     }
 
     /// Where the output settles: the sum of every step so far.
     pub fn level(&self) -> f32 {
         self.level as f32
+    }
+
+    /// True while nothing is in flight and the level is exactly 0: the output is all
+    /// zeros, so a caller adding it can skip it.
+    pub fn is_idle(&self) -> bool {
+        self.busy == 0 && self.level == 0.0
     }
 
     /// True once the output has settled at exactly 0.
@@ -279,6 +302,14 @@ impl StepBuffer {
         self.integral = 0.0;
         self.level = 0.0;
         self.busy = 0;
+    }
+
+    /// Becomes an exact copy of `other` (same length), without allocating.
+    pub fn copy_from(&mut self, other: &StepBuffer) {
+        self.impulses.copy_from_slice(&other.impulses);
+        self.integral = other.integral;
+        self.level = other.level;
+        self.busy = other.busy;
     }
 }
 
