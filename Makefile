@@ -12,7 +12,7 @@ NXS_SKILL ?= $(HOME)/.claude/skills/nxs-plugin
 PLUGIN ?= sine
 
 .DEFAULT_GOAL := build
-.PHONY: build wasm pack validate test test-native test-plugins lint fmt check host new clean help
+.PHONY: build wasm pack validate test test-native test-plugins lint fmt check host new clean help apu-reference
 
 help: ## Show this help
 	@node -e "for (const l of require('fs').readFileSync('Makefile','utf8').split('\n')) { const m = l.match(/^([a-z-]+):.*## (.*)/); if (m) console.log(m[1].padEnd(14), m[2]) }"
@@ -49,6 +49,11 @@ check: lint test ## Everything CI checks
 
 host: build ## Open a plugin in the test host: make host PLUGIN=sine
 	node $(NXS_SKILL)/scripts/host.mjs dist/$(PLUGIN).fmx
+
+apu-reference: ## Re-measure Caticom's reference APU into tests/reference.json (downloads it into target/; needs clang++)
+	cargo test -p nxs-caticom --test reference -- --ignored write_logs
+	node tools/apu-reference/run.mjs
+	cargo test -p nxs-caticom --test reference -- --ignored measure_reference
 
 new: ## Scaffold a new plugin: make new NAME=my-plugin
 	node scripts/new-plugin.mjs $(NAME)
