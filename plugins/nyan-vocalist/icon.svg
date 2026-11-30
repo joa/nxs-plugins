@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260" shape-rendering="crispEdges">
+  <!-- Nyan Vocalist: the pixel space cat, eyes shut, singing "aah" with its rainbow
+       streaming out behind it and a note in the starry sky. Pixel art on a 20 x 20 grid of
+       13 px cells, coarse enough to read at 44 x 44; edge to edge, no round badge. -->
+  <defs>
+    <radialGradient id="nyan-sky" cx="20%" cy="0%" r="120%">
+      <stop offset="0" stop-color="#4a2f7a" />
+      <stop offset="0.5" stop-color="#2a2163" />
+      <stop offset="1" stop-color="#17123a" />
+    </radialGradient>
+  </defs>
+  <!-- Deep space, lit faintly pink from the top left. -->
+  <rect width="260" height="260" fill="url(#nyan-sky)" />
+  <!-- The rainbow, red to violet, stepping like a wave. -->
+  <path fill="#ff5d73" d="M0 130h26v13h-26zM26 143h26v13h-26z" />
+  <path fill="#ff9f45" d="M0 143h26v13h-26zM26 156h26v13h-26z" />
+  <path fill="#ffe066" d="M0 156h26v13h-26zM26 169h26v13h-26z" />
+  <path fill="#6fe39b" d="M0 169h26v13h-26zM26 182h26v13h-26z" />
+  <path fill="#59b8ff" d="M0 182h26v13h-26zM26 195h26v13h-26z" />
+  <path fill="#a88bff" d="M0 195h26v13h-26zM26 208h26v13h-26z" />
+  <!-- A sung note. -->
+  <path fill="#ffd75e" d="M26 13h26v13h-26zM26 26h13v13h-13zM26 39h13v13h-13zM13 52h26v13h-26zM13 65h26v13h-26z" />
+  <!-- Stars. -->
+  <path fill="#8f86c9" d="M143 13h13v13h-13zM0 104h13v13h-13zM26 221h13v13h-13zM13 234h13v13h-13zM39 234h13v13h-13zM26 247h13v13h-13z" />
+  <path fill="#fff6d6" d="M247 52h13v13h-13zM26 234h13v13h-13zM234 247h13v13h-13z" />
+  <!-- The cat's outline. -->
+  <path fill="#120d2b" d="M65 13h13v13h-13zM221 13h13v13h-13zM52 26h13v13h-13zM78 26h13v13h-13zM208 26h13v13h-13zM234 26h13v13h-13zM52 39h13v13h-13zM91 39h13v13h-13zM195 39h13v13h-13zM234 39h13v13h-13zM52 52h13v13h-13zM104 52h91v13h-91zM234 52h13v13h-13zM52 65h13v13h-13zM234 65h13v13h-13zM52 78h13v13h-13zM234 78h13v13h-13zM52 91h13v13h-13zM234 91h13v13h-13zM52 104h13v13h-13zM234 104h13v13h-13zM52 117h13v13h-13zM234 117h13v13h-13zM52 130h13v13h-13zM234 130h13v13h-13zM52 143h13v13h-13zM234 143h13v13h-13zM52 156h13v13h-13zM234 156h13v13h-13zM52 169h13v13h-13zM234 169h13v13h-13zM52 182h13v13h-13zM234 182h13v13h-13zM52 195h13v13h-13zM234 195h13v13h-13zM52 208h13v13h-13zM234 208h13v13h-13zM65 221h13v13h-13zM221 221h13v13h-13zM78 234h143v13h-143z" />
+  <!-- Fur. -->
+  <path fill="#f2e6d8" d="M65 26h13v13h-13zM221 26h13v13h-13zM65 39h13v13h-13zM221 39h13v13h-13zM65 52h13v13h-13zM221 52h13v13h-13zM65 65h26v13h-26zM104 65h13v13h-13zM130 65h13v13h-13zM156 65h13v13h-13zM182 65h13v13h-13zM208 65h26v13h-26zM65 78h78v13h-78zM156 78h78v13h-78zM65 91h169v13h-169zM65 104h39v13h-39zM117 104h65v13h-65zM195 104h39v13h-39zM65 117h26v13h-26zM104 117h13v13h-13zM130 117h39v13h-39zM182 117h13v13h-13zM208 117h26v13h-26zM65 130h78v13h-78zM156 130h78v13h-78zM91 143h39v13h-39zM169 143h39v13h-39zM91 156h26v13h-26zM182 156h26v13h-26zM65 169h52v13h-52zM182 169h52v13h-52zM65 182h52v13h-52zM182 182h52v13h-52zM65 195h65v13h-65zM169 195h65v13h-65zM78 208h143v13h-143zM104 221h91v13h-91z" />
+  <!-- Shade under the chin. -->
+  <path fill="#cdb8a6" d="M65 208h13v13h-13zM221 208h13v13h-13zM78 221h26v13h-26zM195 221h26v13h-26z" />
+  <!-- Tabby stripes. -->
+  <path fill="#e0a76b" d="M117 65h13v13h-13zM143 65h13v13h-13zM169 65h13v13h-13zM143 78h13v13h-13z" />
+  <!-- Inner ears. -->
+  <path fill="#ff9fc6" d="M78 39h13v13h-13zM208 39h13v13h-13zM78 52h26v13h-26zM195 52h26v13h-26zM91 65h13v13h-13zM195 65h13v13h-13z" />
+  <!-- Happy closed eyes. -->
+  <path fill="#1b1433" d="M104 104h13v13h-13zM182 104h13v13h-13zM91 117h13v13h-13zM117 117h13v13h-13zM169 117h13v13h-13zM195 117h13v13h-13z" />
+  <!-- Nose. -->
+  <path fill="#ff7ab6" d="M143 130h13v13h-13z" />
+  <!-- Cheeks. -->
+  <path fill="#ff7ab6" d="M65 143h26v13h-26zM208 143h26v13h-26zM65 156h26v13h-26zM208 156h26v13h-26z" />
+  <!-- The open mouth, singing "aah". -->
+  <path fill="#5a1f3d" d="M130 143h39v13h-39zM117 156h65v13h-65zM117 169h13v13h-13zM169 169h13v13h-13zM117 182h13v13h-13zM169 182h13v13h-13zM130 195h39v13h-39z" />
+  <!-- Tongue. -->
+  <path fill="#ff7a9a" d="M130 169h39v13h-39zM130 182h39v13h-39z" />
+</svg>

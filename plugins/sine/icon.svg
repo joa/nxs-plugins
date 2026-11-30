@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260">
+  <!-- Sine: one cycle across a dark scope glass. The first half is the pure sine (mint);
+       the second half is its aliased, stepped chip twin (lilac), held in square samples.
+       Edge to edge, no round badge; one big subject that still reads at 44x44. -->
+  <defs>
+    <radialGradient id="sine-glow" cx="50%" cy="0%" r="100%">
+      <stop offset="0" stop-color="#22443a" />
+      <stop offset="0.55" stop-color="#141a1c" />
+      <stop offset="1" stop-color="#0b0c0f" />
+    </radialGradient>
+    <linearGradient id="sine-pure-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f9b7c" />
+      <stop offset="1" stop-color="#173a31" />
+    </linearGradient>
+    <linearGradient id="sine-alias-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2140" />
+      <stop offset="1" stop-color="#6a4fa8" />
+    </linearGradient>
+    <linearGradient id="sine-reflection" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.12" />
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <!-- Glass: a soft mint light from above and a faint graticule. -->
+  <rect width="260" height="260" fill="url(#sine-glow)" />
+  <path d="M0 35 H260 M0 225 H260 M65 0 V260 M195 0 V260" stroke="#ffffff" stroke-opacity="0.05" stroke-width="2" />
+
+  <!-- The two lobes, filled like the glass is lit from inside them. The aliased lobe
+       is cut into its held samples. -->
+  <path d="M0 130 C21.2 81.3 41.5 35 65 35 C88.5 35 108.8 81.3 130 130 Z" fill="url(#sine-pure-fill)" />
+  <g fill="url(#sine-alias-fill)">
+    <rect x="130" y="130" width="19.7" height="24" />
+    <rect x="152.7" y="130" width="18.6" height="71" />
+    <rect x="174.3" y="130" width="40.4" height="95" />
+    <rect x="217.7" y="130" width="18.6" height="71" />
+    <rect x="239.3" y="130" width="20.7" height="24" />
+  </g>
+
+  <!-- Zero line. -->
+  <path d="M0 130 H260" stroke="#eef0f3" stroke-opacity="0.35" stroke-width="4" />
+
+  <!-- The trace: a bright outline in each accent, with a pale core so it reads as lit.
+       The steps go first so the sine's round end caps the joint. -->
+  <g fill="none" stroke-linejoin="miter" stroke-linecap="square">
+    <path d="M130 130 V154 H151.7 V201 H173.3 V225 H216.7 V201 H238.3 V154 H266" stroke="#c6a8ff" stroke-width="20" />
+    <path d="M130 136 V154 H151.7 V201 H173.3 V225 H216.7 V201 H238.3 V154 H266" stroke="#f4eeff" stroke-width="6" />
+  </g>
+  <g fill="none" stroke-linecap="round">
+    <path d="M-6 144 L0 130 C21.2 81.3 41.5 35 65 35 C88.5 35 108.8 81.3 130 130" stroke="#8ef0c8" stroke-width="20" />
+    <path d="M-6 144 L0 130 C21.2 81.3 41.5 35 65 35 C88.5 35 108.8 81.3 130 130" stroke="#eafff6" stroke-width="6" />
+  </g>
+
+  <!-- Reflection across the upper glass. -->
+  <path d="M0 0 H260 V28 Q130 64 0 104 Z" fill="url(#sine-reflection)" />
+</svg>
