@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260">
+  <!-- Whiskers: a night cat in neon line, face on, whose whiskers are plucked strings:
+       three a side, each one vibrating in a standing wave, glowing amber at the
+       cheek and silver-cyan at the tip. Midnight glass edge to edge, no badge. -->
+  <defs>
+    <radialGradient id="wk-night" gradientUnits="userSpaceOnUse" cx="130" cy="120" r="200">
+      <stop offset="0" stop-color="#2a2160" />
+      <stop offset="0.55" stop-color="#121231" />
+      <stop offset="1" stop-color="#07081a" />
+    </radialGradient>
+    <linearGradient id="wk-tube" gradientUnits="userSpaceOnUse" x1="40" y1="20" x2="220" y2="230">
+      <stop offset="0" stop-color="#9fe8ff" />
+      <stop offset="0.55" stop-color="#b49bff" />
+      <stop offset="1" stop-color="#ff8fd0" />
+    </linearGradient>
+    <linearGradient id="wk-left" gradientUnits="userSpaceOnUse" x1="96" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#ffc27a" />
+      <stop offset="1" stop-color="#9fe8ff" />
+    </linearGradient>
+    <linearGradient id="wk-right" gradientUnits="userSpaceOnUse" x1="164" y1="0" x2="260" y2="0">
+      <stop offset="0" stop-color="#ffc27a" />
+      <stop offset="1" stop-color="#9fe8ff" />
+    </linearGradient>
+    <radialGradient id="wk-eye" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#fff1c9" />
+      <stop offset="0.45" stop-color="#ffc27a" />
+      <stop offset="1" stop-color="#d9733a" />
+    </radialGradient>
+    <filter id="wk-bloom" filterUnits="userSpaceOnUse" x="-20" y="-20" width="300" height="300">
+      <feGaussianBlur stdDeviation="5" />
+    </filter>
+  </defs>
+
+  <rect width="260" height="260" fill="url(#wk-night)" />
+  <!-- A few stars. -->
+  <g fill="#d8e6ff" opacity="0.55">
+    <circle cx="28" cy="30" r="1.6" />
+    <circle cx="232" cy="40" r="1.4" />
+    <circle cx="214" cy="12" r="1" />
+    <circle cx="46" cy="64" r="1" />
+  </g>
+
+  <!-- The head: ears, cheeks and chin in one line. -->
+  <path id="wk-head" d="M58 120 L56 30 L104 66 Q130 58 156 66 L204 30 L202 120 C206 176 172 214 130 214 C88 214 54 176 58 120 Z"
+        fill="#0b0b22" />
+  <use href="#wk-head" fill="none" stroke="url(#wk-tube)" stroke-width="12" opacity="0.55" filter="url(#wk-bloom)" />
+  <use href="#wk-head" fill="none" stroke="url(#wk-tube)" stroke-width="6" stroke-linejoin="round" />
+  <!-- Inner ears. -->
+  <path d="M70 58 L72 92 L94 72 Z M190 58 L188 92 L166 72 Z" fill="none" stroke="#b49bff" stroke-width="3.5" stroke-linejoin="round" opacity="0.8" />
+
+  <!-- Eyes. -->
+  <g>
+    <ellipse cx="102" cy="128" rx="17" ry="19" fill="url(#wk-eye)" />
+    <ellipse cx="158" cy="128" rx="17" ry="19" fill="url(#wk-eye)" />
+    <ellipse cx="102" cy="129" rx="5" ry="14" fill="#14102e" />
+    <ellipse cx="158" cy="129" rx="5" ry="14" fill="#14102e" />
+    <circle cx="96" cy="120" r="3.6" fill="#ffffff" opacity="0.9" />
+    <circle cx="152" cy="120" r="3.6" fill="#ffffff" opacity="0.9" />
+  </g>
+  <!-- Nose and mouth. -->
+  <path d="M121 160 L139 160 L130 171 Z" fill="#ff8fd0" />
+  <path d="M130 171 Q130 182 118 184 M130 171 Q130 182 142 184" fill="none" stroke="#ff8fd0" stroke-width="3.5" stroke-linecap="round" />
+
+  <!-- Whiskers: standing waves from the cheeks to the edges, the middle one plucked
+       hardest. A wide glow under each, then the bright string. -->
+  <g fill="none" stroke-linecap="round">
+    <g stroke="url(#wk-left)" stroke-width="10" opacity="0.45" filter="url(#wk-bloom)">
+      <path d="M96 166 Q72 150 48 160 T0 154" />
+      <path d="M96 176 Q72 192 48 176 T0 182" />
+      <path d="M96 186 Q72 200 48 202 T0 212" />
+    </g>
+    <g stroke="url(#wk-right)" stroke-width="10" opacity="0.45" filter="url(#wk-bloom)">
+      <path d="M164 166 Q188 150 212 160 T260 154" />
+      <path d="M164 176 Q188 192 212 176 T260 182" />
+      <path d="M164 186 Q188 200 212 202 T260 212" />
+    </g>
+    <g stroke="url(#wk-left)" stroke-width="4.5">
+      <path d="M96 166 Q72 150 48 160 T0 154" />
+      <path d="M96 176 Q72 192 48 176 T0 182" />
+      <path d="M96 186 Q72 200 48 202 T0 212" />
+    </g>
+    <g stroke="url(#wk-right)" stroke-width="4.5">
+      <path d="M164 166 Q188 150 212 160 T260 154" />
+      <path d="M164 176 Q188 192 212 176 T260 182" />
+      <path d="M164 186 Q188 200 212 202 T260 212" />
+    </g>
+  </g>
+</svg>

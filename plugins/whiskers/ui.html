@@ -5,24 +5,282 @@
     <meta name="viewport" content="width=800, height=600" />
     <title>Whiskers</title>
     <!-- @nxs-kit -->
+    <style>
+      /*
+       * Layout, top to bottom:
+       *   header   logo, name, presets, bypass
+       *   face     the cat in the glass: eight whiskers, one per note, each vibrating
+       *            with its modes' energy; the hits per band; the loudness match
+       *   panels   Pitch | Material | Pluck | Output
+       * Every box has a fixed size, so nothing moves when a value or a mode does.
+       */
+      .nxs-plugin {
+        gap: 10px;
+        padding: 10px 22px 12px;
+      }
+      .nxs-header .spacer {
+        flex: 1;
+      }
+      .face {
+        position: relative;
+        height: 168px;
+        flex: none;
+        border-radius: var(--nxs-radius);
+      }
+      .face canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .hits {
+        position: absolute;
+        left: 20px;
+        top: 16px;
+        display: grid;
+        gap: 6px;
+        z-index: 1;
+      }
+      .hit {
+        font: 700 13px/1 var(--nxs-font-display);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--nxs-ink-dim);
+        opacity: 0.45;
+      }
+      .hit::before {
+        content: "";
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        margin-right: 8px;
+        border-radius: 50%;
+        background: var(--wk-cheek);
+      }
+      .hit.on {
+        opacity: 1;
+        color: var(--nxs-ink);
+      }
+      .stats {
+        position: absolute;
+        right: 20px;
+        top: 16px;
+        display: grid;
+        justify-items: end;
+        gap: 4px;
+        z-index: 1;
+      }
+      .stat-name {
+        font: 700 13px/1 var(--nxs-font-display);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--nxs-ink-dim);
+      }
+      .stat {
+        font: 600 15px/18px var(--nxs-font-mono);
+        font-variant-numeric: tabular-nums;
+        width: 96px;
+        text-align: right;
+        color: var(--nxs-ink);
+        margin-bottom: 6px;
+      }
+
+      /* Two rows of two panels: Pitch | Material, Pluck | Output. */
+      .panels {
+        flex: 1;
+        display: grid;
+        grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+        grid-template-rows: 1fr 1fr;
+        gap: 10px;
+      }
+      .panels > .nxs-panel {
+        padding: 8px 12px 6px;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        grid-template-rows: auto 1fr;
+        column-gap: 10px;
+        overflow: visible;
+      }
+      .section-name {
+        grid-column: 1 / -1;
+        font: 800 15px/1 var(--nxs-font-display);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+      }
+      .stack {
+        display: grid;
+        align-content: center;
+        justify-items: start;
+        gap: 8px;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .knobs {
+        display: flex;
+        align-items: end;
+        align-self: end;
+      }
+      /* Chord and Scale share one cell; the one not in use is hidden by visibility
+         (all of it: the menu shows its current label itself), so nothing moves when
+         Pitch Source changes. */
+      .swap {
+        display: grid;
+      }
+      .swap > * {
+        grid-area: 1 / 1;
+      }
+      .swap > .off,
+      .swap > .off * {
+        visibility: hidden !important;
+      }
+      .wide {
+        grid-column: 1 / -1;
+        justify-self: stretch;
+        justify-content: space-around;
+      }
+      .dim {
+        opacity: 0.4;
+      }
+      /* The menus show only their face (a click opens the grid): no room for arrows. */
+      .stack .nxs-menu-step {
+        display: none;
+      }
+      .stack .nxs-menu-face {
+        min-width: 112px;
+      }
+    </style>
   </head>
   <body>
     <main class="nxs-plugin">
       <header class="nxs-header">
-        <!-- Logo: replace with the plugin's own mark (inline SVG, theme colours). -->
-        <svg class="nxs-logo" viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="44" fill="var(--nxs-surface-raised)" stroke="var(--nxs-accent)" stroke-width="5" />
-        </svg>
+        <!-- Logo: the packer inlines icon.svg here (the night cat and its whiskers). -->
+        <!-- @nxs-icon -->
         <h1 class="nxs-title" data-nxs-text="name"></h1>
+        <span class="spacer"></span>
+        <div data-nxs-menu="17"></div>
+        <button data-nxs-toggle="18"></button>
       </header>
 
-      <section class="nxs-row" style="flex: 1; align-items: center">
-        <div data-nxs-knob="0"></div>
+      <section class="nxs-panel nxs-display face">
+        <div class="hits">
+          <span class="hit" id="hit-0">Low</span>
+          <span class="hit" id="hit-1">Mid</span>
+          <span class="hit" id="hit-2">High</span>
+        </div>
+        <div class="stats">
+          <span class="stat-name">Match</span>
+          <span class="stat" id="match" data-layout-text>+0.0 dB</span>
+        </div>
+        <canvas id="face" aria-label="The cat: each whisker is a note, vibrating with its modes"></canvas>
+      </section>
+
+      <section class="panels">
+        <div class="nxs-panel">
+          <span class="section-name">Pitch</span>
+          <div class="stack">
+            <div data-nxs-choice="2"></div>
+            <div class="row">
+              <div data-nxs-menu="3" class="needs-chord"></div>
+              <div class="swap">
+                <div data-nxs-menu="4" id="chord-menu"></div>
+                <div data-nxs-menu="5" id="scale-menu"></div>
+              </div>
+            </div>
+          </div>
+          <div class="knobs">
+            <div data-nxs-knob="6" data-nxs-size="small" class="needs-chord"></div>
+            <div data-nxs-knob="7" data-nxs-size="small" class="needs-chord"></div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Material</span>
+          <div class="stack wide">
+            <div data-nxs-choice="10"></div>
+          </div>
+          <div class="knobs wide">
+            <div data-nxs-knob="11" data-nxs-size="small"></div>
+            <div data-nxs-knob="12" data-nxs-size="small"></div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Pluck</span>
+          <div class="stack">
+            <div class="row">
+              <div data-nxs-menu="8"></div>
+              <div data-nxs-choice="9"></div>
+            </div>
+            <div data-nxs-choice="15" data-nxs-labels="Main in|Sidechain"></div>
+          </div>
+          <div class="knobs">
+            <div data-nxs-knob="13" data-nxs-size="small" data-nxs-label="Sense"></div>
+            <div data-nxs-knob="14" data-nxs-size="small"></div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Output</span>
+          <div class="knobs wide">
+            <div data-nxs-knob="16" data-nxs-size="small"></div>
+            <div data-nxs-knob="0" data-nxs-size="small"></div>
+            <div data-nxs-knob="1" data-nxs-size="small"></div>
+          </div>
+        </div>
       </section>
     </main>
 
+    <script src="face.js"></script>
     <script>
       NXS.mount()
+
+      // ---------- Presets ----------
+      // A pick in the menu (a click, a key) arms `picking` for two seconds; the
+      // Preset param's own change then applies the preset as one edit per param.
+      // Changes from elsewhere (undo, automation) only change the name shown.
+      const presetParam = NXS.param(17)
+      const presetMenu = document.querySelector('[data-nxs-menu="17"]')
+      let picking = -Infinity
+      let shown = Math.round(presetParam.plain)
+      for (const type of ["pointerdown", "keydown"]) {
+        presetMenu.addEventListener(type, () => (picking = performance.now()), true)
+      }
+      presetParam.onChange((p) => {
+        const index = Math.round(p.plain)
+        if (index === shown) return
+        shown = index
+        if (performance.now() - picking > 2000) return
+        picking = -Infinity
+        const preset = NXS.plugin.presets[index]
+        if (!preset) return
+        for (const spec of NXS.plugin.params) {
+          if (spec.name === "Preset" || spec.name === "Bypass") continue
+          const value = preset.values[spec.name] ?? spec.default
+          NXS.param(spec.id).set(NXS.toNormalized(spec, value))
+        }
+      })
+
+      // ---------- Pitch source ----------
+      // Chord and Scale swap in place; in Follow the held notes rule, so the pickers
+      // that set notes dim (they keep their place).
+      const chordMenu = document.getElementById("chord-menu")
+      const scaleMenu = document.getElementById("scale-menu")
+      const needsChord = [...document.querySelectorAll(".needs-chord")]
+      const showSource = () => {
+        const source = Math.round(NXS.param(2).plain)
+        chordMenu.classList.toggle("off", source === 2)
+        scaleMenu.classList.toggle("off", source !== 2)
+        chordMenu.classList.toggle("dim", source === 0)
+        for (const el of needsChord) el.classList.toggle("dim", source === 0)
+      }
+      NXS.param(2).onChange(() => NXS.frame(showSource))
+      showSource()
+
+      // ---------- The face ----------
+      Face.mount(document.getElementById("face"), {
+        hits: [0, 1, 2].map((b) => document.getElementById(`hit-${b}`)),
+        match: document.getElementById("match"),
+      })
     </script>
   </body>
 </html>

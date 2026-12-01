@@ -1,9 +1,54 @@
 /*
- * Theme: whiskers. Starts from the kit defaults; override any custom property from
- * ui/nxs-ui.css here, and put decoration under `.nxs-theme-whiskers`.
+ * Theme: whiskers. A cat at midnight: indigo glass, a neon line in silver-cyan to
+ * violet, and whiskers that glow amber at the cheek and cool to cyan at the tip.
+ * Plucked strings, lit like a sign in the dark.
+ *
+ * Colours live only in custom properties; the page reads --wk-* by name for the
+ * whiskers it draws.
  */
 
 :root {
-  --nxs-accent: #9fd3ff;
-  --nxs-accent-2: #ffb38a;
+  --nxs-bg: #0c0d22;
+  --nxs-surface: #15163a;
+  --nxs-surface-raised: #1f2050;
+  --nxs-line: rgb(190 200 255 / 0.1);
+
+  --nxs-ink: #eceeff;
+  --nxs-ink-dim: #9a9fd0;
+
+  --nxs-accent: #9fe8ff; /* silver-cyan */
+  --nxs-accent-2: #ffc27a; /* amber */
+  --nxs-track: #262866;
+
+  /* Materials: knob caps of dark violet lacquer. */
+  --nxs-cap-light: #3d3a86;
+  --nxs-cap-dark: #121233;
+  --nxs-highlight: rgb(200 210 255 / 0.12);
+  --nxs-shadow: rgb(2 2 12 / 0.65);
+  --nxs-glass: rgb(200 220 255 / 0.05);
+
+  --nxs-radius: 18px;
+  --nxs-radius-small: 10px;
+
+  /* Displays: night glass, faintly violet. */
+  --nxs-display-bg: #06071a;
+  --nxs-display-tint: color-mix(in srgb, #b49bff 9%, transparent);
+
+  /* The page's own colours. */
+  --wk-violet: #b49bff;
+  --wk-pink: #ff8fd0;
+  --wk-cheek: #ffc27a;
+  --wk-tip: #9fe8ff;
+}
+
+.nxs-theme-whiskers {
+  background:
+    radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, var(--wk-violet) 12%, transparent), transparent 65%),
+    radial-gradient(60% 50% at 100% 100%, color-mix(in srgb, var(--nxs-accent) 6%, transparent), transparent 60%),
+    var(--nxs-bg);
+}
+
+/* Section names, silkscreened in the accent. */
+.nxs-theme-whiskers .section-name {
+  color: var(--wk-violet);
 }

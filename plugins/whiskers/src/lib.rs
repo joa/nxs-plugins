@@ -110,8 +110,12 @@ const TRIM_SECONDS: f32 = 3.0;
 const TRIM_RANGE_DB: f32 = 12.0;
 const TRIM_SLEW_DB_PER_S: f32 = 6.0;
 const TRIM_DRY_FLOOR: f64 = 1e-5;
-/// The wet's soft limit: linear up to 0.7, then a tanh knee towards 1.
-const LIMIT_KNEE: f32 = 0.7;
+/// The wet's soft limit: linear up to LIMIT_KNEE (−9 dBFS), then a tanh knee that
+/// never passes LIMIT_CEILING (−6 dBFS). A pluck starts at once at its full
+/// amplitude, so a wet matched to the dry's loudness peaks higher than the dry; this
+/// keeps its peaks where Mix 50 % of a full-scale loop stays under 0 dBFS.
+const LIMIT_KNEE: f32 = 0.355;
+const LIMIT_CEILING: f32 = 0.5;
 /// Bypass crossfade, seconds.
 const BYPASS_FADE_SECONDS: f32 = 0.02;
 /// Floats per whisker in the display buffer: its key, then its modes' amplitudes.
@@ -280,6 +284,8 @@ pub struct Whiskers {
     status: SharedBuffer,
     /// Hits per band since the display last showed them (held for the UI).
     hit_hold: [f32; 4],
+    /// How much a held hit fades per sample (to zero in 150 ms).
+    hold_step: f32,
 }
 
 impl Plugin for Whiskers {
@@ -328,8 +334,9 @@ impl Plugin for Whiskers {
             display: SharedBuffer::expose("whiskers", MAX_WHISKERS * DISPLAY_STRIDE).0,
             status: SharedBuffer::expose("status", 6).0,
             hit_hold: [0.0; 4],
+            hold_step: 1.0 / (0.15 * sample_rate),
         };
-        plugin.write_display();
+        plugin.write_display(0);
         plugin
     }
 
@@ -401,7 +408,7 @@ impl Plugin for Whiskers {
         if faulted {
             self.clear();
         }
-        self.write_display();
+        self.write_display(frames);
     }
 
     fn reset(&mut self) {
@@ -816,7 +823,7 @@ impl Whiskers {
 
     /// The display: per current note, its key and each mode's amplitude; and the
     /// status (trim in dB, held hits per band).
-    fn write_display(&mut self) {
+    fn write_display(&mut self, frames: usize) {
         let n = self.notes.len();
         let d = self.display.as_mut_slice();
         for w in 0..MAX_WHISKERS {
@@ -838,8 +845,8 @@ impl Whiskers {
         st[0] = self.trim_db;
         for b in 0..4 {
             st[1 + b] = self.hit_hold[b];
-            // Held for the UI, then let go (it sees about 30 buffers a second).
-            self.hit_hold[b] = (self.hit_hold[b] - 0.25).max(0.0);
+            // Held for 150 ms, so the UI (about 30 buffers a second) sees every hit.
+            self.hit_hold[b] = (self.hit_hold[b] - self.hold_step * frames as f32).max(0.0);
         }
         st[5] = n as f32;
     }
@@ -910,14 +917,14 @@ fn equal_power(mix: f32) -> (f32, f32) {
     (a.cos(), a.sin())
 }
 
-/// Linear to [`LIMIT_KNEE`], then a tanh knee that never passes 1.
+/// Linear to [`LIMIT_KNEE`], then a tanh knee that never passes [`LIMIT_CEILING`].
 #[inline]
 fn soft_limit(x: f32) -> f32 {
     let a = x.abs();
     if a <= LIMIT_KNEE {
         x
     } else {
-        let room = 1.0 - LIMIT_KNEE;
+        let room = LIMIT_CEILING - LIMIT_KNEE;
         (LIMIT_KNEE + room * ((a - LIMIT_KNEE) / room).tanh()).copysign(x)
     }
 }

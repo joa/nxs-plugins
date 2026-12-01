@@ -5,25 +5,149 @@
   "params": [
     { "id": 0, "name": "Mix", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
     { "id": 1, "name": "Output", "min": -24, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB" },
-    { "id": 2, "name": "Pitch Source", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "choices": ["Follow", "Chord", "Scale"] },
-    { "id": 3, "name": "Root", "min": 0, "max": 11, "default": 9, "step": 1, "curve": "linear", "choices": ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] },
-    { "id": 4, "name": "Chord", "min": 0, "max": 9, "default": 5, "step": 1, "curve": "linear", "choices": ["Major", "Minor", "Sus2", "Sus4", "Maj7", "Min7", "Dom7", "Min9", "Add9", "Power"] },
-    { "id": 5, "name": "Scale", "min": 0, "max": 8, "default": 7, "step": 1, "curve": "linear", "choices": ["Major", "Minor", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Major Penta", "Minor Penta", "Harm. Minor"] },
+    { "id": 2, "name": "Pitch Source", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "choices": [ "Follow", "Chord", "Scale" ] },
+    { "id": 3, "name": "Root", "min": 0, "max": 11, "default": 9, "step": 1, "curve": "linear", "choices": [ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" ] },
+    { "id": 4, "name": "Chord", "min": 0, "max": 9, "default": 5, "step": 1, "curve": "linear", "choices": [ "Major", "Minor", "Sus2", "Sus4", "Maj7", "Min7", "Dom7", "Min9", "Add9", "Power" ] },
+    { "id": 5, "name": "Scale", "min": 0, "max": 8, "default": 7, "step": 1, "curve": "linear", "choices": [ "Major", "Minor", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Major Penta", "Minor Penta", "Harm. Minor" ] },
     { "id": 6, "name": "Octave", "min": 1, "max": 6, "default": 3, "step": 1, "curve": "linear", "stepped": true },
     { "id": 7, "name": "Whiskers", "min": 1, "max": 8, "default": 6, "step": 1, "curve": "linear", "stepped": true },
-    { "id": 8, "name": "Pattern", "min": 0, "max": 4, "default": 1, "step": 1, "curve": "linear", "choices": ["Chord", "Up", "Down", "Up-Down", "Random"] },
-    { "id": 9, "name": "Routing", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "choices": ["All", "Bands"] },
-    { "id": 10, "name": "Material", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "choices": ["String", "Glass", "Wood", "Metal"] },
+    { "id": 8, "name": "Pattern", "min": 0, "max": 4, "default": 1, "step": 1, "curve": "linear", "choices": [ "Chord", "Up", "Down", "Up-Down", "Random" ] },
+    { "id": 9, "name": "Routing", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "choices": [ "All", "Bands" ] },
+    { "id": 10, "name": "Material", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "choices": [ "String", "Glass", "Wood", "Metal" ] },
     { "id": 11, "name": "Decay", "min": 0.05, "max": 8, "default": 1.2, "step": 0.01, "curve": "exponential", "unit": "seconds", "label": "s" },
     { "id": 12, "name": "Tone", "min": -100, "max": 100, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
     { "id": 13, "name": "Sensitivity", "min": 0, "max": 100, "default": 60, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
     { "id": 14, "name": "Sustain", "min": 0, "max": 100, "default": 20, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
-    { "id": 15, "name": "Exciter", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "choices": ["Main", "Sidechain"] },
+    { "id": 15, "name": "Exciter", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "choices": [ "Main", "Sidechain" ] },
     { "id": 16, "name": "Width", "min": 0, "max": 100, "default": 60, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
-    { "id": 17, "name": "Preset", "min": 0, "max": 0, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "choices": ["Init"] },
-    { "id": 18, "name": "Bypass", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"] }
+    { "id": 17, "name": "Preset", "min": 0, "max": 8, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "choices": [ "Init", "Hat Harp", "Glass Rain", "Wood Groove", "Bell Tower", "Vocal Halo", "Follow Me", "Sub Thump", "Sidechain Pluck" ] },
+    { "id": 18, "name": "Bypass", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": [ "Off", "On" ] }
   ],
   "presets": [
-    { "name": "Init", "about": "A minor-seventh on A, six string whiskers walking up with every hit.", "values": {} }
+    {
+      "name": "Init",
+      "about": "A minor seventh on A, six string whiskers walking up with every hit.",
+      "values": {}
+    },
+    {
+      "name": "Hat Harp",
+      "about": "Hats become a bright arpeggio: each hit plucks the next string, low hits the low ones.",
+      "values": {
+        "Material": 0,
+        "Chord": 7,
+        "Decay": 1,
+        "Tone": 30,
+        "Whiskers": 8,
+        "Pattern": 1,
+        "Routing": 1,
+        "Mix": 0.6,
+        "Width": 80
+      }
+    },
+    {
+      "name": "Glass Rain",
+      "about": "A minor pentatonic of wine glasses, struck at random: a shimmer that follows the beat.",
+      "values": {
+        "Pitch Source": 2,
+        "Scale": 7,
+        "Material": 1,
+        "Decay": 2.5,
+        "Tone": -20,
+        "Whiskers": 7,
+        "Pattern": 4,
+        "Routing": 0,
+        "Mix": 0.45,
+        "Width": 100
+      }
+    },
+    {
+      "name": "Wood Groove",
+      "about": "A rosewood marimba under the drums: short, round notes up and down a minor seventh.",
+      "values": {
+        "Material": 2,
+        "Chord": 5,
+        "Octave": 3,
+        "Decay": 0.7,
+        "Tone": -30,
+        "Whiskers": 6,
+        "Pattern": 3,
+        "Routing": 1,
+        "Mix": 0.5
+      }
+    },
+    {
+      "name": "Bell Tower",
+      "about": "Every hit rings the whole chord on bronze bells: slow, wide and a little dark.",
+      "values": {
+        "Material": 3,
+        "Chord": 9,
+        "Octave": 3,
+        "Decay": 4,
+        "Tone": -40,
+        "Whiskers": 4,
+        "Pattern": 0,
+        "Routing": 0,
+        "Mix": 0.35,
+        "Width": 70
+      }
+    },
+    {
+      "name": "Vocal Halo",
+      "about": "For a voice: its held notes ring the chord softly, its consonants pluck it.",
+      "values": {
+        "Material": 0,
+        "Chord": 4,
+        "Decay": 3,
+        "Tone": -10,
+        "Sensitivity": 40,
+        "Sustain": 70,
+        "Whiskers": 6,
+        "Pattern": 1,
+        "Routing": 0,
+        "Mix": 0.3,
+        "Width": 90
+      }
+    },
+    {
+      "name": "Follow Me",
+      "about": "Play notes into it: the drums pluck whatever chord you hold, on glass.",
+      "values": {
+        "Pitch Source": 0,
+        "Material": 1,
+        "Decay": 1.5,
+        "Pattern": 1,
+        "Routing": 0,
+        "Mix": 0.5
+      }
+    },
+    {
+      "name": "Sub Thump",
+      "about": "Kicks pluck a low string a fifth apart: a tuned body under the drums.",
+      "values": {
+        "Material": 0,
+        "Chord": 9,
+        "Octave": 1,
+        "Decay": 0.8,
+        "Tone": -60,
+        "Whiskers": 2,
+        "Pattern": 1,
+        "Routing": 1,
+        "Mix": 0.4,
+        "Width": 0
+      }
+    },
+    {
+      "name": "Sidechain Pluck",
+      "about": "Put drums on the sidechain: they pluck the whiskers while the main input plays through.",
+      "values": {
+        "Exciter": 1,
+        "Material": 1,
+        "Chord": 4,
+        "Decay": 2,
+        "Pattern": 1,
+        "Routing": 0,
+        "Mix": 0.5
+      }
+    }
   ]
 }
