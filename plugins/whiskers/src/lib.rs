@@ -83,6 +83,13 @@ pub const MAX_T60: f32 = 30.0;
 /// a fresh slot takes the pluck (see `Whiskers::strike`): what a plectrum or a
 /// mallet does to a string or bar that still rings.
 pub const CHOKE_SECONDS: f32 = 0.008;
+/// Plucks of one whisker this close together (seconds) are one pluck: a hit that
+/// several bands see, or a flam.
+const MERGE_SECONDS: f32 = 0.005;
+/// A choking slot is silenced and freed 60 dB under its energy when it was choked.
+const CHOKED: f32 = 1e-6;
+/// Slots kept free for re-plucks: ringing notes are choked to keep this many.
+const FREE_FOR_CHOKE: usize = 2;
 /// A band's hit plucks only if its peak is at least this share of the whole
 /// signal's (−20 dB).
 const BAND_SHARE: f32 = 0.1;
@@ -135,6 +142,11 @@ struct Slot {
     key: u8,
     /// Remaining output energy (Σ |z|² / (2(1 − r²))), measured each chunk.
     energy: f32,
+    /// While choking: the energy under which it is silenced and freed.
+    choke_floor: f32,
+    /// Samples since it was last plucked are fewer than this: a new pluck joins
+    /// that one (one hit seen by several bands is one pluck).
+    fresh: u32,
     /// Excitation gain from the per-whisker limit, this chunk.
     limit: f32,
     /// Sustain feed scale: √(1 − r) of the pitch mode, so a held tone rings the
@@ -152,6 +164,8 @@ impl Default for Slot {
             state: SlotState::Free,
             key: 0,
             energy: 0.0,
+            choke_floor: 0.0,
+            fresh: 0,
             limit: 1.0,
             halo: 0.0,
             weights: [0.0; SLOT_MODES],
@@ -240,6 +254,7 @@ pub struct Whiskers {
     lane_input: [f32; SLOTS * SLOT_LANES],
     steal_fade: f32,
     choke_fade: f32,
+    merge_len: u32,
     pluck_gain: f32,
     limit_energy: f32,
     // Loudness trim.
@@ -257,9 +272,8 @@ pub struct Whiskers {
     output: Smoothed,
     bypass: Smoothed,
     chunk_pos: usize,
-    /// Plain filtering, for the drone comparison in the design doc: the whole input
-    /// feeds every whisker, without hits or arp.
-    plain: bool,
+    /// Switches for the design doc's measurements (see [`Experiment`]).
+    experiment: Experiment,
     display: SharedBuffer,
     status: SharedBuffer,
     /// Hits per band since the display last showed them (held for the UI).
@@ -291,6 +305,7 @@ impl Plugin for Whiskers {
             lane_input: [0.0; SLOTS * SLOT_LANES],
             steal_fade: (-1.0 / (STEAL_FADE * sample_rate)).exp(),
             choke_fade: (-1.0 / (CHOKE_SECONDS * sample_rate)).exp(),
+            merge_len: (MERGE_SECONDS * sample_rate).round() as u32,
             pluck_gain,
             limit_energy: LIMIT_PLUCKS * pluck_gain * pluck_gain,
             k_dry: KWeighting::new(sample_rate as f64),
@@ -307,7 +322,7 @@ impl Plugin for Whiskers {
             output: Smoothed::new(settings.output, 0.02, sample_rate),
             bypass: Smoothed::new(settings.bypass, BYPASS_FADE_SECONDS / 3.0, sample_rate),
             chunk_pos: 0,
-            plain: false,
+            experiment: Experiment::default(),
             display: SharedBuffer::expose("whiskers", MAX_WHISKERS * DISPLAY_STRIDE).0,
             status: SharedBuffer::expose("status", 6).0,
             hit_hold: [0.0; 4],
@@ -432,11 +447,17 @@ impl Whiskers {
             }
             self.bank.settle(lanes.clone());
             let mut energy = 0.0;
-            for (l, lane) in lanes.enumerate() {
+            for (l, lane) in lanes.clone().enumerate() {
                 let e = self.bank.lane(lane).energy();
                 for (k, v) in e.iter().enumerate() {
                     energy += v * self.slots[slot].weights[l * LANE + k];
                 }
+            }
+            // A choked slot is done once it is 60 dB under where it started.
+            if self.slots[slot].state == SlotState::Choking && energy < self.slots[slot].choke_floor
+            {
+                self.bank.scale(lanes, 0.0);
+                energy = 0.0;
             }
             let s = &mut self.slots[slot];
             s.energy = energy;
@@ -453,6 +474,21 @@ impl Whiskers {
                     _ => {}
                 }
             }
+        }
+        // Ring-out yields to the choke: keep FREE_FOR_CHOKE slots free for re-plucks
+        // by choking the quietest notes that left the chord.
+        let free = self
+            .slots
+            .iter()
+            .filter(|s| s.state == SlotState::Free && !s.awake)
+            .count();
+        for _ in free..FREE_FOR_CHOKE {
+            let quietest = (0..SLOTS)
+                .filter(|&i| self.slots[i].state == SlotState::Ringing)
+                .min_by(|&a, &b| self.slots[a].energy.total_cmp(&self.slots[b].energy));
+            let Some(i) = quietest else { break };
+            self.slots[i].state = SlotState::Choking;
+            self.slots[i].choke_floor = self.slots[i].energy * CHOKED;
         }
         self.update_trim();
     }
@@ -574,7 +610,7 @@ impl Whiskers {
         self.excitation = [0.0; SLOTS];
         let s = self.settings;
         let n = self.notes.len();
-        if self.plain {
+        if self.experiment.plain {
             for rank in 0..n {
                 self.excitation[self.order[rank]] = x * self.pluck_gain;
             }
@@ -594,9 +630,14 @@ impl Whiskers {
                 // BAND_SHARE of the whole signal's peak. A hat's leak into the low band
                 // through the crossover is far under that, and would otherwise pluck
                 // the low whiskers quietly at every hat.
+                let gate = if self.experiment.band_gate {
+                    BAND_SHARE
+                } else {
+                    0.0
+                };
                 let share = tick
                     .pluck
-                    .filter(|&p| p >= BAND_SHARE * self.detectors[3].level());
+                    .filter(|&p| p >= gate * self.detectors[3].level());
                 if let Some(peak) = share {
                     self.hit_hold[b] = 1.0;
                     self.pluck(b, start, len, peak);
@@ -651,20 +692,33 @@ impl Whiskers {
     fn strike(&mut self, rank: usize, amplitude: f32) {
         let old = self.order[rank];
         let mut slot = old;
-        if self.slots[old].awake && self.slots[old].state == SlotState::Active {
+        let ringing = self.slots[old].awake && self.slots[old].state == SlotState::Active;
+        let fresh = self.slots[old].fresh > 0;
+        if ringing && !fresh && self.experiment.choke {
             let free = (0..SLOTS)
                 .find(|&i| self.slots[i].state == SlotState::Free && !self.slots[i].awake);
             if let Some(new) = free {
-                self.slots[new].key = self.slots[old].key;
-                self.slots[new].state = SlotState::Active;
-                self.slots[new].limit = 1.0;
+                // The fresh slot is the old one's twin: same note, same tuning.
+                for l in 0..SLOT_LANES {
+                    self.bank
+                        .copy_tuning(old * SLOT_LANES + l, new * SLOT_LANES + l);
+                }
+                let o = self.slots[old];
+                self.slots[new] = Slot {
+                    state: SlotState::Active,
+                    limit: 1.0,
+                    energy: 0.0,
+                    awake: false,
+                    ..o
+                };
                 self.slots[old].state = SlotState::Choking;
+                self.slots[old].choke_floor = o.energy.max(self.limit_energy) * CHOKED;
                 self.order[rank] = new;
-                self.tune(new);
                 slot = new;
             }
         }
         self.excitation[slot] += amplitude;
+        self.slots[slot].fresh = self.merge_len;
     }
 
     /// One sample of the bank: excitation in (limited per whisker), stereo out.
@@ -686,8 +740,14 @@ impl Whiskers {
             if !s.awake {
                 continue;
             }
+            s.fresh = s.fresh.saturating_sub(1);
             let lanes = slot * SLOT_LANES..(slot + 1) * SLOT_LANES;
-            let x = x * s.limit;
+            // Plain filtering is measured as plain filtering: no limit.
+            let x = if self.experiment.plain {
+                x
+            } else {
+                x * s.limit
+            };
             for lane in lanes.clone() {
                 self.lane_input[lane] = x;
             }
@@ -782,10 +842,10 @@ impl Whiskers {
         st[5] = n as f32;
     }
 
-    /// Switches to plain filtering (for the design doc's comparison only).
+    /// Switches parts of the design on and off, for the design doc's measurements.
     #[doc(hidden)]
-    pub fn set_plain_filtering(&mut self, plain: bool) {
-        self.plain = plain;
+    pub fn set_experiment(&mut self, experiment: Experiment) {
+        self.experiment = experiment;
     }
 
     /// The current loudness trim, dB.
@@ -796,6 +856,30 @@ impl Whiskers {
     /// The display buffer.
     pub fn display(&self) -> &[f32] {
         self.display.as_slice()
+    }
+}
+
+/// Parts of the design that the design doc measures by switching them off. Plugins
+/// always run the default.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Experiment {
+    /// Plain filtering: the whole input feeds every whisker, without hits, arp or the
+    /// per-whisker limit.
+    pub plain: bool,
+    /// Re-plucks hand over to a fresh slot and choke the old one.
+    pub choke: bool,
+    /// A band plucks only with a real share of the hit ([`BAND_SHARE`]).
+    pub band_gate: bool,
+}
+
+impl Default for Experiment {
+    fn default() -> Self {
+        Self {
+            plain: false,
+            choke: true,
+            band_gate: true,
+        }
     }
 }
 

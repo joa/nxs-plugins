@@ -158,6 +158,14 @@ impl ModalBank {
         (sum(left), sum(right))
     }
 
+    /// Gives lane `to` the tuning (poles, input and output gains) of lane `from`,
+    /// keeping its own state: a second resonator for the same sound.
+    pub fn copy_tuning(&mut self, from: usize, to: usize) {
+        let f = self.lanes[from];
+        let t = &mut self.lanes[to];
+        (t.a, t.b, t.input, t.left, t.right) = (f.a, f.b, f.input, f.left, f.right);
+    }
+
     /// Scales the state of `lanes` by `factor` (a fade: 0 silences them at once).
     pub fn scale(&mut self, lanes: core::ops::Range<usize>, factor: f32) {
         let f = F4::splat(factor);

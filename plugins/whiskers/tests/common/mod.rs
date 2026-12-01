@@ -311,7 +311,11 @@ pub fn hats(every: f64, seconds: f64, peak: f32, seed: u32) -> (Vec<f32>, Vec<f6
         if k == 0 {
             hits.push(i as f64 / RATE as f64);
         }
-        let accent = if (i / per).is_multiple_of(4) { 1.0 } else { 0.6 };
+        let accent = if (i / per).is_multiple_of(4) {
+            1.0
+        } else {
+            0.6
+        };
         let env = accent * (-(k as f32) / (0.008 * RATE)).exp();
         let hp = white[i] - 2.0 * white[i.saturating_sub(1)] + white[i.saturating_sub(2)];
         y[i] = hp * env;
