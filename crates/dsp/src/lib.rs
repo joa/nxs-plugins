@@ -27,6 +27,7 @@ pub mod limiter;
 pub mod loudness;
 pub mod math;
 pub mod minblep;
+pub mod modal;
 pub mod noise;
 pub mod osc;
 pub mod oversample;
