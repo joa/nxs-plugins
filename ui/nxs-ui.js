@@ -323,7 +323,11 @@
     let shown = null
     let shownText = null
     let shownModulation = null
+    // On a tab that isn't shown, a knob moves nothing on screen: automation of a hidden
+    // knob writes nothing until its pane is shown again.
+    const hidden = hiddenPane(element)
     function draw() {
+      if (hidden()) return
       const n = position(param.normalized)
       if (n !== shown) {
         shown = n
@@ -345,8 +349,10 @@
     }
     draw()
     param.onChange(() => frame(draw))
+    onShown(element, draw)
 
     function drawModulation() {
+      if (hidden()) return
       const plain = param.modulated
       const show = plain !== null && Number.isFinite(plain)
       const key = show ? `${plain} ${param.normalized}` : null
@@ -594,16 +600,23 @@
       grid,
     )
     let shown = null
+    const hidden = hiddenPane(element)
     const draw = () => {
       const index = current()
-      if (index === shown) return
+      if (index === shown || hidden()) return
+      // Only the choice that was current and the new one change.
+      for (const i of [shown, index]) {
+        if (i === null || !items[i]) continue
+        labels[i]?.classList.toggle("is-current", i === index)
+        items[i].setAttribute("aria-selected", String(i === index))
+      }
       shown = index
-      labels.forEach((l, i) => l.classList.toggle("is-current", i === index))
-      items.forEach((b, i) => b.setAttribute("aria-selected", String(i === index)))
       face.title = notes[index] ? `${choices[index]}: ${notes[index]}` : choices[index] ?? ""
     }
+    items.forEach((b) => b.setAttribute("aria-selected", "false"))
     draw()
     param.onChange(() => frame(draw))
+    onShown(element, draw)
   }
 
   // ---------- Custom state ----------
@@ -645,11 +658,16 @@
 
   // Something on a tab pane that isn't shown moves nothing on screen, so its live
   // markers don't redraw; the pane says when it is shown again ("nxs-shown").
-  const hiddenPane = (element) => {
+  // Both look the pane up when asked, not when made: blocks such as the envelope build
+  // their knobs before they are in the page.
+  const hiddenPane = (element) => () => {
     const pane = element.closest("[data-nxs-pane]")
-    return () => pane !== null && !pane.classList.contains("is-shown")
+    return pane !== null && !pane.classList.contains("is-shown")
   }
-  const onShown = (element, draw) => element.closest("[data-nxs-pane]")?.addEventListener("nxs-shown", () => frame(draw))
+  const onShown = (element, draw) =>
+    document.addEventListener("nxs-shown", (event) => {
+      if (event.target.contains(element)) frame(draw)
+    })
 
   // Every curve screen gets its own gradient (ids must be unique in the page).
   let gradients = 0
@@ -777,7 +795,8 @@
     const toPath = (points) => points.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`).join("")
 
     function draw() {
-      if (!width) return
+      // Hidden on a tab, the curve waits: the pane redraws it when it is shown.
+      if (!width || hidden()) return
       const g = (geometry = layout())
       element.classList.toggle("is-synced", g.synced)
       element.classList.toggle("is-looping", g.looping)
@@ -802,7 +821,7 @@
     }
 
     const hidden = hiddenPane(element)
-    onShown(element, drawVoices)
+    onShown(element, draw)
 
     // One marker per sounding voice, at its stage, progress and level.
     function drawVoices() {
@@ -992,7 +1011,7 @@
 
     function draw() {
       element.classList.toggle("is-synced", p(LFO.sync).normalized >= 0.5)
-      if (!width) return
+      if (!width || hiddenByPane()) return
       const points = waveform().map(([phase, value]) => [x(phase), y(value)])
       const path = points.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`).join("")
       const floor = y(unipolar() ? 0 : -1)
@@ -1004,7 +1023,7 @@
     }
 
     const hiddenByPane = hiddenPane(element)
-    onShown(element, drawVoices)
+    onShown(element, draw)
 
     function drawVoices() {
       // The wave and its markers are on the Wave page only.
@@ -1186,7 +1205,7 @@
         b.tabIndex = i === index ? 0 : -1
       })
       element.dataset.tab = String(index)
-      panes[index]?.dispatchEvent(new Event("nxs-shown"))
+      panes[index]?.dispatchEvent(new Event("nxs-shown", { bubbles: true }))
     }
     show(0)
 
