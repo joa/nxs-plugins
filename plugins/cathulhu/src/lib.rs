@@ -15,7 +15,7 @@ use nxs::{
     SharedBuffer, State,
 };
 use nxs_dsp::lfo::{Lfo, Onset};
-use nxs_dsp::{Adsr, Smoothed, db_to_gain};
+use nxs_dsp::{Adsr, AdsrSettings, Smoothed, db_to_gain};
 
 use model::{MAX_BYTES, MAX_TEXT, Model};
 use synth::{Settings, Tables, VELOCITY_GAIN_EXPONENT, Voice, Wobble};
@@ -53,6 +53,15 @@ const VOICES: usize = 8;
 const NOISE_FOLLOW: f32 = 0.0;
 /// Params the LFO moves, shown on their knobs: (id, value now) pairs.
 const MODULATED: [u32; 2] = [params::POSITION, params::BRIGHT];
+/// The LFO steps every LFO_TICK samples, on a grid that runs on across blocks, not
+/// once a block: at block 4096 a vibrato would otherwise move 12 times a second, and
+/// a grid restarted every block would make the sound depend on the block size.
+const LFO_TICK: usize = 128;
+
+/// The seed of voice `i`'s own LFO (its sample & hold levels with Retrigger).
+fn voice_lfo(i: usize) -> Lfo {
+    Lfo::seeded(0x5EED + i as u32)
+}
 
 pub struct Cathulhu {
     rate: f32,
@@ -66,14 +75,22 @@ pub struct Cathulhu {
     voices: Box<[Voice]>,
     notes: u64,
     adsr: Adsr,
+    /// What `adsr` was last set from: setting it costs a few `powf`.
+    adsr_settings: AdsrSettings,
     settings: Settings,
     /// Semitones added to every key.
     transpose: f32,
     volume: Smoothed,
+    /// Set by `reset`: the next block starts the volume on its knob, as `new` does.
+    /// `reset` itself can't: it has no params, and they may have moved since the last
+    /// block.
+    settle: bool,
     lfo: Lfo,
     onsets: [Onset; VOICES],
     voice_lfos: [Lfo; VOICES],
     lfo_now: [f32; VOICES],
+    /// Samples left until the next LFO tick.
+    lfo_left: usize,
     scratch: Box<[f32]>,
     envelope_view: EnvelopeView,
     lfo_view: LfoView,
@@ -113,6 +130,16 @@ impl Cathulhu {
         self.transpose = p(params::TRANSPOSE).clamp(-24.0, 24.0).round();
     }
 
+    /// Puts the waiting model in place. Only with every voice silent: they are
+    /// cleared, since nothing of the old model may carry into the new one.
+    fn swap_model(&mut self) {
+        core::mem::swap(&mut self.model, &mut self.spare);
+        self.pending = false;
+        for voice in &mut self.voices {
+            voice.reset();
+        }
+    }
+
     fn pick_voice(&self, key: u8) -> usize {
         let voices = &self.voices;
         voices
@@ -144,13 +171,16 @@ impl Plugin for Cathulhu {
             voices: (0..VOICES).map(|_| Voice::default()).collect(),
             notes: 0,
             adsr: Adsr::new(ENVELOPE.read(host, sample_rate), sample_rate),
+            adsr_settings: ENVELOPE.read(host, sample_rate),
             settings: Settings::default(),
             transpose: 0.0,
             volume: Smoothed::new(db_to_gain(host.param(params::VOLUME)), 0.02, sample_rate),
+            settle: false,
             lfo: Lfo::default(),
             onsets: [Onset::default(); VOICES],
-            voice_lfos: core::array::from_fn(|i| Lfo::seeded(0x5EED + i as u32)),
+            voice_lfos: core::array::from_fn(voice_lfo),
             lfo_now: [0.0; VOICES],
+            lfo_left: 0,
             scratch: vec![0.0; 4096].into_boxed_slice(),
             envelope_view: EnvelopeView::new(ENVELOPE, VOICES),
             lfo_view: LfoView::new(LFO, VOICES),
@@ -164,9 +194,16 @@ impl Plugin for Cathulhu {
     fn process(&mut self, host: &Host, audio: Audio<'_>) {
         let frames = audio.out_left.len();
         self.read_settings(host);
-        self.adsr.set(ENVELOPE.read(host, self.rate), self.rate);
+        let envelope = ENVELOPE.read(host, self.rate);
+        if envelope != self.adsr_settings {
+            self.adsr_settings = envelope;
+            self.adsr.set(envelope, self.rate);
+        }
         self.volume
             .set_target(db_to_gain(host.param(params::VOLUME)));
+        if core::mem::take(&mut self.settle) {
+            self.volume.settle();
+        }
 
         // A new model replaces the old one once every voice has faded out.
         if self.pending {
@@ -177,19 +214,14 @@ impl Plugin for Cathulhu {
                     }
                 }
             } else {
-                core::mem::swap(&mut self.model, &mut self.spare);
-                self.pending = false;
-                for voice in &mut self.voices {
-                    voice.reset();
-                }
+                self.swap_model();
             }
         }
 
-        // The shared LFO: locked to the song while synced and playing, else free. It
-        // steps every SUB samples, not once a block: at block 4096 a vibrato would
-        // otherwise move 12 times a second.
-        const SUB: usize = 128;
+        // The shared LFO: locked to the song while synced and playing, else free.
         let lfo = LFO.read(host);
+        let song_phase = lfo.song_phase(&host.transport());
+        let tick = LFO_TICK as f32 / self.rate;
         let depth_cents = host.param(params::LFO_PITCH).clamp(0.0, 100.0);
         let depth_position = host.param(params::LFO_POSITION).clamp(0.0, 1.0);
         let depth_bright = host.param(params::LFO_BRIGHT).clamp(0.0, 12.0);
@@ -199,27 +231,39 @@ impl Plugin for Cathulhu {
         let mut newest: Option<(usize, u64)> = None;
         let mut start = 0;
         while start < frames {
-            let end = (start + SUB).min(frames);
-            let step = (end - start) as f32 / self.rate;
-            match lfo.song_phase(&host.transport()) {
-                Some(phase) if !lfo.retrigger && start == 0 => self.lfo.set_phase(phase),
-                _ => self.lfo.advance(lfo.hz, step),
+            if self.lfo_left == 0 {
+                self.lfo_left = LFO_TICK;
+                match song_phase {
+                    // The song position is the block's start; a tick inside the block
+                    // is that far further on.
+                    Some(phase) if !lfo.retrigger => self
+                        .lfo
+                        .set_phase(phase + lfo.hz * start as f32 / self.rate),
+                    _ => self.lfo.advance(lfo.hz, tick),
+                }
+                let smoothing = lfo.smoothing(tick);
+                for (i, voice) in self.voices.iter().enumerate() {
+                    if !voice.is_active() {
+                        continue;
+                    }
+                    let phase_lfo = if lfo.retrigger {
+                        self.voice_lfos[i].advance(lfo.hz, tick);
+                        &self.voice_lfos[i]
+                    } else {
+                        &self.lfo
+                    };
+                    self.onsets[i].advance(tick);
+                    let raw = lfo.polarise(phase_lfo.value(lfo.shape, lfo.phase_offset))
+                        * self.onsets[i].depth(lfo.delay, lfo.fade);
+                    self.lfo_now[i] += (raw - self.lfo_now[i]) * smoothing;
+                }
             }
-            let smoothing = lfo.smoothing(step);
+            let end = (start + self.lfo_left).min(frames);
+            self.lfo_left -= end - start;
             for (i, voice) in self.voices.iter_mut().enumerate() {
                 if !voice.is_active() {
                     continue;
                 }
-                let phase_lfo = if lfo.retrigger {
-                    self.voice_lfos[i].advance(lfo.hz, step);
-                    &self.voice_lfos[i]
-                } else {
-                    &self.lfo
-                };
-                self.onsets[i].advance(step);
-                let raw = lfo.polarise(phase_lfo.value(lfo.shape, lfo.phase_offset))
-                    * self.onsets[i].depth(lfo.delay, lfo.fade);
-                self.lfo_now[i] += (raw - self.lfo_now[i]) * smoothing;
                 let value = self.lfo_now[i];
                 let wobble = Wobble {
                     cents: value * depth_cents,
@@ -289,10 +333,25 @@ impl Plugin for Cathulhu {
         }
     }
 
+    /// Back to how `new` (and `state_changed` with the current state) left it, so the
+    /// next play sounds like a render (contract §4): voices, the note counter that
+    /// seeds their noise and Hold wander, every LFO's phase and sample & hold
+    /// sequence, and the volume glide. Only the learned model stays.
     fn reset(&mut self) {
+        if self.pending {
+            // A fresh instance would have the new model already.
+            self.swap_model();
+        }
         for voice in &mut self.voices {
             voice.reset();
         }
+        self.notes = 0;
+        self.lfo = Lfo::default();
+        self.voice_lfos = core::array::from_fn(voice_lfo);
+        self.onsets = [Onset::default(); VOICES];
+        self.lfo_now = [0.0; VOICES];
+        self.lfo_left = 0;
+        self.settle = true;
     }
 
     fn state_changed(&mut self, state: &State) {
@@ -310,8 +369,7 @@ impl Plugin for Cathulhu {
                 // Sounding voices fade out first (process does the swap).
                 self.pending = true;
             } else {
-                core::mem::swap(&mut self.model, &mut self.spare);
-                self.pending = false;
+                self.swap_model();
             }
         } else {
             // The spare is half-overwritten now: a model waiting in it is gone, so the

@@ -105,7 +105,14 @@ pub struct Model {
     /// spectral envelope that the lane formant rule reads.
     pub lane_env: Box<[f32]>,
     pub noise: Box<[f32]>,
+    /// 10^(a/10) for every level a decoded amplitude can take (−120 dB + n/2, see
+    /// [`level_power`]). `state_changed` runs on the audio thread, and a full model
+    /// would otherwise take up to 40 000 `powf` to pool its lanes.
+    level_power: [f32; LEVELS],
 }
+
+/// Steps of ½ dB above the floor a decoded amplitude can sit on (gain ≤ 254, q ≥ 0).
+const LEVELS: usize = 256;
 
 /// Why a model was refused.
 #[derive(Debug, PartialEq, Eq)]
@@ -146,6 +153,7 @@ impl Model {
             lane_freq: vec![0.0; MAX_VALUES].into_boxed_slice(),
             lane_env: vec![FLOOR_DB; MAX_FRAMES * NB].into_boxed_slice(),
             noise: vec![FLOOR_DB; MAX_FRAMES * NB].into_boxed_slice(),
+            level_power: core::array::from_fn(|n| power_of(FLOOR_DB + n as f32 / 2.0)),
         };
         model.load_default();
         model
@@ -259,6 +267,10 @@ impl Model {
         }
         let mut codes = [0_i32; MAX_LANES];
         let mut moving = [false; MAX_LANES];
+        // Each lane's frequency for the code it last had: a lane that keeps its code
+        // (every static lane, most moving ones) needs no new `powf`.
+        let mut hz = [0.0_f64; MAX_LANES];
+        let mut hz_code = [-1_i32; MAX_LANES];
         for l in 0..lanes {
             codes[l] = r.u16()? as i32;
             moving[l] = r.u8()? != 0;
@@ -300,7 +312,11 @@ impl Model {
                         codes[l] = (codes[l] + (step as i8 as i32) * 8).clamp(0, 65535);
                     }
                 }
-                self.lane_freq[f * lanes + l] = LANE_BASE_HZ * 2f64.powf(codes[l] as f64 / 4096.0);
+                if codes[l] != hz_code[l] {
+                    hz_code[l] = codes[l];
+                    hz[l] = LANE_BASE_HZ * 2f64.powf(codes[l] as f64 / 4096.0);
+                }
+                self.lane_freq[f * lanes + l] = hz[l];
             }
             for b in 0..NB {
                 self.noise[f * NB + b] = level(r.u8()?);
@@ -336,7 +352,7 @@ impl Model {
                     continue;
                 }
                 if let Some(b) = band_of(&edges, self.lane_freq[f * lanes + l] as f32) {
-                    power[b] += 10f32.powf(a / 10.0);
+                    power[b] += level_power(&self.level_power, a);
                 }
             }
             for b in 0..NB {
@@ -366,6 +382,22 @@ impl Model {
 impl Default for Model {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// A level's power, 10^(a/10).
+fn power_of(a: f32) -> f32 {
+    10f32.powf(a / 10.0)
+}
+
+/// [`power_of`] from the table when `a` sits on the decoder's ½ dB grid (always, for
+/// decoded lanes: −120 + n/2 is exact in f32), so the result is the same bits.
+fn level_power(table: &[f32; LEVELS], a: f32) -> f32 {
+    let n = (a - FLOOR_DB) * 2.0;
+    if n >= 0.0 && n < LEVELS as f32 && n.fract() == 0.0 {
+        table[n as usize]
+    } else {
+        power_of(a)
     }
 }
 
@@ -513,6 +545,23 @@ mod tests {
                 assert!(v.is_finite());
             }
         }
+    }
+
+    #[test]
+    fn the_level_table_gives_the_same_bits_as_powf() {
+        let model = Model::new();
+        for gain in 0..=254_u8 {
+            for q in 0..=254_u8 {
+                // As `decode` computes a level.
+                let a = (FLOOR_DB + gain as f32 / 2.0) - q as f32 / 2.0;
+                assert_eq!(
+                    level_power(&model.level_power, a).to_bits(),
+                    power_of(a).to_bits(),
+                    "gain {gain}, q {q}"
+                );
+            }
+        }
+        assert_eq!(level_power(&model.level_power, -3.25), power_of(-3.25));
     }
 
     #[test]
