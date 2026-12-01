@@ -55,6 +55,54 @@ test("in silence every buffer is all zeros and stays put", async () => {
   assert.ok(floats <= 2048, `${floats} floats exposed`)
 })
 
+// ── The UI draws a particle where the DSP pans it ────────────────────────────────
+
+test("the UI's camera (astrocat.js) pans a particle where the DSP is heard to", async () => {
+  globalThis.window = globalThis.window ?? globalThis
+  await import(new URL("./astrocat.js", import.meta.url).href)
+  const { pan } = globalThis.Astrocat
+  // One particle on a circular orbit in the plane (as tests/proof.rs).
+  const gm = 0.8, r = 0.6, eps = 0.08
+  const circular = Math.sqrt((gm * r * r) / Math.pow(r * r + eps * eps, 1.5))
+  const values = byId({
+    Mode: 0, Count: 1, Life: 20, Contour: 0, Speed: circular, Gravity: gm, Spin: 1, Spread: 0, Pattern: 1,
+    Tilt: 0, Radius: r, "Wave Min": 0, "Wave Max": 0, "Pitch Spread": 0, Scale: 0, Doppler: 0, Space: 1,
+    Sustain: 1, Orbits: 0, ...Object.fromEntries([1, 2, 3, 4, 5].map((p) => [`P${p} Type`, 0])),
+  })
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, values, blockSize: 1024 })
+  plugin.noteOn(60, 100)
+  let worst = 0
+  let span = [1, -1]
+  const audio = []
+  const shown = []
+  for (let i = 0; i < 200; i++) {
+    const [l, rr] = plugin.render(1024)
+    audio.push([l, rr])
+    const p = plugin.buffer("particles")
+    for (let s = 0; s < 48; s++) {
+      if (p[s * 4 + 3] !== 0) {
+        shown.push(pan([p[s * 4], p[s * 4 + 1], p[s * 4 + 2]]))
+        break
+      }
+    }
+  }
+  // Compare each block's end (where the view was written) with the half blocks around it.
+  for (let i = 4; i + 1 < audio.length; i++) {
+    let pl = 0, pr = 0
+    for (const [l, rr, from, to] of [[...audio[i], 512, 1024], [...audio[i + 1], 0, 512]]) {
+      for (let k = from; k < to; k++) {
+        pl += l[k] * l[k]
+        pr += rr[k] * rr[k]
+      }
+    }
+    const heard = (pr - pl) / (pr + pl)
+    worst = Math.max(worst, Math.abs(heard - shown[i]))
+    span = [Math.min(span[0], shown[i]), Math.max(span[1], shown[i])]
+  }
+  assert.ok(span[1] - span[0] > 0.5, `the orbit hardly moved: ${span}`)
+  assert.ok(worst < 0.02, `UI pan vs heard position: ${worst}`)
+})
+
 // ── CPU ───────────────────────────────────────────────────────────────────────────
 
 /** The heaviest the plugin gets: every voice full, every planet active and pulling,

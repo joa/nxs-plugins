@@ -61,7 +61,9 @@ pub const LFO_CUTOFF: u32 = 82;
 pub const FILTER_ENVELOPE: u32 = 83;
 /// The shared LFO block: ids 91..=100.
 pub const LFO: u32 = 91;
-pub const NUM_PARAMS: u32 = LFO + nxs::lfo::COUNT;
+/// Which factory preset the UI last applied (it applies it; the DSP ignores it).
+pub const PRESET: u32 = LFO + nxs::lfo::COUNT;
+pub const NUM_PARAMS: u32 = PRESET + 1;
 
 pub const FILTER: EnvelopeParams = EnvelopeParams::at(FILTER_ENVELOPE);
 pub const LFO_PARAMS: nxs::LfoParams = nxs::LfoParams::at(LFO);
