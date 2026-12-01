@@ -4,9 +4,9 @@
  * where it is heard.
  *
  *   space (2D canvas)   stars, nebula and the galaxy's white dots: drawn once per resize
- *   live (WebGL2)       particles with tails, planets, orbits, emitter: additive, with
- *                       bloom; redrawn only when a buffer or a param changes
- *   live (2D fallback)  the same scene without bloom, if the host gives no WebGL2
+ *   live (2D canvas)    particles with tails, planets, orbits, emitter: additive, glows
+ *                       stamped from images made once; redrawn only when a buffer or a
+ *                       param changes. No WebGL: each instance would hold a context.
  *
  * Nothing animates on its own: every frame is asked for by a buffer (the DSP sends
  * them while voices sound or the transport plays) or a param change, through
@@ -192,7 +192,8 @@
 
   // ---------- The scene: sprites and lines in CSS px ----------
   //
-  // sprite: x, y, size (diameter, px), r, g, b, a, kind (0 soft star, 1 ring, 2 disc)
+  // sprite: x, y, size (diameter, px), r, g, b, a,
+  //         kind (0 soft star, 1 ring, 2 disc, 3 soft star with a halo)
   // line:   x0, y0, x1, y1, r, g, b, a
 
   const SPRITE_FLOATS = 8
@@ -232,241 +233,40 @@
     }
   }
 
-  // ---------- WebGL2 renderer, with bloom ----------
+  // ---------- The renderer: Canvas 2D ----------
+  //
+  // Not WebGL: browsers cap the live WebGL contexts per page, Studio already uses
+  // several, and each open Astrocat would take one more. The glow that bloom gave is
+  // baked into the sprites instead (a soft halo around a hot core), stamped with
+  // additive blending.
 
-  function webgl(canvas) {
-    const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, antialias: false, alpha: true })
-    if (!gl) return null
-    const compile = (vs, fs) => {
-      const p = gl.createProgram()
-      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-        const s = gl.createShader(type)
-        gl.shaderSource(s, "#version 300 es\nprecision highp float;\n" + src)
-        gl.compileShader(s)
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s))
-        gl.attachShader(p, s)
-      }
-      gl.linkProgram(p)
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p))
-      return p
-    }
-    const sprites = compile(
-      `layout(location=0) in vec2 pos; layout(location=1) in float size;
-       layout(location=2) in vec4 colour; layout(location=3) in float kind;
-       uniform vec2 screen; uniform float scale;
-       out vec4 c; out float k;
-       void main() {
-         gl_Position = vec4(pos / screen * 2.0 - 1.0, 0.0, 1.0);
-         gl_Position.y = -gl_Position.y;
-         gl_PointSize = size * scale;
-         c = colour; k = kind;
-       }`,
-      `in vec4 c; in float k; out vec4 o;
-       void main() {
-         float d = length(gl_PointCoord - 0.5) * 2.0;
-         float a;
-         if (k < 0.5) a = exp(-d * d * 7.0) + 0.6 * exp(-d * d * 60.0);
-         else if (k < 1.5) a = exp(-pow((d - 0.78) * 9.0, 2.0));
-         else a = smoothstep(1.0, 0.82, d) * (0.65 + 0.35 * (1.0 - d * d));
-         a *= c.a;
-         o = vec4(c.rgb * a, a);
-       }`,
-    )
-    const lines = compile(
-      `layout(location=0) in vec2 pos; layout(location=1) in vec4 colour;
-       uniform vec2 screen; out vec4 c;
-       void main() {
-         gl_Position = vec4(pos / screen * 2.0 - 1.0, 0.0, 1.0);
-         gl_Position.y = -gl_Position.y;
-         c = colour;
-       }`,
-      `in vec4 c; out vec4 o; void main() { o = vec4(c.rgb * c.a, c.a); }`,
-    )
-    const quad = `layout(location=0) in vec2 pos; out vec2 uv;
-      void main() { uv = pos * 0.5 + 0.5; gl_Position = vec4(pos, 0.0, 1.0); }`
-    const blur = compile(
-      quad,
-      `in vec2 uv; uniform sampler2D tex; uniform vec2 step; out vec4 o;
-       void main() {
-         vec4 s = texture(tex, uv) * 0.227;
-         s += (texture(tex, uv + step * 1.384) + texture(tex, uv - step * 1.384)) * 0.316;
-         s += (texture(tex, uv + step * 3.231) + texture(tex, uv - step * 3.231)) * 0.070;
-         o = s;
-       }`,
-    )
-    const composite = compile(
-      quad,
-      `in vec2 uv; uniform sampler2D scene; uniform sampler2D glow; uniform float bloom; out vec4 o;
-       void main() {
-         vec4 s = texture(scene, uv) + texture(glow, uv) * bloom;
-         float a = clamp(max(max(s.r, s.g), max(s.b, s.a)), 0.0, 1.0);
-         o = vec4(min(s.rgb, vec3(a)), a);
-       }`,
-    )
-
-    const spriteBuffer = gl.createBuffer()
-    const spriteVao = gl.createVertexArray()
-    gl.bindVertexArray(spriteVao)
-    gl.bindBuffer(gl.ARRAY_BUFFER, spriteBuffer)
-    gl.bufferData(gl.ARRAY_BUFFER, MAX_SPRITES * SPRITE_FLOATS * 4, gl.DYNAMIC_DRAW)
-    const stride = SPRITE_FLOATS * 4
-    gl.enableVertexAttribArray(0)
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, stride, 0)
-    gl.enableVertexAttribArray(1)
-    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, stride, 8)
-    gl.enableVertexAttribArray(2)
-    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 12)
-    gl.enableVertexAttribArray(3)
-    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 28)
-
-    // Lines: each scene line becomes two vertices (x, y, r, g, b, a).
-    const lineData = new Float32Array(MAX_LINES * 12)
-    const lineBuffer = gl.createBuffer()
-    const lineVao = gl.createVertexArray()
-    gl.bindVertexArray(lineVao)
-    gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer)
-    gl.bufferData(gl.ARRAY_BUFFER, lineData.byteLength, gl.DYNAMIC_DRAW)
-    gl.enableVertexAttribArray(0)
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0)
-    gl.enableVertexAttribArray(1)
-    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 8)
-
-    const quadBuffer = gl.createBuffer()
-    const quadVao = gl.createVertexArray()
-    gl.bindVertexArray(quadVao)
-    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer)
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    gl.enableVertexAttribArray(0)
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
-    gl.bindVertexArray(null)
-
-    const target = (w, h) => {
-      const tex = gl.createTexture()
-      gl.bindTexture(gl.TEXTURE_2D, tex)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) {
-        gl.texParameteri(gl.TEXTURE_2D, k, v)
-      }
-      const fbo = gl.createFramebuffer()
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
-      return { tex, fbo, w, h }
-    }
-    let targets = null
-    let size = { w: 0, h: 0, cssW: 1, cssH: 1, scale: 1 }
-
-    function resize(cssW, cssH, scale) {
-      const w = Math.max(1, Math.round(cssW * scale))
-      const h = Math.max(1, Math.round(cssH * scale))
-      canvas.width = w
-      canvas.height = h
-      if (targets) for (const t of Object.values(targets)) {
-        gl.deleteTexture(t.tex)
-        gl.deleteFramebuffer(t.fbo)
-      }
-      const bw = Math.max(1, Math.round(w / 4))
-      const bh = Math.max(1, Math.round(h / 4))
-      targets = { scene: target(w, h), a: target(bw, bh), b: target(bw, bh) }
-      size = { w, h, cssW, cssH, scale }
-    }
-
-    function draw(scene) {
-      const { w, h, cssW, cssH, scale } = size
-      if (!targets) return
-      gl.disable(gl.DEPTH_TEST)
-      gl.enable(gl.BLEND)
-      gl.blendFunc(gl.ONE, gl.ONE)
-
-      // The scene, additively.
-      gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene.fbo)
-      gl.viewport(0, 0, w, h)
-      gl.clearColor(0, 0, 0, 0)
-      gl.clear(gl.COLOR_BUFFER_BIT)
-      if (scene.nLines) {
-        for (let i = 0; i < scene.nLines; i++) {
-          const s = i * LINE_FLOATS
-          const d = i * 12
-          const l = scene.lines
-          lineData[d] = l[s]
-          lineData[d + 1] = l[s + 1]
-          lineData[d + 6] = l[s + 2]
-          lineData[d + 7] = l[s + 3]
-          for (let k = 0; k < 4; k++) {
-            lineData[d + 2 + k] = l[s + 4 + k]
-            lineData[d + 8 + k] = l[s + 4 + k]
-          }
-        }
-        gl.useProgram(lines)
-        gl.uniform2f(gl.getUniformLocation(lines, "screen"), cssW, cssH)
-        gl.bindVertexArray(lineVao)
-        gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer)
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineData, 0, scene.nLines * 12)
-        gl.drawArrays(gl.LINES, 0, scene.nLines * 2)
-      }
-      if (scene.nSprites) {
-        gl.useProgram(sprites)
-        gl.uniform2f(gl.getUniformLocation(sprites, "screen"), cssW, cssH)
-        gl.uniform1f(gl.getUniformLocation(sprites, "scale"), scale)
-        gl.bindVertexArray(spriteVao)
-        gl.bindBuffer(gl.ARRAY_BUFFER, spriteBuffer)
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, scene.sprites, 0, scene.nSprites * SPRITE_FLOATS)
-        gl.drawArrays(gl.POINTS, 0, scene.nSprites)
-      }
-
-      // Bloom: a quarter-size copy, blurred twice each way.
-      gl.disable(gl.BLEND)
-      gl.bindVertexArray(quadVao)
-      gl.useProgram(blur)
-      const pass = (from, to, dx, dy) => {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo)
-        gl.viewport(0, 0, to.w, to.h)
-        gl.activeTexture(gl.TEXTURE0)
-        gl.bindTexture(gl.TEXTURE_2D, from.tex)
-        gl.uniform1i(gl.getUniformLocation(blur, "tex"), 0)
-        gl.uniform2f(gl.getUniformLocation(blur, "step"), dx / to.w, dy / to.h)
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-      }
-      pass(targets.scene, targets.a, 0.5, 0)
-      pass(targets.a, targets.b, 0, 1)
-      pass(targets.b, targets.a, 1, 0)
-      pass(targets.a, targets.b, 0, 2)
-
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-      gl.viewport(0, 0, w, h)
-      gl.useProgram(composite)
-      gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D, targets.scene.tex)
-      gl.uniform1i(gl.getUniformLocation(composite, "scene"), 0)
-      gl.activeTexture(gl.TEXTURE1)
-      gl.bindTexture(gl.TEXTURE_2D, targets.b.tex)
-      gl.uniform1i(gl.getUniformLocation(composite, "glow"), 1)
-      gl.uniform1f(gl.getUniformLocation(composite, "bloom"), 1.6)
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-      gl.bindVertexArray(null)
-    }
-
-    return { kind: "webgl2", resize, draw }
-  }
-
-  // ---------- 2D fallback: the same scene, no bloom ----------
+  /** How much wider a haloed glow is than its star. */
+  const HALO = 2
 
   function canvas2d(canvas) {
     const ctx = canvas.getContext("2d")
-    // The soft star of the WebGL shader, as a small image per colour.
+    // A soft star as a small image per colour, made once and stamped. With `halo`, the
+    // image is HALO times wider: the same star in the middle, and a faint wide glow
+    // around it where bloom used to put one.
     const glows = new Map()
-    function glowFor(r, g, b) {
-      const key = `${r},${g},${b}`
+    function glowFor(r, g, b, halo) {
+      // A number, not a string: this runs for every sprite of every frame.
+      const key = (((r * 255) | 0) << 16) | (((g * 255) | 0) << 8) | ((b * 255) | 0) | (halo ? 1 << 24 : 0)
       let image = glows.get(key)
       if (image) return image
+      const n = halo ? 64 : 32
+      const k = halo ? HALO : 1
       image = document.createElement("canvas")
-      image.width = image.height = 32
+      image.width = image.height = n
       const c = image.getContext("2d")
-      const data = c.createImageData(32, 32)
-      for (let y = 0; y < 32; y++) {
-        for (let x = 0; x < 32; x++) {
-          const d = Math.hypot(x - 15.5, y - 15.5) / 16
-          const a = Math.min(1, Math.exp(-d * d * 7) + 0.6 * Math.exp(-d * d * 60))
-          const o = (y * 32 + x) * 4
+      const data = c.createImageData(n, n)
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          const e = Math.hypot(x - (n - 1) / 2, y - (n - 1) / 2) / (n / 2)
+          const d = e * k
+          const glow = halo ? 0.16 * Math.exp(-e * e * 5) * (1 - e * e) : 0
+          const a = Math.min(1, Math.exp(-d * d * 7) + 0.6 * Math.exp(-d * d * 60) + Math.max(0, glow))
+          const o = (y * n + x) * 4
           data.data[o] = r * 255
           data.data[o + 1] = g * 255
           data.data[o + 2] = b * 255
@@ -510,16 +310,18 @@
           ctx.beginPath()
           ctx.arc(p[s], p[s + 1], rad * 0.78, 0, Math.PI * 2)
           ctx.stroke()
-        } else if (kind > 1.5) {
+        } else if (kind > 1.5 && kind < 2.5) {
           // A planet's disc.
           ctx.fillStyle = `rgb(${rgb()} / ${a})`
           ctx.beginPath()
           ctx.arc(p[s], p[s + 1], rad, 0, Math.PI * 2)
           ctx.fill()
         } else {
-          // A soft glow, stamped from a sprite drawn once per colour.
+          // A soft glow (kind 3: with its halo), stamped from an image per colour.
+          const halo = kind > 2.5
+          const r = halo ? rad * HALO : rad
           ctx.globalAlpha = a
-          ctx.drawImage(glowFor(p[s + 3], p[s + 4], p[s + 5]), p[s] - rad, p[s + 1] - rad, rad * 2, rad * 2)
+          ctx.drawImage(glowFor(p[s + 3], p[s + 4], p[s + 5], halo), p[s] - r, p[s + 1] - r, r * 2, r * 2)
           ctx.globalAlpha = 1
         }
       }
@@ -538,19 +340,8 @@
     const sky = document.getElementById("sky")
     const space = document.getElementById("space")
     const count = document.getElementById("count")
-    let renderer = null
-    let live = document.getElementById("live")
-    try {
-      renderer = webgl(live)
-    } catch (error) {
-      console.warn("astrocat: WebGL2 failed, drawing in 2D", error)
-      // A canvas that gave out a WebGL context can't give a 2D one: use a fresh one.
-      const fresh = live.cloneNode(false)
-      live.replaceWith(fresh)
-      live = fresh
-    }
-    if (!renderer) renderer = canvas2d(live)
-    sky.dataset.renderer = renderer.kind
+    const live = document.getElementById("live")
+    const renderer = canvas2d(live)
 
     const p = (id) => NXS.param(id)
     const planetParam = (i, k) => p(PLANET_BASE + PLANET_PARAMS * i + k)
@@ -570,7 +361,9 @@
     new ResizeObserver(() => {
       width = sky.clientWidth
       height = sky.clientHeight
-      const scale = Math.min(2, window.devicePixelRatio || 1)
+      // One canvas pixel per CSS px: Studio shows the UI at half size, so on a 2x
+      // display that is one device pixel, and more would only cost fill and memory.
+      const scale = 1
       drawSpace(space, width, height, scale)
       renderer.resize(width, height, scale)
       NXS.frame(draw)
@@ -658,7 +451,7 @@
         if (type === 7) {
           scene.sprite(s.x, s.y, body * 2.4, colour, 0.9 + glow, 1)
         } else {
-          scene.sprite(s.x, s.y, body * 2.6, colour, 0.35 + 0.6 * glow)
+          scene.sprite(s.x, s.y, body * 2.6, colour, 0.35 + 0.6 * glow, 3)
           scene.sprite(s.x, s.y, body, colour, 1, 2)
         }
         if (i === selected) scene.sprite(s.x, s.y, body * 3.4, [1, 1, 1], 0.5, 1)
@@ -681,13 +474,13 @@
         last = s
       }
       scene.sprite(e.x, e.y, 30, [1, 0.6, 0.9], 0.55)
-      scene.sprite(e.x, e.y, 9, [1, 0.95, 1], 1)
+      scene.sprite(e.x, e.y, 9, [1, 0.95, 1], 1, 3)
 
       // Particles and their tails. A particle twinkles a little each time the DSP
       // moves it: shimmer only while voices sound.
       // The 2D fallback stamps every dot itself: shorter tails, one dot per step.
-      const tailSteps = renderer.kind === "2d" ? 5 : TAIL
-      const firstDot = renderer.kind === "2d" ? 1 : 0.5
+      const tailSteps = 5
+      const firstDot = 1
       let alive = 0
       const s = here
       const q = there
@@ -701,7 +494,7 @@
         const level = Math.min(1, w)
         const twinkle = 0.82 + 0.18 * Math.sin(slot * 12.9898 + frameNumber * 2.4)
         const size = Math.max(3, Math.min(26, (0.035 + 0.05 * level) * s.k))
-        scene.sprite(s.x, s.y, size, colour, (0.35 + 0.65 * level) * twinkle)
+        scene.sprite(s.x, s.y, size, colour, (0.35 + 0.65 * level) * twinkle, 3)
         // The tail: two shrinking, fading dots per step back along the path.
         const t = slot * TAIL * 3
         let px = s.x
