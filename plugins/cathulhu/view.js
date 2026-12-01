@@ -32,6 +32,21 @@
   let playheads = null
   let audio = null // { signal, rate } of the last dropped sound, never saved
   let learning = false
+  // ── Drawing: time across, log frequency up (40 Hz – 20 kHz) ──
+  //
+  // The model is thousands of strokes and changes only with the state or the size, so
+  // it is drawn once into a canvas of its own. While notes play, a frame copies that
+  // picture and draws only the playheads over it.
+  const picture = document.createElement("canvas")
+  let stale = true
+  const pad = 14
+  const styles = getComputedStyle(document.body)
+  const accent = styles.getPropertyValue("--nxs-accent").trim()
+  const accent2 = styles.getPropertyValue("--nxs-accent-2").trim()
+  // The canvas's size, kept from the observer: reading it while drawing would lay the
+  // page out again on every buffer.
+  let w = 0
+  let h = 0
 
   // ── Learning ──
 
@@ -148,34 +163,52 @@
       if (about.mono) parts.push("summed to mono")
       facts.textContent = parts.join(" · ")
     }
-    draw()
+    stale = true
+    NXS.frame(draw)
   }
   NXS.state.onChange(show)
 
   NXS.onBuffer("voices", (data) => {
     if (playheads && data.every((v, i) => v === playheads[i])) return
     playheads = data.slice()
-    draw()
+    NXS.frame(draw)
   })
-  new ResizeObserver(() => draw()).observe(canvas)
+  new ResizeObserver(() => {
+    w = canvas.clientWidth
+    h = canvas.clientHeight
+    stale = true
+    NXS.frame(draw)
+  }).observe(canvas)
 
-  // ── Drawing: time across, log frequency up (40 Hz – 20 kHz) ──
 
   function draw() {
     const ratio = window.devicePixelRatio || 1
-    const w = canvas.clientWidth
-    const h = canvas.clientHeight
     if (!w || !h) return
-    canvas.width = Math.round(w * ratio)
-    canvas.height = Math.round(h * ratio)
+    const width = Math.round(w * ratio)
+    const height = Math.round(h * ratio)
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width
+      canvas.height = height
+    }
+    if (stale) {
+      stale = false
+      picture.width = width
+      picture.height = height
+      const p = picture.getContext("2d")
+      p.setTransform(ratio, 0, 0, ratio, 0, 0)
+      p.clearRect(0, 0, w, h)
+      if (model) drawModel(p)
+    }
     const g = canvas.getContext("2d")
-    g.setTransform(ratio, 0, 0, ratio, 0, 0)
-    g.clearRect(0, 0, w, h)
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.clearRect(0, 0, width, height)
     if (!model) return
-    const styles = getComputedStyle(document.body)
-    const accent = styles.getPropertyValue("--nxs-accent").trim()
-    const accent2 = styles.getPropertyValue("--nxs-accent-2").trim()
-    const pad = 14
+    g.drawImage(picture, 0, 0)
+    g.setTransform(ratio, 0, 0, ratio, 0, 0)
+    drawPlayheads(g)
+  }
+
+  function drawModel(g) {
     const x = (t) => pad + ((w - 2 * pad) * t) / Math.max(model.duration, 1e-3)
     const y = (hz) => h - pad - ((h - 2 * pad) * Math.log(Math.max(hz, 40) / 40)) / Math.log(500)
     const F = model.times.length
@@ -225,10 +258,14 @@
         }
       }
     }
-    // A playhead per sounding voice.
+  }
+
+  // A playhead per sounding voice.
+  function drawPlayheads(g) {
     if (playheads) {
       g.strokeStyle = accent2
       g.lineWidth = 2
+      g.lineCap = "round"
       for (let v = 0; v < playheads.length / 2; v++) {
         const at = playheads[2 * v]
         if (at < 0) continue
