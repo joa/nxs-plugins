@@ -32,29 +32,44 @@
           const next = (Math.round(param.plain) + 1) % 3
           param.set(NXS.toNormalized(param.spec, next))
         })
-        param.onChange((p) => {
-          const state = Math.round(p.plain)
+        let shown = null
+        const draw = () => {
+          const state = Math.round(param.plain)
+          if (state === shown) return
+          shown = state
           step.dataset.state = String(state)
           step.setAttribute("aria-label", `${name} step ${i + 1}: ${STATES[state]}`)
-        })
+        }
+        draw()
+        // A pattern preset sets all 48 steps: one redraw for them all.
+        param.onChange(() => NXS.frame(draw))
         columns[i].push(step)
         row.append(step)
       }
       container.append(row)
     }
 
-    NXS.param(LENGTH).onChange((p) => {
-      const length = Math.round(p.plain)
+    const drawLength = () => {
+      const length = Math.round(NXS.param(LENGTH).plain)
       columns.forEach((steps, i) => steps.forEach((s) => s.classList.toggle("is-out", i >= length)))
-    })
+    }
+    drawLength()
+    NXS.param(LENGTH).onChange(() => NXS.frame(drawLength))
 
+    // The playhead: the newest step from the DSP, drawn once per frame.
     let now = -1
+    let lit = -1
+    const drawPlayhead = () => {
+      if (lit === now) return
+      if (lit >= 0 && lit < STEPS) for (const s of columns[lit]) s.classList.remove("is-now")
+      lit = now
+      if (lit >= 0 && lit < STEPS) for (const s of columns[lit]) s.classList.add("is-now")
+    }
     NXS.onBuffer("club", (club) => {
       const playing = Math.round(club[3])
       if (playing === now) return
-      if (now >= 0) for (const s of columns[now]) s.classList.remove("is-now")
       now = playing
-      if (now >= 0 && now < STEPS) for (const s of columns[now]) s.classList.add("is-now")
+      NXS.frame(drawPlayhead)
     })
   }
 

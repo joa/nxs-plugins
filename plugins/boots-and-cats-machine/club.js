@@ -201,6 +201,8 @@
     ctx = canvas.getContext("2d")
     draw(0, 0, 0)
     last = "000"
+    let levels = [0, 0, 0]
+    const paint = () => draw(...levels)
     NXS.onBuffer("club", (club) => {
       const s = level(club[0])
       const h = level(club[1])
@@ -208,7 +210,8 @@
       const key = `${s}${h}${n}`
       if (key === last) return
       last = key
-      draw(s, h, n)
+      levels = [s, h, n]
+      NXS.frame(paint)
     })
   }
 
