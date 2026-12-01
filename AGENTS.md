@@ -169,6 +169,14 @@ in the header (`<button data-nxs-toggle="<id>"></button>`):
   Sync states.
 - Nothing animates while nothing changes. No idle `requestAnimationFrame` loops. Redraw on
   param changes and buffer arrivals only.
+- Draw in frames: store a value when it arrives (`onChange`, `onBuffer`, state), then
+  draw with `NXS.frame(draw)`, which runs `draw` once before the next paint however
+  often it is queued. A burst of automation or a preset is then one redraw, not one
+  per message. The kit already drops buffers equal to the last one of their name.
+  Write only what changed, keep elements instead of rebuilding them, and read layout
+  (`clientWidth`, `getBoundingClientRect`) in a `ResizeObserver` or when a gesture
+  starts, never while drawing. Draw static, expensive pictures once into a canvas of
+  their own and copy it (Cathulhu's model).
 - Drags: `begin()` → `set()`… → `end()` (one undo step). Wheel, keys and double-click
   reset are single `set()` calls.
 - Knob sizes: default for a plugin's main controls, `data-nxs-size="small"` for dense
