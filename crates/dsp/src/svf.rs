@@ -72,6 +72,9 @@ impl Svf {
         let v2 = self.ic2 + a2 * self.ic1 + a3 * v3;
         self.ic1 = 2.0 * v1 - self.ic1;
         self.ic2 = 2.0 * v2 - self.ic2;
+        // A decaying tail would otherwise end up on denormals, which wasm runs many
+        // times slower, and stay there (the states cycle, they don't reach zero).
+        self.flush();
         SvfOut {
             lp: v2,
             bp: v1,
@@ -101,6 +104,7 @@ impl Svf {
     }
 
     /// Flushes tiny states to zero, so a decaying filter never runs on denormals.
+    #[inline]
     pub fn flush(&mut self) {
         if self.ic1.abs() < 1e-20 {
             self.ic1 = 0.0;
