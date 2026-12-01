@@ -290,13 +290,13 @@ fn a_key_detector_names_the_set_key() {
     for (m, material) in MATERIALS.iter().enumerate() {
         let (mut scale_right, mut relative) = (0, 0);
         let mut misses = Vec::new();
-        for root in 0..12 {
+        for (root, name) in NAMES.iter().enumerate() {
             for (kind, minor) in [("Major", false), ("Minor", true)] {
                 let k = render(material, "Chord", kind, root);
                 if (k.tonic, k.minor) == (root, minor) {
                     chord_right[m] += 1;
                 } else {
-                    misses.push(format!("{} {kind} → {}", NAMES[root], k.name()));
+                    misses.push(format!("{} {kind} → {}", name, k.name()));
                 }
                 let k = render(material, "Scale", kind, root);
                 let relative_tonic = if minor {

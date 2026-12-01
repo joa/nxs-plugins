@@ -21,7 +21,8 @@ const DIST = new URL("../dist/", import.meta.url)
 const RATE = 48000
 const BLOCK = 128
 
-/** A fixed test input for effects: a chord of sines over a little noise, with a hit. */
+/** A fixed test input for effects (also those that take notes, like Whiskers): a chord
+ * of sines over a little noise, with a hit. */
 function testInput(frames, salt = 0) {
   const signal = new Float32Array(frames)
   let seed = 12345 + salt
@@ -44,7 +45,7 @@ function play(plugin) {
   }
   let at = 0
   const render0 = (frames) => {
-    const input = plugin.instrument ? null : testInput(frames, at)
+    const input = plugin.effect ? testInput(frames, at) : null
     at += frames
     return plugin.render(frames, input)
   }
@@ -74,12 +75,12 @@ function scuff(plugin) {
   }
   for (let i = 0; i < 6; i++) {
     if (plugin.instrument) plugin.noteOn(40 + 7 * i, 30 + 15 * i)
-    plugin.render(RATE / 5, plugin.instrument ? null : testInput(RATE / 5, 777 + i))
+    plugin.render(RATE / 5, plugin.effect ? testInput(RATE / 5, 777 + i) : null)
   }
   // Back to the defaults, then stopped (which resets) at once: whatever is still
   // ringing or gliding must not reach the next play.
   for (const p of plugin.params) plugin.set(p.id, p.default)
-  plugin.render(BLOCK, plugin.instrument ? null : testInput(BLOCK, 5))
+  plugin.render(BLOCK, plugin.effect ? testInput(BLOCK, 5) : null)
   plugin.stop()
 }
 

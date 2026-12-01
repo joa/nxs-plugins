@@ -777,13 +777,11 @@ impl Whiskers {
         // the loudness of the whole stretch; the trim only moves while the dry plays.
         self.dry_avg += k * (dry - self.dry_avg);
         self.wet_avg += k * (wet - self.wet_avg);
-        if dry > TRIM_DRY_FLOOR {
-            if self.wet_avg > 1e-12 {
-                let target = (10.0 * (self.dry_avg / self.wet_avg).log10()) as f32;
-                let target = target.clamp(-TRIM_RANGE_DB, TRIM_RANGE_DB);
-                let step = TRIM_SLEW_DB_PER_S * CHUNK as f32 / self.rate;
-                self.trim_db += (target - self.trim_db).clamp(-step, step);
-            }
+        if dry > TRIM_DRY_FLOOR && self.wet_avg > 1e-12 {
+            let target = (10.0 * (self.dry_avg / self.wet_avg).log10()) as f32;
+            let target = target.clamp(-TRIM_RANGE_DB, TRIM_RANGE_DB);
+            let step = TRIM_SLEW_DB_PER_S * CHUNK as f32 / self.rate;
+            self.trim_db += (target - self.trim_db).clamp(-step, step);
         }
         self.trim.set_target(db_to_gain(self.trim_db));
     }
@@ -901,6 +899,13 @@ pub fn group(b: usize, n: usize) -> (usize, usize) {
 /// Dry and wet gains for Mix, equal power: the wet is matched to the dry's
 /// loudness, and the two are uncorrelated, so their powers add.
 fn equal_power(mix: f32) -> (f32, f32) {
+    // Exact at the ends: in f32, cos(π/2) is −4.4e-8, not 0, and the dry would leak.
+    if mix <= 0.0 {
+        return (1.0, 0.0);
+    }
+    if mix >= 1.0 {
+        return (0.0, 1.0);
+    }
     let a = mix * core::f32::consts::FRAC_PI_2;
     (a.cos(), a.sin())
 }
