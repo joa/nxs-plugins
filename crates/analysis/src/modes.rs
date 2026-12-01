@@ -18,12 +18,16 @@
 //! (after its own short transient) leaves a sum of the same exponentials, and keeping
 //! every D-th sample raises each to the D-th power. Linear prediction then finds the
 //! polynomial whose roots they are (Prony's method, least squares), and we undo the
-//! power and the rotation.
+//! power and the rotation. Six more poles than the band holds are fitted, and the
+//! strongest inside the band kept, so a loud neighbour leaking in takes its own.
 //!
 //! Validated in the tests below on known damped sinusoids: one alone, a doublet 4 Hz
 //! apart, a 20 s decay, and with noise.
 
 use std::f64::consts::{LN_10, TAU};
+
+/// Poles fitted beyond those a band is said to hold.
+const EXTRA_POLES: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mode {
@@ -89,12 +93,16 @@ fn fit_band(samples: &[f32], rate: f64, band: Band, skip: f64, length: f64) -> V
     }
     // Skip the boxcars' own transient (4·d samples), then keep every d-th sample.
     let y: Vec<(f64, f64)> = z.iter().skip(4 * d).step_by(d).copied().collect();
-    if y.len() < 4 * m + 4 {
+    // A few more poles than the band holds: a strong neighbour leaking in through
+    // the low-pass then gets poles of its own instead of pulling ours.
+    let order = m + EXTRA_POLES;
+    if y.len() < 4 * order + 4 {
         return Vec::new();
     }
-    let Some(roots) = prony(&y, m) else {
+    let Some(roots) = prony(&y, order) else {
         return Vec::new();
     };
+    let amplitudes = amplitudes(&y, &roots);
     let decimated_rate = rate / d as f64;
     let mut modes: Vec<Mode> = roots
         .iter()
@@ -113,22 +121,38 @@ fn fit_band(samples: &[f32], rate: f64, band: Band, skip: f64, length: f64) -> V
             }
         })
         .collect();
-    // Each mode's level: least-squares amplitudes are more than we need; the size of
-    // the band's signal at the mode's frequency over the first samples is enough to
-    // rank them.
-    for mode in &mut modes {
-        let w = TAU * (mode.hz - band.center_hz) / decimated_rate;
-        let n = y.len().min(64);
-        let (mut re, mut im) = (0.0, 0.0);
-        for (k, &(a, b)) in y.iter().take(n).enumerate() {
-            let (c, s) = ((w * k as f64).cos(), -(w * k as f64).sin());
-            re += a * c - b * s;
-            im += a * s + b * c;
-        }
-        mode.level = (re * re + im * im).sqrt() / n as f64;
+    for (mode, c) in modes.iter_mut().zip(&amplitudes) {
+        mode.level = abs(*c);
     }
+    // Keep the m strongest poles inside the band.
+    modes.retain(|mode| {
+        mode.level.is_finite() && (mode.hz - band.center_hz).abs() <= band.half_width_hz
+    });
+    modes.sort_by(|a, b| b.level.total_cmp(&a.level));
+    modes.truncate(m);
     modes.sort_by(|a, b| a.hz.total_cmp(&b.hz));
     modes
+}
+
+/// Least-squares amplitudes of the poles `z` in `y`: y[n] ≈ Σ cₖ·zₖⁿ.
+fn amplitudes(y: &[(f64, f64)], z: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let m = z.len();
+    // Normal equations (Vᴴ V) c = Vᴴ y, V[n][k] = zₖⁿ.
+    let mut g = vec![vec![(0.0, 0.0); m + 1]; m];
+    let mut powers = vec![(1.0, 0.0); m];
+    for &yn in y {
+        for i in 0..m {
+            let vi = conj(powers[i]);
+            for j in 0..m {
+                g[i][j] = add(g[i][j], mul(vi, powers[j]));
+            }
+            g[i][m] = add(g[i][m], mul(vi, yn));
+        }
+        for (p, &zk) in powers.iter_mut().zip(z) {
+            *p = mul(*p, zk);
+        }
+    }
+    solve(g).unwrap_or_else(|| vec![(0.0, 0.0); m])
 }
 
 fn boxcar(x: &[(f64, f64)], d: usize) -> Vec<(f64, f64)> {
@@ -159,6 +183,13 @@ fn prony(y: &[(f64, f64)], m: usize) -> Option<Vec<(f64, f64)>> {
             }
             g[i][m] = sub(g[i][m], mul(ai, y[n]));
         }
+    }
+    // A clean signal with fewer components than poles makes these equations
+    // singular; a load of 1e-10 of the trace keeps the spare poles finite (and
+    // weak) without moving the real ones measurably.
+    let trace: f64 = (0..m).map(|i| g[i][i].0).sum();
+    for (i, row) in g.iter_mut().enumerate() {
+        row[i].0 += 1e-10 * trace / m as f64;
     }
     let a = solve(g)?;
     // z^m + a₁ z^{m−1} + … + a_m
@@ -323,6 +354,30 @@ mod tests {
         let x = damped_sines(&[(110.0, 20.0, 0.5, 0.0)], RATE, 3.0);
         let m = one(&x, 110.0, 15.0, 1);
         assert!((m[0].t60 / 20.0 - 1.0).abs() < 0.005, "{m:?}");
+    }
+
+    #[test]
+    fn a_fast_mode_between_slow_loud_neighbours() {
+        // A piano string's first six modes on A2 at Decay 1 s (Ege & Chaigne's
+        // relative decays): the third dies in 0.07 s between neighbours that ring.
+        let partials = [
+            (110.0, 1.0, 0.4, 0.0),
+            (220.1, 0.312, 0.4, 0.0),
+            (330.4, 0.0689, 0.4, 0.0),
+            (440.9, 0.384, 0.4, 0.0),
+            (551.9, 0.218, 0.4, 0.0),
+            (663.5, 0.0821, 0.4, 0.0),
+        ];
+        let x = damped_sines(&partials, RATE, 1.0);
+        let band = Band {
+            center_hz: 330.4,
+            half_width_hz: 64.0,
+            count: 1,
+        };
+        let m = fit_modes(&x, RATE, &[band], 0.01, 0.3).remove(0);
+        assert_eq!(m.len(), 1, "{m:?}");
+        assert!(cents(m[0].hz, 330.4).abs() < 0.1, "{m:?}");
+        assert!((m[0].t60 / 0.0689 - 1.0).abs() < 0.01, "{m:?}");
     }
 
     #[test]
