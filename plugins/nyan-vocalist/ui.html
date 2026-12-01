@@ -356,7 +356,10 @@
       // Layout size, not getBoundingClientRect: the host may scale the whole UI (Studio
       // shows it at half size), and positions are set in unscaled CSS pixels.
       const vowelBox = chart.querySelector(".vowels")
-      const box = () => ({ width: vowelBox.clientWidth, height: vowelBox.clientHeight })
+      // Kept from the ResizeObserver below: reading it while drawing would lay the page
+      // out again on every buffer.
+      const size = { width: vowelBox.clientWidth, height: vowelBox.clientHeight }
+      const box = () => size
       const pos = (f1, f2) => {
         const { width, height } = box()
         const x = Math.log(F2_RANGE[0] / f2) / Math.log(F2_RANGE[0] / F2_RANGE[1])
@@ -411,16 +414,29 @@
         const [x, y] = pos(f1, f2)
         Object.assign(badges.get(code).style, { left: `${x}px`, top: `${y}px` })
       }
-      new ResizeObserver(layoutChart).observe(chart)
+      new ResizeObserver(() => {
+        size.width = vowelBox.clientWidth
+        size.height = vowelBox.clientHeight
+        layoutChart()
+      }).observe(chart)
 
+      // The live formants and a fading trail of the last nine positions. The trail's
+      // squares are made once and moved; unused ones are hidden.
+      const TRAIL = 10
       const trail = []
+      const live = svg.querySelector(".live")
+      const trailRects = Array.from({ length: TRAIL - 1 }, () => {
+        const r = document.createElementNS(SVG, "rect")
+        for (const [k, v] of Object.entries({ class: "trail", width: 6, height: 6 })) r.setAttribute(k, v)
+        r.style.display = "none"
+        return r
+      })
+      svg.querySelector(".trails").replaceChildren(...trailRects)
       function drawLive() {
-        const live = svg.querySelector(".live")
-        const trails = svg.querySelector(".trails")
         const sounding = telemetry && telemetry[T.sounding] > 0
         if (!sounding) {
           live.setAttribute("x", -100)
-          trails.replaceChildren()
+          for (const r of trailRects) r.style.display = "none"
           trail.length = 0
           return
         }
@@ -428,19 +444,27 @@
         live.setAttribute("x", Math.round(x - 5))
         live.setAttribute("y", Math.round(y - 5))
         trail.push([x, y])
-        if (trail.length > 10) trail.shift()
-        trails.replaceChildren(
-          ...trail.slice(0, -1).map(([tx, ty], i) => {
-            const r = document.createElementNS(SVG, "rect")
-            for (const [k, v] of Object.entries({ class: "trail", x: Math.round(tx - 3), y: Math.round(ty - 3), width: 6, height: 6, opacity: ((i + 1) / trail.length) * 0.5 })) r.setAttribute(k, v)
-            return r
-          }),
-        )
+        if (trail.length > TRAIL) trail.shift()
+        trailRects.forEach((r, i) => {
+          if (i >= trail.length - 1) {
+            r.style.display = "none"
+            return
+          }
+          const [tx, ty] = trail[i]
+          r.setAttribute("x", Math.round(tx - 3))
+          r.setAttribute("y", Math.round(ty - 3))
+          r.setAttribute("opacity", ((i + 1) / trail.length) * 0.5)
+          r.style.display = ""
+        })
       }
 
+      let pressed = null
       function markPhoneme() {
         const index = telemetry ? telemetry[T.phoneme] : NXS.param(PHONEME).plain
-        badges.forEach((b, code) => b.setAttribute("aria-pressed", String(CODES[Math.round(index)] === code)))
+        const code = CODES[Math.round(index)]
+        if (code === pressed) return
+        pressed = code
+        badges.forEach((b, c) => b.setAttribute("aria-pressed", String(c === code)))
       }
 
       // ---------- The phrase ----------
@@ -448,6 +472,11 @@
       const chips = document.querySelector(".chips")
       const DEFAULT_PHRASE = ["NN-AA", "NN-AA", "NN-AA", "NN-AA"]
       let steps = DEFAULT_PHRASE.slice()
+      // What the chips show (see drawChips).
+      let builtText = null
+      let chipList = []
+      let reach = { lefts: [], max: 0 }
+      let chipKey = null
       let selected = -1
       const phraseParam = NXS.param(PHRASE)
       const stepParam = NXS.param(STEP)
@@ -481,28 +510,41 @@
       })
       const save = () => NXS.state.set({ phrase: steps })
 
+      // The chips are rebuilt only when the phrase itself changes. While it plays, only
+      // their classes and the scroll position change, from positions measured once
+      // after the build, so a step never makes the browser lay the page out again.
       function drawChips() {
-        const sounding = telemetry && phraseMode() !== 0 ? telemetry[T.step] : -1
-        const next = telemetry && phraseMode() !== 0 ? telemetry[T.next] : -1
-        chips.replaceChildren(
-          ...steps.map((text, i) => {
-            const c = Object.assign(document.createElement("button"), { className: "chip", type: "button", textContent: text.toLowerCase().replace("-", "·") })
+        const text = steps.join(" ")
+        if (text !== builtText) {
+          builtText = text
+          chipKey = null
+          chipList = steps.map((step, i) => {
+            const c = Object.assign(document.createElement("button"), { className: "chip", type: "button", textContent: step.toLowerCase().replace("-", "·") })
             c.setAttribute("role", "option")
-            c.setAttribute("aria-selected", String(i === selected))
-            c.classList.toggle("is-selected", i === selected)
-            c.classList.toggle("is-sounding", i === sounding)
-            c.classList.toggle("is-next", i === next && next !== sounding)
             c.addEventListener("click", () => {
               selected = selected === i ? -1 : i
               if (selected >= 0) aimStep(selected)
               drawChips()
             })
             return c
-          }),
-        )
+          })
+          chips.replaceChildren(...chipList)
+          reach = { lefts: chipList.map((c) => c.offsetLeft - chips.offsetLeft), max: chips.scrollWidth - chips.clientWidth }
+        }
+        const sounding = telemetry && phraseMode() !== 0 ? telemetry[T.step] : -1
+        const next = telemetry && phraseMode() !== 0 ? telemetry[T.next] : -1
+        const key = `${selected} ${sounding} ${next}`
+        if (key === chipKey) return
+        chipKey = key
+        chipList.forEach((c, i) => {
+          c.setAttribute("aria-selected", String(i === selected))
+          c.classList.toggle("is-selected", i === selected)
+          c.classList.toggle("is-sounding", i === sounding)
+          c.classList.toggle("is-next", i === next && next !== sounding)
+        })
         // Keep the sounding (or else the selected) step in view.
-        const focus = chips.children[sounding >= 0 ? sounding : selected]
-        if (focus) chips.scrollLeft = Math.max(0, Math.min(focus.offsetLeft - chips.offsetLeft - 8, chips.scrollWidth - chips.clientWidth))
+        const focus = sounding >= 0 ? sounding : selected
+        if (focus >= 0 && focus < chipList.length) chips.scrollLeft = Math.max(0, Math.min(reach.lefts[focus] - 8, reach.max))
       }
 
       // A phoneme badge: into the selected step when there is one, else the Phoneme.
@@ -555,25 +597,25 @@
 
       // ---------- Buffers: the only thing that redraws, and only when they change ----------
 
+      // Both buffers feed the scene: whichever arrive, it is drawn once per frame.
       const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => v === b[i])
       NXS.onBuffer("voice", (data) => {
-        if (document.hidden || same(data, telemetry)) return
+        if (same(data, telemetry)) return
         const seconds = data[T.seconds]
         // Stars travel only while notes sound, by how much sound was made: 12 scene
         // pixels a second.
         if (data[T.sounding] > 0 && lastSeconds !== null) scroll += Math.min(0.2, Math.max(0, seconds - lastSeconds)) * 12
         lastSeconds = seconds
-        const stepChanged = !telemetry || telemetry[T.step] !== data[T.step] || telemetry[T.next] !== data[T.next]
         telemetry = data
-        drawScene()
-        drawLive()
-        markPhoneme()
-        if (stepChanged) drawChips()
+        NXS.frame(drawScene)
+        NXS.frame(drawLive)
+        NXS.frame(markPhoneme)
+        NXS.frame(drawChips)
       })
       NXS.onBuffer("wave", (data) => {
-        if (document.hidden || same(data, wave)) return
+        if (same(data, wave)) return
         wave = data
-        drawScene()
+        NXS.frame(drawScene)
       })
 
       drawScene()
