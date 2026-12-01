@@ -81,10 +81,16 @@ async function rig(named) {
   return { dsp, buffers: [0, 1, 2, 3].map((i) => page + i * 16384) }
 }
 
-function cpuPercent({ dsp, buffers }, block, seconds) {
+/** With `automate`, P1 Angle moves every block (a planet automated through the cloud):
+ *  every block then re-reads the settings. */
+function cpuPercent({ dsp, buffers }, block, seconds, automate = false) {
   const blocks = Math.ceil((seconds * RATE) / block)
+  const address = 65536 + 4 * id("P1 Angle")
   const start = performance.now()
-  for (let i = 0; i < blocks; i++) dsp.process(...buffers, block)
+  for (let i = 0; i < blocks; i++) {
+    if (automate) new DataView(dsp.memory.buffer).setFloat32(address, (i % 360) - 180, true)
+    dsp.process(...buffers, block)
+  }
   return ((performance.now() - start) / 1000 / ((blocks * block) / RATE)) * 100
 }
 
@@ -95,14 +101,15 @@ test("CPU: the worst case (384 particles, 5 planets) stays under 15 % (block 128
   const title = "Astrocat CPU (wasm in Node V8, % of real time at 48 kHz), 8 voices × 48 particles, 5 planets"
   const lines = []
   const failures = []
-  for (const block of [1, 128, 4096]) {
+  for (const [block, automate] of [[1, false], [128, false], [4096, false], [1, true], [128, true]]) {
     const r = await rig(WORST)
     for (let k = 0; k < 8; k++) r.dsp.noteOn(48 + 5 * k, 100)
     cpuPercent(r, 128, 1.5) // fill every voice (64 births a second for 0.75 s) and warm the JIT
-    const measured = Math.min(...[0, 1, 2].map(() => cpuPercent(r, block, 1.0)))
+    const measured = Math.min(...[0, 1, 2].map(() => cpuPercent(r, block, 1.0, automate)))
     const limit = cpuLimit(CEILING[block])
-    lines.push(`  block ${block}: ${measured.toFixed(2)} % (ceiling ${CEILING[block]} %, limit here ${limit} %)`)
-    if (!(measured < limit)) failures.push(`block ${block}: ${measured.toFixed(2)} %`)
+    const name = `block ${block}${automate ? ", a planet automated every block" : ""}`
+    lines.push(`  ${name}: ${measured.toFixed(2)} % (ceiling ${CEILING[block]} %, limit here ${limit} %)`)
+    if (!(measured < limit)) failures.push(`${name}: ${measured.toFixed(2)} %`)
   }
   reportCpu(title, lines)
   const dir = fileURLToPath(new URL("../../target/budgets/", import.meta.url))
