@@ -162,6 +162,12 @@ pub struct Voice {
     kill_step: f32,
     /// Level of the last chunk (for the UI's playheads).
     pub level: f32,
+    /// Stretch's factor per lane slot, for the lane frequency and the Stretch it was
+    /// computed at. A `powf` per lane per control update is half of a full voice's
+    /// time, and a static lane asks for the same one every time. A hit returns the
+    /// very same bits, so frequencies stay exact (NaN: nothing stored yet).
+    stretch_memo: [(f64, f64); MAX_HARMONICS],
+    stretch_memo_at: f32,
 }
 
 impl Default for Voice {
@@ -193,6 +199,8 @@ impl Default for Voice {
             kill: 1.0,
             kill_step: 0.0,
             level: 0.0,
+            stretch_memo: [(f64::NAN, 1.0); MAX_HARMONICS],
+            stretch_memo_at: 0.0,
         }
     }
 }
@@ -591,6 +599,10 @@ impl Voice {
             let row_next = &model.lane_env[next * NB..(next + 1) * NB];
             let amps = &model.amps[model.lane_at..];
             let follow = self.ratio.powf(s.follow as f64) * 2f64.powf(s.shift as f64);
+            if s.stretch != self.stretch_memo_at {
+                self.stretch_memo_at = s.stretch;
+                self.stretch_memo.fill((f64::NAN, 1.0));
+            }
             for l in 0..lanes.min(MAX_HARMONICS - o) {
                 let slot = o + l;
                 let (fa, fb) = (
@@ -598,13 +610,17 @@ impl Voice {
                     model.lane_freq[next * lanes + l],
                 );
                 let f = fa + (fb - fa) * u64;
-                let hz = ratio
-                    * f
-                    * if s.stretch != 0.0 {
-                        (f / 40.0).powf(0.05 * s.stretch as f64)
-                    } else {
-                        1.0
-                    };
+                let stretch = if s.stretch != 0.0 {
+                    let (memo_f, memo) = &mut self.stretch_memo[slot];
+                    if *memo_f != f {
+                        *memo_f = f;
+                        *memo = (f / 40.0).powf(0.05 * s.stretch as f64);
+                    }
+                    *memo
+                } else {
+                    1.0
+                };
+                let hz = ratio * f * stretch;
                 if hz >= fade_hi {
                     continue;
                 }
@@ -672,11 +688,11 @@ impl Voice {
         self.left = n;
     }
 
-    /// Clears the voice.
+    /// Clears the voice, as new. Clearing only the envelope is not enough: the first
+    /// control update of the next note starts its ramps from `target` and
+    /// `band_targets`, which would still hold the last note's levels.
     pub fn reset(&mut self) {
-        self.envelope.reset();
-        self.kill = 1.0;
-        self.kill_step = 0.0;
+        *self = Self::default();
     }
 }
 

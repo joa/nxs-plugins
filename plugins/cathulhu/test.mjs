@@ -301,3 +301,60 @@ test("the model stays parametric: at most 2 values per oscillator, 20 bands and 
     assert.ok(values <= bound, `${values} values per breakpoint (bound ${bound})`)
   }
 })
+
+// ── Block size and reset() ─────────────────────────────────────────────────────
+
+/** The LFO at work: sample & hold per voice (Retrigger), a delay, every depth on. */
+const WOBBLY = { 15: 40, 16: 0.2, 17: 4, 27: 7, 30: 1, 31: 5, 32: 0.1, 33: 0.05 }
+
+/** Two notes through the LFO, then their release; both channels, every sample. */
+function wobble(plugin) {
+  plugin.noteOn(57, 100)
+  plugin.noteOn(64, 90)
+  const a = plugin.render(RATE / 2)
+  plugin.noteOff(57)
+  plugin.noteOff(64)
+  const b = plugin.render(RATE / 2)
+  return [...a, ...b]
+}
+
+function worstDifference(a, b) {
+  let worst = 0
+  for (let c = 0; c < a.length; c++) for (let i = 0; i < a[c].length; i++) worst = Math.max(worst, Math.abs(a[c][i] - b[c][i]))
+  return worst
+}
+
+test("the LFO steps on the same grid at any block size (within −120 dBFS)", async () => {
+  // Its 128-sample ticks run on across blocks, so sample & hold edges, the Delay's
+  // end and every step land on the same sample whatever blocks the host sends.
+  const learned = await L.learn(sounds.note(), RATE, { passes: 0 })
+  const options = { sampleRate: RATE, state: stateOf(learned.bytes), values: { [ID.volume]: 0, ...WOBBLY } }
+  const fixed = wobble(await loadPlugin(fmx, { ...options, blockSize: 128 }))
+  for (const blockSize of [null, 1, 100]) {
+    const other = wobble(await loadPlugin(fmx, { ...options, blockSize }))
+    const worst = worstDifference(fixed, other)
+    assert.ok(worst <= 1e-6, `block ${blockSize ?? "random"}: differs by ${db(worst).toFixed(1)} dBFS`)
+  }
+})
+
+test("after reset() a learned model plays like a fresh instance, even with a new model waiting", async () => {
+  const note = await L.learn(sounds.note(), RATE, { passes: 0 })
+  const bell = await L.learn(sounds.bell(), RATE, { passes: 0 })
+  const options = { sampleRate: RATE, blockSize: 128, values: { [ID.volume]: 0, ...WOBBLY } }
+  const fresh = wobble(await loadPlugin(fmx, { ...options, state: stateOf(bell.bytes) }))
+
+  // Played on another model, with the bell arriving while voices still sound: the
+  // swap waits for them, and the stop must not leave it waiting.
+  const used = await loadPlugin(fmx, { ...options, state: stateOf(note.bytes) })
+  used.set(ID.stretch, 0.6)
+  used.set(ID.volume, -20)
+  for (const key of [40, 47, 52, 59, 64]) used.noteOn(key, 70)
+  used.render(RATE / 3)
+  used.setState(stateOf(bell.bytes))
+  used.render(RATE / 50)
+  used.set(ID.stretch, 0)
+  used.set(ID.volume, 0)
+  used.stop()
+  const again = wobble(used)
+  assert.equal(worstDifference(fresh, again), 0)
+})
