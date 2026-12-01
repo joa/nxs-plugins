@@ -35,7 +35,7 @@ test-native: ## Unit tests of the Rust crates, on this machine
 	cargo test --workspace
 
 test-plugins: build ## End-to-end tests of the packed plugins (plugins/*/test.mjs)
-	node --test $(wildcard plugins/*/test.mjs)
+	node --test --test-concurrency=1 $(wildcard plugins/*/test.mjs) scripts/determinism.test.mjs
 
 lint: ## Formatting and clippy, as CI runs them
 	cargo fmt --all --check

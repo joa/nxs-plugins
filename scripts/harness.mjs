@@ -136,6 +136,8 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
   return {
     params,
     exposed,
+    /** True when the plugin takes notes (it exports noteOn). */
+    instrument: typeof dsp.noteOn === "function",
 
     /** Sets a param to a plain value, as the host would before the next block. */
     set(id, plain) {
