@@ -423,21 +423,22 @@
         broth: css("--nxs-broth"),
       }
 
-      // Latest buffers. Each arrives on its own; one redraw per batch, never idle.
+      // Latest buffers. Each arrives on its own; one redraw per frame, never idle.
       const data = { meters: null, spectrum: null, learned: null, target: null, eq: null, curve: null }
-      let pending = false
+      function drawAll() {
+        drawSpectrum()
+        drawCat()
+        drawReadouts()
+      }
+      // The last spectrum learned with some confidence. Stopping the transport resets
+      // the DSP, which forgets what it learned (so a render sounds like playback); Learn
+      // switched off after a stop still saves what this page saw learned.
+      let heard = null
       for (const name of Object.keys(data)) {
         NXS.onBuffer(name, (values) => {
           data[name] = values
-          if (!pending) {
-            pending = true
-            requestAnimationFrame(() => {
-              pending = false
-              drawSpectrum()
-              drawCat()
-              drawReadouts()
-            })
-          }
+          if (data.learned && data.meters && data.meters[12] > 0.01) heard = { learned: Array.from(data.learned), confidence: data.meters[12] }
+          NXS.frame(drawAll)
         })
       }
 
@@ -450,14 +451,24 @@
       const TOP = { min: -70, max: 0 }
       const EQ_RANGE = 9
       let lastSpectrumKey = ""
+      // The canvas's size, kept from a ResizeObserver: reading it while drawing would
+      // lay the page out again on every frame.
+      let w = canvas.clientWidth
+      let h = canvas.clientHeight
+      new ResizeObserver(() => {
+        w = canvas.clientWidth
+        h = canvas.clientHeight
+        lastSpectrumKey = ""
+        NXS.frame(drawAll)
+      }).observe(canvas)
 
       function drawSpectrum() {
+        // Nothing to show (not even the grid) until the DSP has sent something.
+        if (!Object.values(data).some(Boolean)) return
         const key = JSON.stringify([data.spectrum, data.learned, data.target, data.eq, data.curve, data.meters?.[14]])
         if (key === lastSpectrumKey) return
         lastSpectrumKey = key
         const ratio = window.devicePixelRatio || 1
-        const w = canvas.clientWidth
-        const h = canvas.clientHeight
         if (canvas.width !== Math.round(w * ratio)) {
           canvas.width = Math.round(w * ratio)
           canvas.height = Math.round(h * ratio)
@@ -744,25 +755,42 @@
       }
 
       // Depth fills the pot, so turning it redraws the cat even in silence.
-      NXS.param(2).onChange(() => drawCat())
+      NXS.param(2).onChange(() => NXS.frame(drawAll))
 
       // ---------- Readouts ----------
+      // Written only when the text or bar changes; the elements are looked up once.
       const out = (id) => document.getElementById(id)
+      const shown = new Map()
+      const setText = (element, text) => {
+        if (shown.get(element) !== text) element.textContent = text
+        shown.set(element, text)
+      }
+      const setBar = (element, scale) => {
+        const transform = `scaleX(${scale})`
+        if (shown.get(element) !== transform) element.style.transform = transform
+        shown.set(element, transform)
+      }
+      const readouts = { short: out("short"), integrated: out("integrated"), peak: out("peak"), comp: out("gr-comp"), limit: out("gr-limit"), foot: out("foot") }
       const fmt = (v) => (v <= -99.9 ? "-inf" : v.toFixed(1)).padStart(5, " ")
       function drawReadouts() {
         const m = data.meters
         if (!m) return
-        out("short").textContent = fmt(m[7])
-        out("integrated").textContent = fmt(m[8])
-        out("peak").textContent = fmt(m[5])
-        out("gr-comp").style.transform = `scaleX(${Math.min(1, -m[9] / 12).toFixed(3)})`
-        out("gr-limit").style.transform = `scaleX(${Math.min(1, -m[10] / 12).toFixed(3)})`
+        setText(readouts.short, fmt(m[7]))
+        setText(readouts.integrated, fmt(m[8]))
+        setText(readouts.peak, fmt(m[5]))
+        setBar(readouts.comp, Math.min(1, -m[9] / 12).toFixed(3))
+        setBar(readouts.limit, Math.min(1, -m[10] / 12).toFixed(3))
         const rate = window.__nxsSampleRate ?? 48000
-        out("foot").textContent = `latency ${((1000 * m[11]) / rate).toFixed(1)} ms`
+        setText(readouts.foot, `latency ${((1000 * m[11]) / rate).toFixed(1)} ms`)
         drawStatus()
       }
       // The reference's own news (reading, or a problem) comes first; then whether a
       // Custom match has a reference at all; then learning.
+      const statusSpans = [...document.querySelectorAll(".status > span")]
+      const learningText = document.querySelector(".status .learning")
+      const vsGenre = document.querySelector(".tag .vs-genre")
+      const vsReference = document.querySelector(".tag .vs-reference")
+      let shownStatus = null
       function drawStatus() {
         const m = data.meters
         const custom = isCustom()
@@ -770,10 +798,13 @@
         let status = !m || m[12] < 0.01 ? "waiting" : learn ? "learning" : "frozen"
         if (custom && !reference.values) status = "no-reference"
         if (reference.news) status = reference.news
-        if (m) document.querySelector(".status .learning").textContent = `learning ${Math.round(100 * m[12])}%`
-        for (const span of document.querySelectorAll(".status > span")) span.classList.toggle("is-on", span.classList.contains(status))
-        document.querySelector(".tag .vs-genre").classList.toggle("is-on", !custom)
-        document.querySelector(".tag .vs-reference").classList.toggle("is-on", custom)
+        if (m) setText(learningText, `learning ${Math.round(100 * m[12])}%`)
+        const key = `${status} ${custom}`
+        if (key === shownStatus) return
+        shownStatus = key
+        for (const span of statusSpans) span.classList.toggle("is-on", span.classList.contains(status))
+        vsGenre.classList.toggle("is-on", !custom)
+        vsReference.classList.toggle("is-on", custom)
       }
       window.__vstOnState = (s) => {
         window.__nxsSampleRate = s?.sampleRate
@@ -786,9 +817,9 @@
       let learnWas = NXS.param(3).plain >= 0.5
       NXS.param(3).onChange((p) => {
         const learn = p.plain >= 0.5
-        if (learnWas && !learn && data.learned && data.meters && data.meters[12] > 0.01) {
+        if (learnWas && !learn && heard) {
           // 62 values (mid, side; dB re loudness), then how far the learning got.
-          const values = [...Array.from(data.learned, (v) => v.toFixed(2)), data.meters[12].toFixed(4)]
+          const values = [...heard.learned.map((v) => v.toFixed(2)), heard.confidence.toFixed(4)]
           // The state is one value: keep the reference in it.
           NXS.state.set({ ...stateObject(), learned: values.join(",") })
         }
