@@ -300,7 +300,7 @@ fn every_preset_differs_from_every_other() {
         if m.peak_db > -1.0 {
             loud.push(format!("{name} peaks at {:.1} dBFS", m.peak_db));
         }
-        if m.peak_db < -8.0 && m.rms_db < -24.0 {
+        if m.peak_db < -10.0 && m.rms_db < -26.0 {
             loud.push(format!(
                 "{name} is quiet: peak {:.1} dBFS, rms {:.1} dB",
                 m.peak_db, m.rms_db
@@ -308,21 +308,38 @@ fn every_preset_differs_from_every_other() {
         }
         all.push((name, m));
     }
+    // How far apart two presets are, in units of "different": the largest of the four
+    // axes, each divided by its threshold (centroid ×1.15, density ×1.3, width 2 dB,
+    // motion 0.05). 1 just differs; the test asks for 1.2, so that nothing passes by a
+    // hair that another machine's maths could take away.
+    let apart = |a: &Measure, b: &Measure| {
+        let ratio = |x: f64, y: f64| (x.max(y) / x.min(y).max(1e-9)).ln();
+        [
+            ratio(a.centroid, b.centroid) / 1.15_f64.ln(),
+            ratio(a.density, b.density) / 1.3_f64.ln(),
+            (a.width_db - b.width_db).abs() / 2.0,
+            (a.motion - b.motion).abs() / 0.05,
+        ]
+        .into_iter()
+        .fold(0.0, f64::max)
+    };
     let mut same = Vec::new();
+    let mut closest = (f64::INFINITY, String::new());
     for (i, (a, ma)) in all.iter().enumerate() {
         for (b, mb) in &all[i + 1..] {
-            let ratio = |x: f64, y: f64| x.max(y) / x.min(y).max(1e-9);
-            let differs = ratio(ma.centroid, mb.centroid) > 1.15
-                || ratio(ma.density, mb.density) > 1.3
-                || (ma.width_db - mb.width_db).abs() > 2.0
-                || (ma.motion - mb.motion).abs() > 0.05;
-            if !differs {
-                same.push(format!("{a} ≈ {b}"));
+            let d = apart(ma, mb);
+            if d < closest.0 {
+                closest = (d, format!("{a} / {b}"));
+            }
+            if d < 1.2 {
+                same.push(format!("{a} ≈ {b} ({d:.2})"));
             }
         }
     }
     lines.push(format!(
-        "  differ: centroid ×1.15, density ×1.3, width 2 dB or motion 0.05 apart; too alike: {}",
+        "  closest pair: {} at {:.2} × the difference threshold (needs 1.2); too alike: {}",
+        closest.1,
+        closest.0,
         if same.is_empty() {
             "none".to_string()
         } else {

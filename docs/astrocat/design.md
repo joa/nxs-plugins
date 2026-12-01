@@ -104,7 +104,8 @@ keeps a particle from crossing a softening radius in one step (8 × 1.45 ms = 1.
 ≪ 6 cm).
 
 **Capture and escape.**
-- A **Black Hole** ends a particle that crosses its horizon (a sixth of its Reach).
+- A **Black Hole** ends a particle that crosses its horizon (a sixth of its Reach), once
+  the key is up. While it is down, the hole holds the particle on its horizon (§12, answer 6).
 - A particle farther than 4 units from the emitter *and* moving away has escaped.
 - Either way it fades out over 8 steps (10.7 ms) and its slot frees.
 
@@ -173,9 +174,9 @@ views are written every 1024 samples (about 47 times a second), not per block.
 | `env-22` | 8 × 3 = 24 | amp ADSR: stage, progress, level per voice | 1 |
 | `env-<filter>` | 24 | filter ADSR | 2 |
 | `lfo-<base>` | 24 | cutoff LFO: phase, output per voice | 2 |
-| `modulation` | 4 × 2 = 8 | [id, plain] for the knobs' arcs | 2 |
-| `planets` | 5 | how much each planet is bending sound right now (its glow) | 2 |
-| **total** | **1621** in 6 buffers | | |
+| `modulation` | 1 × 2 = 2 | [Cutoff id, Hz] for its knob's arc | 2 |
+| `planets` | 5 × 4 = 20 | where each planet is now (it orbits), and its glow | 1–2 |
+| **total** | **1630** in 6 buffers (as built; the test host reports the same) | | |
 
 In silence every buffer is exactly zero and stops changing (tested), so the kit drops
 them and the UI draws nothing.
@@ -310,9 +311,16 @@ at most once a second and can't be automated.
 
 ## 9. Determinism
 
-- **Seed of a note:** `lowbias32(Seed · φ ⊕ hash(key))`. Nothing time-dependent:
-  the same note with the same Seed renders the same, live or offline, every time it
-  is played (tested).
+- **Seed of a note:** `lowbias32(Seed · φ ⊕ hash(key) ⊕ hash(variation))`.
+  - With Vary off, the variation is 0: the same note with the same Seed renders the
+    same every time (tested, with the planets still).
+  - With Vary on (the default), it is the bar the note starts in while the transport
+    plays, read from that block's own transport (a note arrives before its block), so
+    the first note after play or a seek gets its bar. Stopped, it is the note's count
+    since the last reset.
+  - Either way it never reads the clock, so live and offline renders agree. Tested on
+    the wasm: a note at bar 3 played through from bar 1 equals one started at bar 3,
+    and bar 4 differs.
 - **A particle's draws:** `hash(note seed, particle index)`: direction, pitch offset,
   wave, level, detune share, start phase. Grit's noise is seeded from the note too.
 - **Velocity** sets level only.
@@ -387,7 +395,7 @@ Thresholds set before measuring and not changed: aliasing (−60 dB), stereo tra
 | Reset parity: played, every param moved, reset → vs fresh | bit-identical | identical |
 | Same note + Seed repeats; another Seed differs | identical / different | yes / yes |
 | Stereo: one particle on a circular orbit; measured position (P_R − P_L)/(P_R + P_L) vs the pan computed from the x, y, z in the UI buffer through an independent copy of the camera | < 0.02 | **0.0003** over pans −0.44 … 0.44 |
-| Worst-case CPU (wasm, `cpuLimit`) | 15 % / 25 % (block 1) | 8.0 % / 11.3 % |
+| Worst-case CPU (wasm, `cpuLimit`), before the filter (with it: §13) | 15 % / 25 % (block 1) | 8.0 % / 11.3 % |
 | …with a planet automated every block (every block re-reads the settings) | 15 % / 25 % (block 1) | 7.9 % / 13.8 % |
 | Silence: every buffer all zeros and unchanged | exact | yes |
 
@@ -462,7 +470,7 @@ value; `target/budgets/astrocat-sweeps.txt` has every number):
      still and the UI draws nothing. Like the shared LFO, a reset (the transport
      stopping) puts them back at their song-position-0 places.
    - A `planets` buffer (5 × 4 floats: where each planet is, and a glow for later)
-     lets the UI draw them exactly where the DSP has them. Buffers: 1636 floats in 6.
+     lets the UI draw them exactly where the DSP has them. Buffers: 1630 floats in 6.
 2. **Vary** (default On). While the transport plays, a note's seed also takes the
    bar it starts in (live = render). Stopped, it takes the note's count since the
    last reset. With Vary off and Orbits Still, the same note and Seed repeat exactly
@@ -527,8 +535,10 @@ now 30 units/s:
     or RMS ≥ −24 dB). All pass; the table is in `target/budgets/astrocat-presets.txt`.
 - **A Preset param** (101, not automatable): the UI applies the chosen preset with one
   `set()` per param, and the DSP ignores it.
-- **Worst-case CPU with the filter:** 7.8 % at block 128 and up, 11.2 % at block 1, and
-  14.4 % at block 1 with a planet automated every block (ceilings 15 % and 25 %).
+- **Worst-case CPU with the filter:** 7.9 % at block 128 and up, 11.2 % at block 1, and
+  15.1 % at block 1 with a planet automated every block (ceilings 15 % and 25 %).
+- **Drive** crossfades in over its first 10 % and ramps per chunk, so crossing 0
+  doesn't switch the curve on. Off, the ADAA state keeps following the input.
 
 ### Look
 
@@ -562,6 +572,9 @@ now 30 units/s:
 with the plane at its height). Shift-drag lifts it. An orbiting planet keeps the turn it
 had when the drag started.
 
+**Not verified:** WebGL2 inside Studio's own frame. It works in the local test host's
+sandboxed frame and in Chrome, and the 2D fallback is ready if it doesn't.
+
 **Shimmer** happens only when a buffer arrives: each particle's brightness wobbles a
 little per frame, and nothing runs on a timer.
 
@@ -576,6 +589,10 @@ little per frame, and nothing runs on a timer.
 | `ui-layout-check.js`: every param at min/mid/max, envelopes free and synced, on every tab of all three tab groups | `{ ok: true }` | `{ ok: true }` on every combination |
 | DevTools trace, silence (transport stopped, no notes, 5 s) | 0 animation frames from the plugin | **0** |
 | DevTools trace, the host's arpeggio playing (5 s) | ≤ 2 ms main thread per frame (p95) | 218 frames (about 40 a second, one per buffer); median 0.32 ms, p95 0.52 ms, max 0.62 ms |
+| DevTools trace, the worst picture: 384 moving particles with tails, glowing planets, 40 buffers a second for 5 s (standalone page) | ≤ 2 ms (p95), WebGL2 | median 0.45 ms, p95 0.85 ms, max 1.18 ms |
+| The same, 2D fallback forced (WebGL2 switched off) | ≤ 6 ms (p95) | median 3.41 ms, p95 4.43 ms, max 5.79 ms; draws without errors (tails shorter: 4 dots instead of 14) |
+| Studio's half size (page scaled 0.5) and the icon at 44 px | readable | tails are dots, not 1 px lines, so they survive; the cat and its star eyes read at 44 px |
+| Vary at the start of playback (wasm) | bar 3 played through = bar 3 started there | equal within 1e-4; bar 4 differs |
 | The UI's camera vs the DSP (`test.mjs`, the wasm): one orbiting particle, `Astrocat.pan` of the place in the `particles` buffer vs the measured stereo position | < 0.02 | passes |
 | Planet drag (standalone page): a 60 px drag to the right | moves Orbit and Angle, selects the planet's tab | 0.6 → 1.0, 30° → 17.4°, P1 selected |
 

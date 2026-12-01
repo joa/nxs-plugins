@@ -24,7 +24,8 @@ use nxs_dsp::{Adsr, Envelope, Svf, SvfCoefficients, TanhAdaa};
 pub struct Pending {
     pub key: u8,
     pub velocity: u8,
-    pub variation: u32,
+    /// The note's count since the last reset (Vary's seed while stopped).
+    pub order: u32,
     /// Released while it waited: it starts, then goes straight into its release.
     pub released: bool,
 }
@@ -51,6 +52,9 @@ pub struct Voice {
     /// A stolen voice: samples of fade left, and the note waiting for it.
     pub fade: usize,
     pub pending: Option<Pending>,
+    /// Started in `note_on`, before the block's transport was known: its Vary seed is
+    /// settled at the start of the next block (the note's count since the last reset).
+    pub unseeded: Option<u32>,
     /// Samples since note-on (the retriggered LFO's clock).
     samples: u64,
     lfo: Lfo,
@@ -66,7 +70,11 @@ pub struct Voice {
     g_step: f32,
     k: f32,
     k_step: f32,
-    gains: (f32, f32),
+    /// Drive: gain into the tanh, gain out, and how much of the driven signal is mixed
+    /// in (0 at Drive 0, so the curve crossfades in instead of switching on); each
+    /// ramped across the chunk like the cutoff.
+    drive_now: [f32; 3],
+    drive_step: [f32; 3],
     fresh: bool,
 }
 
@@ -82,6 +90,7 @@ impl Voice {
             at: 0,
             fade: 0,
             pending: None,
+            unseeded: None,
             samples: 0,
             lfo: Lfo::seeded(0x5EED + index as u32),
             onset: Onset::default(),
@@ -93,7 +102,8 @@ impl Voice {
             g_step: 0.0,
             k: 2.0,
             k_step: 0.0,
-            gains: (1.0, 1.0),
+            drive_now: [1.0, 1.0, 0.0],
+            drive_step: [0.0; 3],
             fresh: true,
         }
     }
@@ -169,14 +179,19 @@ impl Voice {
             g: fast_tan(core::f32::consts::PI * self.cutoff_now / ctx.sample_rate),
             k: f.damping(),
         };
+        let (into, out) = f.drive_gains();
+        let drive = [into, out, (f.drive * 10.0).min(1.0)];
         if self.fresh {
-            // A new note starts at its own cutoff instead of sweeping in.
+            // A new note starts at its own cutoff and drive instead of sweeping in.
             (self.g, self.k) = (c.g, c.k);
+            self.drive_now = drive;
             self.fresh = false;
         }
         self.g_step = (c.g - self.g) / CONTROL as f32;
         self.k_step = (c.k - self.k) / CONTROL as f32;
-        self.gains = f.drive_gains();
+        for ((step, now), to) in self.drive_step.iter_mut().zip(self.drive_now).zip(drive) {
+            *step = (to - now) / CONTROL as f32;
+        }
     }
 
     /// Filters `left`/`right` (this chunk's cloud) and adds them, through the amp
@@ -192,8 +207,7 @@ impl Voice {
         filter_adsr: &Adsr,
         steal: usize,
     ) {
-        let (into, out) = self.gains;
-        let driven = into > 1.0001;
+        let driven = self.drive_now[2] > 0.0 || self.drive_step[2] != 0.0;
         for k in 0..left.len() {
             self.g += self.g_step;
             self.k += self.k_step;
@@ -209,8 +223,17 @@ impl Voice {
             }
             let (mut l, mut r) = (left[k], right[k]);
             if driven {
-                l = self.drive[0].tick(l * into) * out;
-                r = self.drive[1].tick(r * into) * out;
+                for (d, step) in self.drive_now.iter_mut().zip(self.drive_step) {
+                    *d += step;
+                }
+                let [into, out, mix] = self.drive_now;
+                let mix = mix.clamp(0.0, 1.0);
+                l += mix * (self.drive[0].tick(l * into) * out - l);
+                r += mix * (self.drive[1].tick(r * into) * out - r);
+            } else {
+                // Bypassed: the ADAA state keeps up, so turning Drive up can't jump.
+                self.drive[0].follow(l);
+                self.drive[1].follow(r);
             }
             out_left[k] += self.svf[0].tick(l, c).lp * g;
             out_right[k] += self.svf[1].tick(r, c).lp * g;
