@@ -73,6 +73,12 @@ impl Biquad64 {
         let y = self.b[0] * x + self.s[0];
         self.s[0] = self.b[1] * x - self.a[0] * y + self.s[1];
         self.s[1] = self.b[2] * x - self.a[1] * y;
+        // Snap a silent tail to zero before it reaches the slow denormal range.
+        for s in &mut self.s {
+            if s.abs() < 1e-20 {
+                *s = 0.0;
+            }
+        }
         y
     }
 }

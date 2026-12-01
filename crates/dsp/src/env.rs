@@ -195,6 +195,11 @@ impl Envelope {
             Stage::Sustain => {
                 // Follows the Sustain knob, gently, so turning it doesn't click.
                 self.level += (adsr.sustain - self.level) * 0.001;
+                // A one-pole only approaches its target: land on it, or a Sustain of
+                // 0 would leave the level on slow denormals for as long as the key is held.
+                if (adsr.sustain - self.level).abs() < 1e-7 {
+                    self.level = adsr.sustain;
+                }
                 // Loop switched on while a key is held: start cycling.
                 if adsr.looping {
                     self.enter(Stage::Attack);

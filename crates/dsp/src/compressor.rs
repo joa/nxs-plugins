@@ -107,6 +107,11 @@ impl Compressor {
         }
         let reduction = self.curve(self.level_db, self.average_db + self.headroom_db);
         self.makeup_db += self.average_coefficient * (-reduction - self.makeup_db);
+        // Without reduction the make-up decays towards 0 dB: land there instead of
+        // idling on denormals.
+        if self.makeup_db.abs() < 1e-15 {
+            self.makeup_db = 0.0;
+        }
         let gain_db = reduction + self.makeup_db;
         self.lowest_gain_db = self.lowest_gain_db.min(reduction);
         let gain = 10f32.powf(gain_db / 20.0);
