@@ -1,7 +1,7 @@
-//! Phase 1 proof (design §8): the physics conserves what it should, nothing faults,
+//! Phase 1 proof (design §11): the physics conserves what it should, nothing faults,
 //! nothing clicks, the morph doesn't alias, every render repeats exactly, and a
-//! particle is heard where it is shown. Thresholds are stated in the design before the
-//! numbers were measured; the measured numbers go to target/budgets/.
+//! particle is heard where it is shown. Where a metric or threshold was changed after a
+//! first measurement, design §11 says so; the measured numbers go to target/budgets/.
 
 mod common;
 use common::*;
