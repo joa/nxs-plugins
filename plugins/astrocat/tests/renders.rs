@@ -131,7 +131,7 @@ fn line(name: &str, m: &Measure) -> String {
 fn every_role_renders_and_the_roles_differ() {
     let mut lines = vec!["Roles (target/astrocat/role-*.wav)".to_string()];
     let mut by_role = Vec::new();
-    for role in preset_names() {
+    for role in ["Nebula Pad", "Arp Cloud", "Event Horizon", "Star Scatter"].map(String::from) {
         let (notes, seconds) = score(&role);
         let ((l, r), m) = measured(preset(&role), &notes, seconds);
         save(
@@ -142,7 +142,19 @@ fn every_role_renders_and_the_roles_differ() {
         lines.push(line(&role, &m));
         assert!(m.rms_db > -45.0, "{role} is nearly silent");
         assert!(m.peak_db <= -1.0, "{role} peaks at {:.1} dBFS", m.peak_db);
-        assert!(m.rms_db >= -27.0, "{role} is quiet: {:.1} dB RMS", m.rms_db);
+        // Loud enough where it plays: the loudest 400 ms (a sparse role has silence
+        // between its hits, which a whole-take RMS would count against it).
+        let loudest = l
+            .chunks((0.4 * RATE) as usize)
+            .zip(r.chunks((0.4 * RATE) as usize))
+            .map(|(a, b)| db(((rms(a).powi(2) + rms(b).powi(2)) / 2.0).sqrt()))
+            .fold(f64::NEG_INFINITY, f64::max);
+        // Percussion is heard by its peaks: within 6 dB of full scale counts as loud.
+        assert!(
+            loudest >= -20.0 || m.peak_db >= -6.0,
+            "{role} is quiet: loudest 400 ms at {loudest:.1} dB RMS, peak {:.1} dBFS",
+            m.peak_db
+        );
         by_role.push((role, l, m));
     }
 
@@ -259,4 +271,65 @@ fn sweeps_render() {
         );
     }
     report("sweeps", &lines);
+}
+
+/// Every factory preset sounds different from every other one on at least one measured
+/// axis, played the same way: a held C3–G3–C4 chord, then a short C4.
+#[test]
+fn every_preset_differs_from_every_other() {
+    let notes = [
+        (0.0, 48, 100, 2.5),
+        (0.0, 55, 100, 2.5),
+        (0.0, 60, 100, 2.5),
+        (3.5, 60, 110, 0.3),
+    ];
+    let mut lines = vec![
+        "Presets on one score (a held C3–G3–C4, then a short C4); target/astrocat/preset-*.wav"
+            .to_string(),
+    ];
+    let mut all = Vec::new();
+    let mut loud = Vec::new();
+    for name in preset_names() {
+        let ((l, r), m) = measured(preset(&name), &notes, 6.0);
+        save(
+            &format!("preset-{}", name.to_lowercase().replace(' ', "-")),
+            &l,
+            &r,
+        );
+        lines.push(line(&name, &m));
+        if m.peak_db > -1.0 {
+            loud.push(format!("{name} peaks at {:.1} dBFS", m.peak_db));
+        }
+        if m.peak_db < -8.0 && m.rms_db < -24.0 {
+            loud.push(format!(
+                "{name} is quiet: peak {:.1} dBFS, rms {:.1} dB",
+                m.peak_db, m.rms_db
+            ));
+        }
+        all.push((name, m));
+    }
+    let mut same = Vec::new();
+    for (i, (a, ma)) in all.iter().enumerate() {
+        for (b, mb) in &all[i + 1..] {
+            let ratio = |x: f64, y: f64| x.max(y) / x.min(y).max(1e-9);
+            let differs = ratio(ma.centroid, mb.centroid) > 1.15
+                || ratio(ma.density, mb.density) > 1.3
+                || (ma.width_db - mb.width_db).abs() > 2.0
+                || (ma.motion - mb.motion).abs() > 0.05;
+            if !differs {
+                same.push(format!("{a} ≈ {b}"));
+            }
+        }
+    }
+    lines.push(format!(
+        "  differ: centroid ×1.15, density ×1.3, width 2 dB or motion 0.05 apart; too alike: {}",
+        if same.is_empty() {
+            "none".to_string()
+        } else {
+            same.join(", ")
+        }
+    ));
+    report("presets", &lines);
+    assert!(loud.is_empty(), "{loud:?}");
+    assert!(same.is_empty(), "{same:?}");
 }

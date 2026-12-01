@@ -18,7 +18,7 @@ use crate::bank::{Bank, CONTROL, Target};
 use crate::fast::{exp, exp2, semitones};
 use crate::params::{Mode, Pattern, Settings, snap};
 use crate::rand::{Draws, note_seed};
-use crate::sky::{HORIZON, Kind, Listener, Mods, Sky, Vec3};
+use crate::sky::{HORIZON, Kind, Listener, Mods, PLANETS, Sky, Vec3};
 use nxs_dsp::Noise;
 use nxs_dsp::soft_square::{DECAY_SINE, min_decay};
 
@@ -136,6 +136,9 @@ pub struct Cloud {
     steps: u32,
     /// Emitting (the key is down).
     pub gated: bool,
+    /// How much each planet bent this voice's sound in the last step: the sum over
+    /// its particles of closeness × level. Zero in silence.
+    pub glow: [f32; PLANETS],
 }
 
 impl Cloud {
@@ -150,6 +153,7 @@ impl Cloud {
             owed: 0.0,
             steps: 0,
             gated: false,
+            glow: [0.0; PLANETS],
         }
     }
 
@@ -229,6 +233,7 @@ impl Cloud {
             Mode::Stream => (s.rate * s.life).min(PARTICLES as f32),
         };
         let cloud = CLOUD_LEVEL / expected.max(1.0).sqrt();
+        self.glow = [0.0; PLANETS];
         let dt = ctx.dt;
         for slot in 0..PARTICLES {
             let p = &mut self.particles[slot];
@@ -286,6 +291,9 @@ impl Cloud {
             } else {
                 envelope * p.gain
             };
+            for (g, near) in self.glow.iter_mut().zip(mods.near) {
+                *g += near * p.shown;
+            }
             if p.age <= dt * 1.5 {
                 self.bank.prime(slot, target);
             }

@@ -220,6 +220,9 @@ pub struct Mods {
     pub grit: f32,
     /// Inside a black hole's horizon.
     pub captured: bool,
+    /// How close the particle is to each planet, after its curve (0 outside its reach):
+    /// what makes a planet glow.
+    pub near: [f32; PLANETS],
 }
 
 impl Sky {
@@ -279,11 +282,12 @@ impl Sky {
             level: 1.0,
             ..Mods::default()
         };
-        for (p, &d) in self.planets.iter().zip(distance) {
+        for (j, (p, &d)) in self.planets.iter().zip(distance).enumerate() {
             if p.kind == Kind::Off {
                 continue;
             }
             let near = shape(1.0 - d / p.reach, p.curve);
+            m.near[j] = near;
             let amount = p.far + (p.near - p.far) * near;
             match p.kind {
                 Kind::Off => {}

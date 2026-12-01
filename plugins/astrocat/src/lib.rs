@@ -3,11 +3,12 @@
 //! particles that pass near them. The listener sits where the camera is.
 //!
 //! ```text
-//!   note ─► voice ─► cloud (≤ 48 particles) ─► bank of soft squares ─┐
-//!                     ▲ gravity, planets,                            │ L/R
-//!                     │ listener (pan, distance, Doppler)            ▼
-//!                   sky (params)                           × amp ADSR × velocity
-//!                                                                    │
+//!   note ─► voice ─► cloud (≤ 48 particles) ─► bank of soft squares ─┐ L/R
+//!                     ▲ gravity, planets,                            ▼
+//!                     │ listener (pan, distance, Doppler)     drive ─► low-pass
+//!                   sky (params, orbits)                             │ ▲ filter ADSR, LFO, key
+//!                                                                    ▼
+//!                                                         × amp ADSR × velocity
 //!                     other voices ───────────────────────────► sum ─┴─► Volume ─► DC block ─► out
 //! ```
 //!
@@ -19,13 +20,15 @@ pub mod fast;
 pub mod params;
 pub mod rand;
 pub mod sky;
+pub mod voice;
 
 use bank::CONTROL;
 use cloud::{Cloud, Context};
-use nxs::{Audio, EnvelopeView, Host, Instrument, Plugin, SharedBuffer};
-use nxs_dsp::{Adsr, Envelope, Smoothed};
-use params::{AMP, NUM_PARAMS as PARAM_COUNT, Settings};
+use nxs::{Audio, EnvelopeView, Host, Instrument, LfoSettings, LfoView, Plugin, SharedBuffer};
+use nxs_dsp::{Adsr, Smoothed};
+use params::{AMP, FILTER, LFO_PARAMS, NUM_PARAMS as PARAM_COUNT, Settings};
 use sky::PLANETS;
+use voice::{Pending, Shared, Voice};
 
 pub use cloud::PARTICLES;
 
@@ -53,6 +56,10 @@ pub struct Astrocat {
     seen: [f32; PARAM_COUNT as usize],
     seen_tempo: f64,
     adsr: Adsr,
+    filter_adsr: Adsr,
+    lfo: LfoSettings,
+    /// Samples since the last reset: the free-running LFO's clock.
+    lfo_samples: u64,
     voices: Vec<Voice>,
     note_counter: u64,
     volume: Smoothed,
@@ -63,7 +70,9 @@ pub struct Astrocat {
     since_view: usize,
     particles_view: SharedBuffer,
     planets_view: SharedBuffer,
-    envelope_view: EnvelopeView,
+    envelope_views: [EnvelopeView; 2],
+    lfo_view: LfoView,
+    modulation: SharedBuffer,
     /// The song clock the planets orbit by (design §6): the song position while the
     /// transport plays; stopped, samples counted since the last reset, and only while
     /// something sounds, so a silent, stopped sky stands still.
@@ -73,48 +82,6 @@ pub struct Astrocat {
     playing: bool,
     /// Samples the last-resort guard had to silence (should stay 0; tests check).
     pub guarded: u64,
-}
-
-struct Voice {
-    cloud: Cloud,
-    envelope: Envelope,
-    key: u8,
-    gain: f32,
-    started: u64,
-    /// Samples into the current control chunk.
-    at: usize,
-    /// A stolen voice: samples of fade left, and the note waiting for it.
-    fade: usize,
-    pending: Option<Pending>,
-}
-
-impl Voice {
-    fn new() -> Self {
-        Self {
-            cloud: Cloud::new(),
-            envelope: Envelope::default(),
-            key: 0,
-            gain: 0.0,
-            started: 0,
-            at: 0,
-            fade: 0,
-            pending: None,
-        }
-    }
-
-    fn busy(&self) -> bool {
-        self.envelope.is_active() || self.pending.is_some()
-    }
-}
-
-/// A note waiting for its stolen voice to fade out.
-#[derive(Clone, Copy)]
-struct Pending {
-    key: u8,
-    velocity: u8,
-    variation: u32,
-    /// Released while it waited: it starts, then goes straight into its release.
-    released: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -150,7 +117,10 @@ impl Plugin for Astrocat {
             seen,
             seen_tempo: host.transport().tempo_bpm,
             adsr: Adsr::new(AMP.read(host, sample_rate), sample_rate),
-            voices: (0..VOICES).map(|_| Voice::new()).collect(),
+            filter_adsr: Adsr::new(FILTER.read(host, sample_rate), sample_rate),
+            lfo: LFO_PARAMS.read(host),
+            lfo_samples: 0,
+            voices: (0..VOICES).map(Voice::new).collect(),
             note_counter: 0,
             volume: Smoothed::new(settings.volume, 0.02, sample_rate),
             dc: [DcBlock::default(); 2],
@@ -160,7 +130,12 @@ impl Plugin for Astrocat {
             since_view: 0,
             particles_view: SharedBuffer::expose("particles", TOTAL_PARTICLES * PARTICLE_FLOATS).0,
             planets_view: SharedBuffer::expose("planets", PLANETS * PLANET_FLOATS).0,
-            envelope_view: EnvelopeView::new(AMP, VOICES),
+            envelope_views: [
+                EnvelopeView::new(AMP, VOICES),
+                EnvelopeView::new(FILTER, VOICES),
+            ],
+            lfo_view: LfoView::new(LFO_PARAMS, VOICES),
+            modulation: SharedBuffer::expose("modulation", 2).0,
             stopped_samples: 0,
             next_quarters: 0.0,
             playing: false,
@@ -197,8 +172,23 @@ impl Plugin for Astrocat {
             while i < frames && self.voices[v].busy() {
                 let voice = &mut self.voices[v];
                 if voice.at == 0 {
-                    let sky = self.settings.sky.at(song(i));
-                    voice.cloud.step(&self.settings, &sky, &self.context);
+                    // The LFO for voices that don't retrigger: locked to the song while
+                    // the transport plays (when synced), else counted in samples since
+                    // the last reset.
+                    let free_phase = match (self.lfo.period_quarters, transport.position_quarters) {
+                        (Some(period), Some(_)) => (song(i) / period).rem_euclid(1.0) as f32,
+                        _ => ((self.lfo_samples + i as u64) as f64 * self.lfo.hz as f64
+                            / self.sample_rate as f64)
+                            .fract() as f32,
+                    };
+                    let shared = Shared {
+                        settings: &self.settings,
+                        sky: self.settings.sky.at(song(i)),
+                        context: &self.context,
+                        lfo: &self.lfo,
+                        free_phase,
+                    };
+                    voice.control(&shared);
                 }
                 let mut n = (CONTROL - voice.at).min(frames - i);
                 if voice.pending.is_some() {
@@ -213,19 +203,20 @@ impl Plugin for Astrocat {
                 r.fill(0.0);
                 voice.cloud.noise(noise);
                 voice.cloud.bank.render(l, r, noise);
-                for k in 0..n {
-                    let mut g = voice.envelope.tick(&self.adsr) * voice.gain;
-                    if voice.pending.is_some() {
-                        g *= voice.fade as f32 / steal as f32;
-                        voice.fade -= 1;
-                    }
-                    out_l[i + k] += l[k] * g;
-                    out_r[i + k] += r[k] * g;
-                }
+                voice.finish(
+                    l,
+                    r,
+                    &mut out_l[i..i + n],
+                    &mut out_r[i..i + n],
+                    &self.adsr,
+                    &self.filter_adsr,
+                    steal,
+                );
                 i += n;
                 voice.at += n;
                 if voice.at == CONTROL {
-                    voice.bank_end();
+                    voice.cloud.bank.end_chunk();
+                    voice.at = 0;
                 }
                 if voice.pending.is_some() && voice.fade == 0 {
                     if let Some(next) = voice.pending.take() {
@@ -236,8 +227,7 @@ impl Plugin for Astrocat {
                     }
                 } else if !voice.envelope.is_active() && voice.pending.is_none() {
                     // The release has ended: the particles go with it.
-                    voice.cloud.clear();
-                    voice.at = 0;
+                    voice.silence();
                 }
             }
             if was_busy {
@@ -263,6 +253,7 @@ impl Plugin for Astrocat {
             }
         }
 
+        self.lfo_samples += frames as u64;
         self.playing = transport.position_quarters.is_some();
         self.next_quarters = match transport.position_quarters {
             Some(_) => song(frames),
@@ -283,10 +274,11 @@ impl Plugin for Astrocat {
     /// Transport stop and offline renders: from here on, play exactly as a fresh
     /// instance does (every voice, counter, smoother and filter state).
     fn reset(&mut self) {
-        for voice in &mut self.voices {
-            *voice = Voice::new();
+        for (i, voice) in self.voices.iter_mut().enumerate() {
+            *voice = Voice::new(i);
         }
         self.note_counter = 0;
+        self.lfo_samples = 0;
         self.stopped_samples = 0;
         self.next_quarters = 0.0;
         self.playing = false;
@@ -294,28 +286,6 @@ impl Plugin for Astrocat {
         self.dc = [DcBlock::default(); 2];
         self.since_view = 0;
         self.show();
-    }
-}
-
-impl Voice {
-    fn bank_end(&mut self) {
-        self.cloud.bank.end_chunk();
-        self.at = 0;
-    }
-
-    fn release(&mut self) {
-        self.envelope.gate_off();
-        self.cloud.gated = false;
-    }
-
-    fn begin(&mut self, key: u8, velocity: u8, seed: u32, variation: u32) {
-        self.cloud.start(seed, key, variation);
-        self.envelope = Envelope::default();
-        self.envelope.gate_on();
-        self.key = key;
-        self.gain = velocity as f32 / 127.0;
-        self.at = 0;
-        self.fade = 0;
     }
 }
 
@@ -400,6 +370,9 @@ impl Astrocat {
             self.settings = Settings::read(host);
             self.adsr
                 .set(AMP.read(host, self.sample_rate), self.sample_rate);
+            self.filter_adsr
+                .set(FILTER.read(host, self.sample_rate), self.sample_rate);
+            self.lfo = LFO_PARAMS.read(host);
             self.volume.set_target(self.settings.volume);
         }
     }
@@ -441,14 +414,45 @@ impl Astrocat {
                 }
             }
         }
+        let mut glow = [0.0_f32; PLANETS];
         for (slot, voice) in self.voices.iter().enumerate() {
-            self.envelope_view.show(slot, &voice.envelope, &self.adsr);
+            self.envelope_views[0].show(slot, &voice.envelope, &self.adsr);
+            self.envelope_views[1].show(slot, &voice.filter_envelope, &self.filter_adsr);
+            let lfo = voice.busy().then(|| (voice.lfo_phase(), voice.lfo_now));
+            self.lfo_view.show(slot, lfo);
+            for (g, v) in glow.iter_mut().zip(voice.cloud.glow) {
+                *g += v;
+            }
         }
+        // Each planet glows with how much sound it bends: 1 − e^(−sum), 0 in silence.
         let sky = self.settings.sky.at(self.next_quarters);
         let view = self.planets_view.as_mut_slice();
-        for (planet, out) in sky.planets.iter().zip(view.chunks_mut(PLANET_FLOATS)) {
+        for ((planet, out), g) in sky
+            .planets
+            .iter()
+            .zip(view.chunks_mut(PLANET_FLOATS))
+            .zip(glow)
+        {
             let p = planet.position;
-            out.copy_from_slice(&[p.x, p.y, p.z, 0.0]);
+            let shine = if g > 0.0 { 1.0 - fast::exp(-g) } else { 0.0 };
+            out.copy_from_slice(&[p.x, p.y, p.z, shine]);
+        }
+        // The cutoff knob's arc follows the newest sounding voice.
+        let newest = self
+            .voices
+            .iter()
+            .filter(|v| v.busy())
+            .max_by_key(|v| v.started);
+        let m = self.modulation.as_mut_slice();
+        match newest {
+            Some(v) if v.cutoff_now > 0.0 => {
+                m[0] = params::CUTOFF as f32;
+                m[1] = v.cutoff_now;
+            }
+            _ => {
+                m[0] = -1.0;
+                m[1] = 0.0;
+            }
         }
     }
 
