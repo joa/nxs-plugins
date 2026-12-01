@@ -286,3 +286,59 @@ test("reset silences every voice", async () => {
   // The chorus and decimator are cleared too, so nothing rings on.
   assert.ok(peak(left) < 1e-6, `${peak(left)}`)
 })
+
+/** The largest difference between two stereo renders, in dBFS (−Infinity: identical). */
+function worstDb(a, b) {
+  let worst = 0
+  for (let c = 0; c < 2; c++) for (let i = 0; i < a[c].length; i++) worst = Math.max(worst, Math.abs(a[c][i] - b[c][i]))
+  return 20 * Math.log10(worst)
+}
+
+test("a synced LFO moves inside long host blocks: random block sizes play like blocks of 32", async () => {
+  // A sine synced to 1/16 at 120 BPM (8 Hz) on the filter and pitch at full depth, the
+  // transport running. The host gives the song position at block start only; read once
+  // per block, the LFO stood still through a block and jumped at the next (−14 dBFS
+  // apart before the fix). Now each control chunk reads it at its own sample.
+  const values = {
+    [idOf("LFO Sync")]: 1, [idOf("LFO Rate (sync)")]: 13, [idOf("LFO Shape")]: 1,
+    [idOf("LFO Filter")]: 1, [idOf("Vibrato")]: 50, [idOf("Tail Wiggle")]: 1,
+  }
+  const run = async (blockSize) => {
+    const plugin = await loadPlugin(fmx, { sampleRate: RATE, tempo: 120, blockSize, values })
+    plugin.play(0)
+    plugin.noteOn(48, 100)
+    return plugin.render(RATE)
+  }
+  const db = worstDb(await run(32), await run(undefined))
+  assert.ok(db <= -120, `random blocks differ from blocks of 32 by ${db.toFixed(1)} dBFS`)
+})
+
+test("after reset() the LFO plays like a fresh instance's: S&H, Retrigger, Sync", async () => {
+  // The determinism suite plays the defaults, where the LFO has no depth. Here it has,
+  // in each of its modes; a used instance, reset, must match a fresh one exactly.
+  const modes = [
+    { [idOf("LFO Shape")]: 5 },
+    { [idOf("LFO Shape")]: 5, [idOf("LFO Retrigger")]: 1 },
+    { [idOf("LFO Shape")]: 1, [idOf("LFO Sync")]: 1, [idOf("LFO Rate (sync)")]: 13 },
+  ]
+  const depth = { [idOf("LFO Filter")]: 1, [idOf("Vibrato")]: 50, [idOf("PWM")]: 1, [idOf("Tail Wiggle")]: 1, [idOf("LFO Rate")]: 6 }
+  const script = (plugin) => {
+    plugin.play(0)
+    plugin.noteOn(60, 100)
+    const a = plugin.render(RATE / 2)
+    plugin.noteOn(67, 90)
+    const b = plugin.render(RATE / 2)
+    return [0, 1].map((c) => Float32Array.from([...a[c], ...b[c]]))
+  }
+  for (const mode of modes) {
+    const values = { ...depth, ...mode }
+    const fresh = script(await loadPlugin(fmx, { sampleRate: RATE, blockSize: 128, values }))
+    const used = await loadPlugin(fmx, { sampleRate: RATE, blockSize: 128, values })
+    used.play(7.3)
+    for (const key of [40, 52, 64]) used.noteOn(key, 70)
+    used.render(33605) // not a whole number of control chunks: stops mid-chunk
+    used.stop()
+    const db = worstDb(fresh, script(used))
+    assert.equal(db, -Infinity, `${JSON.stringify(mode)}: differs by ${db.toFixed(1)} dBFS`)
+  }
+})

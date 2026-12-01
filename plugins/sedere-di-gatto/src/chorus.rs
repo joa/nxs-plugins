@@ -170,6 +170,12 @@ impl Chorus {
             self.pre[ch].reset();
             self.post[ch].reset();
         }
+        // As a fresh chorus starts: the sweep at its start, the mode's delays reached.
+        self.phase = 0.0;
+        self.centre.settle();
+        self.depth.settle();
+        self.spread.settle();
+        self.wet.settle();
     }
 
     /// Flushes tiny filter states to zero (no denormals in silence).

@@ -30,7 +30,8 @@ pub mod voice;
 
 use chorus::{Chorus, Mode as ChorusMode};
 use nxs::{
-    Audio, EnvelopeParams, EnvelopeView, Host, Instrument, LfoParams, LfoView, Plugin, SharedBuffer,
+    Audio, EnvelopeParams, EnvelopeView, Host, Instrument, LfoParams, LfoSettings, LfoView, Plugin,
+    SharedBuffer, Transport,
 };
 use nxs_dsp::halfband::Decimator;
 use nxs_dsp::lfo::Lfo;
@@ -82,6 +83,8 @@ pub const VOICES: usize = 6;
 pub const CONTROL: usize = 16;
 /// Knob changes glide over about this long (63 %).
 const PARAM_SECONDS: f32 = 0.015;
+/// The seed of the generator that picks each note's oscillator start phases.
+const NOISE_SEED: u32 = 0x5EDE_6A77;
 
 /// Floats in the telemetry buffer:
 ///
@@ -103,6 +106,7 @@ pub const BANDS: [f32; 8] = [63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 
 #[derive(Clone, Copy, Debug)]
 struct Glide {
     value: f32,
+    target: f32,
     coefficient: f32,
 }
 
@@ -110,15 +114,24 @@ impl Glide {
     fn new(value: f32, control_rate: f32) -> Self {
         Self {
             value,
+            target: value,
             coefficient: 1.0 - (-1.0 / (PARAM_SECONDS * control_rate)).exp(),
         }
     }
-    fn to(&mut self, target: f32) -> f32 {
+
+    /// One control step towards the target.
+    fn tick(&mut self) -> f32 {
+        let target = self.target;
         self.value += (target - self.value) * self.coefficient;
         if (target - self.value).abs() < 1e-6 * target.abs().max(1e-3) {
             self.value = target;
         }
         self.value
+    }
+
+    /// Jumps to the target, where a fresh instance starts.
+    fn settle(&mut self) {
+        self.value = self.target;
     }
 }
 
@@ -131,6 +144,33 @@ struct Glides {
     spread: Glide,
     sub: Glide,
     width: Glide,
+}
+
+impl Glides {
+    fn settle(&mut self) {
+        for g in [
+            &mut self.cutoff_log,
+            &mut self.feedback,
+            &mut self.detune,
+            &mut self.mix,
+            &mut self.spread,
+            &mut self.sub,
+            &mut self.width,
+        ] {
+            g.settle();
+        }
+    }
+}
+
+/// Where a synced LFO is `offset` samples into the host block, or `None` when it runs
+/// free. The transport gives the position at the block's start only; without the
+/// offset, every control chunk of a block would read the same phase and the LFO would
+/// stand still for the block and jump at the next (85 ms steps at block 4096).
+fn song_phase_at(lfo: &LfoSettings, transport: &Transport, offset: usize) -> Option<f32> {
+    let period = lfo.period_quarters?;
+    let position =
+        transport.position_quarters? + offset as f64 / transport.samples_per_quarter.max(1.0);
+    Some((position / period).rem_euclid(1.0) as f32)
 }
 
 pub struct SedereDiGatto {
@@ -151,6 +191,8 @@ pub struct SedereDiGatto {
     /// The unison layout, and the (Unison, Supersaw spacing, Mix) it was built for.
     stack: supersaw::Stack,
     stack_key: (usize, bool, u64),
+    /// Oscillators per voice, as the Unison knob says.
+    unison: usize,
     /// Host samples left in the current control chunk.
     control_left: usize,
     /// The LFO all voices share while it runs free (with Retrigger, each voice has its
@@ -203,47 +245,27 @@ impl SedereDiGatto {
         self.lfo_drive.pwm = p(params::PWM).clamp(0.0, 1.0) * wiggle;
         self.lfo_drive.vibrato = p(params::VIBRATO).clamp(0.0, 50.0) / 1200.0 * wiggle;
         self.lfo_drive.cutoff = p(params::LFO_FILTER).clamp(0.0, 1.0) * voice::LFO_OCTAVES * wiggle;
-        let pulse_width = g.width.to(0.01 * p(params::PULSE_WIDTH).clamp(50.0, 97.0));
+        g.width.target = 0.01 * p(params::PULSE_WIDTH).clamp(50.0, 97.0);
+        g.mix.target = p(params::MIX).clamp(0.0, 1.0);
+        g.detune.target = p(params::DETUNE).clamp(0.0, 1.0);
+        g.sub.target = p(params::SUB).clamp(0.0, 1.0);
+        g.spread.target = p(params::SPREAD).clamp(0.0, 1.0);
+        g.cutoff_log.target = p(params::CUTOFF).clamp(20.0, 20000.0).ln();
+        g.feedback.target = p(params::RESONANCE).clamp(0.0, 1.0) * nxs_dsp::ladder::MAX_FEEDBACK;
 
-        let mix = g.mix.to(p(params::MIX).clamp(0.0, 1.0)) as f64;
-        let mode = OscMode::from_param(p(params::OSC_MODE));
-        let unison = p(params::UNISON)
+        let s = &mut self.settings;
+        s.sample_rate = self.voice_rate;
+        s.chunk = 2 * CONTROL;
+        s.vca_slew = 1.0 - (-1.0 / (voice::VCA_SLEW_SECONDS * self.voice_rate)).exp();
+        s.mode = OscMode::from_param(p(params::OSC_MODE));
+        s.env_range = p(params::ENV_RANGE).clamp(-7.0, 7.0);
+        s.key_track = p(params::KEY_TRACK).clamp(0.0, 1.0);
+        s.velocity = p(params::VELOCITY).clamp(0.0, 1.0);
+        s.lfo = self.lfo_drive;
+        self.unison = p(params::UNISON)
             .round()
             .clamp(1.0, supersaw::MAX_UNISON as f32) as usize;
-        // The layout only changes with these three; Mix glides, so it is rebuilt while
-        // that settles and then left alone.
-        let key = (unison, mode == OscMode::Supersaw, mix.to_bits());
-        if key != self.stack_key {
-            self.stack_key = key;
-            self.stack = supersaw::Stack::new(unison, key.1, mix);
-        }
-        let stack = self.stack;
-        let detune_knob = g.detune.to(p(params::DETUNE).clamp(0.0, 1.0));
-
-        self.settings = Settings {
-            sample_rate: self.voice_rate,
-            chunk: 2 * CONTROL,
-            vca_slew: 1.0 - (-1.0 / (voice::VCA_SLEW_SECONDS * self.voice_rate)).exp(),
-            mode,
-            pulse_width,
-            sub: g.sub.to(p(params::SUB).clamp(0.0, 1.0)),
-            detune: supersaw::detune(detune_knob as f64) as f32,
-            detune_knob,
-            stack,
-            spread: g.spread.to(p(params::SPREAD).clamp(0.0, 1.0)),
-            cutoff: g
-                .cutoff_log
-                .to(p(params::CUTOFF).clamp(20.0, 20000.0).ln())
-                .exp(),
-            feedback: g
-                .feedback
-                .to(p(params::RESONANCE).clamp(0.0, 1.0) * nxs_dsp::ladder::MAX_FEEDBACK),
-            env_range: p(params::ENV_RANGE).clamp(-7.0, 7.0),
-            filter_adsr: self.filter_adsr,
-            key_track: p(params::KEY_TRACK).clamp(0.0, 1.0),
-            velocity: p(params::VELOCITY).clamp(0.0, 1.0),
-            lfo: self.lfo_drive,
-        };
+        self.glide_settings();
 
         // Each curve costs a few powf to set up, so only when its settings change.
         let amp = ENVELOPE.read(host, self.rate);
@@ -268,12 +290,35 @@ impl SedereDiGatto {
         self.volume.set_target(db_to_gain(p(params::VOLUME)));
     }
 
-    /// Once per control chunk: params, LFO, meters.
-    fn control(&mut self, host: &Host) {
+    /// One control step of the gliding knobs, into the settings.
+    fn glide_settings(&mut self) {
+        let g = &mut self.glides;
+        let s = &mut self.settings;
+        s.pulse_width = g.width.tick();
+        let mix = g.mix.tick() as f64;
+        // The layout only changes with these three; Mix glides, so it is rebuilt while
+        // that settles and then left alone.
+        let key = (self.unison, s.mode == OscMode::Supersaw, mix.to_bits());
+        if key != self.stack_key {
+            self.stack_key = key;
+            self.stack = supersaw::Stack::new(self.unison, key.1, mix);
+        }
+        s.stack = self.stack;
+        s.detune_knob = g.detune.tick();
+        s.detune = supersaw::detune(s.detune_knob as f64) as f32;
+        s.sub = g.sub.tick();
+        s.spread = g.spread.tick();
+        s.cutoff = g.cutoff_log.tick().exp();
+        s.feedback = g.feedback.tick();
+    }
+
+    /// Once per control chunk, `offset` samples into the host block: params, LFO,
+    /// meters.
+    fn control(&mut self, host: &Host, offset: usize) {
         let chunk_seconds = CONTROL as f32 / self.rate;
         // The shared LFO: locked to the song while synced and playing, else free.
         let lfo = LFO.read(host);
-        match lfo.song_phase(&host.transport()) {
+        match song_phase_at(&lfo, &host.transport(), offset) {
             Some(phase) if !lfo.retrigger => self.lfo.set_phase(phase),
             _ => self.lfo.advance(lfo.hz, chunk_seconds),
         }
@@ -484,10 +529,11 @@ impl Plugin for SedereDiGatto {
             ],
             voices: [Voice::new(); VOICES],
             ghosts: [Voice::new(); VOICES],
-            noise: Noise::new(0x5EDE_6A77),
+            noise: Noise::new(NOISE_SEED),
             notes: 0,
             stack: supersaw::Stack::new(1, true, 0.5),
             stack_key: (0, false, 0),
+            unison: 1,
             settings: Settings {
                 sample_rate: voice_rate,
                 chunk: 2 * CONTROL,
@@ -560,7 +606,7 @@ impl Plugin for SedereDiGatto {
         let mut pos = 0;
         while pos < frames {
             if self.control_left == 0 {
-                self.control(host);
+                self.control(host, pos);
                 self.control_left = CONTROL;
             }
             let n = self.control_left.min(frames - pos);
@@ -638,6 +684,30 @@ impl Plugin for SedereDiGatto {
         self.peaks = [0.0; 2];
         self.rms_power = 0.0;
         self.sums = [0.0; 3];
+        self.sounding_seconds = 0.0;
+        self.shown_lfo = 0.0;
+
+        // Everything else a fresh instance starts with, so the next play sounds like
+        // an offline render: the start phases and LFO seeds new notes draw, the shared
+        // LFO, the control grid, and knobs at rest instead of mid-glide. A note can
+        // come before the next block, so the settings it starts from are rebuilt here
+        // too, from the params of the last block (reset() sees no host).
+        self.noise = Noise::new(NOISE_SEED);
+        self.notes = 0;
+        self.lfo = Lfo::default();
+        self.control_left = 0;
+        self.lfo_drive = LfoDrive {
+            vibrato: self.lfo_drive.vibrato,
+            cutoff: self.lfo_drive.cutoff,
+            pwm: self.lfo_drive.pwm,
+            ..LfoDrive::default()
+        };
+        self.settings.lfo = self.lfo_drive;
+        self.glides.settle();
+        self.glide_settings();
+        self.crema_drive.settle();
+        self.crema_wet.settle();
+        self.volume.settle();
     }
 }
 
