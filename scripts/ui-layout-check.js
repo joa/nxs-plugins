@@ -9,8 +9,11 @@
 //     its panel or the page,
 //   - a control or panel that moves or changes size between any two of those states
 //     (no UI element may jump: AGENTS.md).
-// It prints { ok: true } when the layout holds at every extreme.
-;(() => {
+// It prints { ok: true } when the layout holds at every extreme. The UI draws on the
+// next frame after a change (NXS.frame), so each state is measured two frames later;
+// the check returns a promise, which DevTools' evaluate awaits.
+;(async () => {
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   const MIN_TEXT_GAP = 6
   const textBox = (el) => {
     const r = document.createRange()
@@ -30,6 +33,7 @@
       for (const id of ids) window.SPVFD(id, n)
       for (const base of envelopes) window.SPVFD(base + 4, sync)
       for (const base of lfos) window.SPVFD(base + 1, sync)
+      await frames()
       for (const el of document.querySelectorAll(STEADY)) {
         if (!el.getClientRects().length) continue
         const { left, top, width, height } = el.getBoundingClientRect()

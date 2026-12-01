@@ -40,9 +40,17 @@
  *
  * The packer inlines this file after `window.NXS_PLUGIN` (name, theme, params).
  *
- * Performance: nothing runs while nothing changes. Knobs redraw on value changes only,
- * the scope redraws when a new buffer arrives (about 30 times a second) and only if it
- * differs from the last one.
+ * Performance: many plugin UIs can be open at once in the studio's tab, so a UI does
+ * no work while nothing changes and little when something does.
+ *   - Values are stored the moment they arrive (params, buffers, custom state), but
+ *     drawing waits for the next frame: `NXS.frame(draw)` queues `draw` once however
+ *     often it is asked for, so a burst of automation or a preset is one redraw.
+ *     Plugin scripts draw the same way.
+ *   - A buffer equal to the last one of its name never reaches a listener (the DSP
+ *     keeps sending them in silence).
+ *   - Controls write only what changed, keep their elements instead of rebuilding
+ *     them, and read layout only when a gesture starts or a size changes.
+ *   - Live markers on a hidden tab pane (or the LFO's More page) don't redraw.
  */
 ;(() => {
   "use strict"
@@ -193,11 +201,45 @@
 
   window.SPVFD = (id, normalized) => params.get(id)?.receive(normalized)
 
+  // ---------- Frames ----------
+
+  // Every host message is its own task: under fast automation SPVFD arrives hundreds
+  // of times a second, and buffers about 30 times. Values are stored as they arrive (so
+  // logic that reacts to them never waits), but drawing waits for the next frame:
+  // `frame(draw)` queues `draw` once, however often it is asked for, and the browser
+  // runs the queue before it paints. Nothing is queued while nothing changes.
+  const queued = new Set()
+  let scheduled = false
+  function frame(draw) {
+    queued.add(draw)
+    if (scheduled) return
+    scheduled = true
+    requestAnimationFrame(flush)
+  }
+  function flush() {
+    scheduled = false
+    // A draw may ask for another (a preset sets params whose views then redraw): those
+    // run in this same frame, a few rounds at most.
+    for (let round = 0; queued.size && round < 4; round++) {
+      const draws = [...queued]
+      queued.clear()
+      for (const draw of draws) draw()
+    }
+  }
+
+  // The DSP keeps sending its buffers while nothing changes (in silence, all zeros).
+  // A buffer equal to the last one of its name is dropped here, so no listener sees it.
   const bufferListeners = new Map()
+  const lastBuffers = new Map()
   window.__vstOnProcessorBuffers = (buffers) => {
     for (const [name, listeners] of bufferListeners) {
       const data = buffers[name]
-      if (data) for (const listener of listeners) listener(data)
+      if (!data) continue
+      const last = lastBuffers.get(name)
+      if (sameSamples(data, last)) continue
+      if (last && last.length === data.length) last.set(data)
+      else lastBuffers.set(name, Float64Array.from(data))
+      for (const listener of listeners) listener(data)
     }
   }
 
@@ -277,23 +319,39 @@
     readout.style.minWidth = `${widestText(param.spec)}ch`
     element.replaceChildren(icon, name, readout)
 
-    param.onChange((p) => {
-      const n = position(p.normalized)
-      // A zero-length dash still draws a round cap: hide it at 0.
-      value.setAttribute("stroke-dasharray", `${n * ARC} 100`)
-      glow.setAttribute("stroke-dasharray", `${n * ARC} 100`)
-      value.style.opacity = n > 0.001 ? "1" : "0"
-      glow.style.opacity = n > 0.001 ? "" : "0"
-      pointer.setAttribute("transform", `rotate(${-135 + n * 270} 50 50)`)
-      readout.textContent = p.text()
-      element.setAttribute("aria-valuenow", p.plain)
-      element.setAttribute("aria-valuetext", p.text())
+    // What is on screen, so a redraw touches only what changed.
+    let shown = null
+    let shownText = null
+    let shownModulation = null
+    function draw() {
+      const n = position(param.normalized)
+      if (n !== shown) {
+        shown = n
+        // A zero-length dash still draws a round cap: hide it at 0.
+        value.setAttribute("stroke-dasharray", `${n * ARC} 100`)
+        glow.setAttribute("stroke-dasharray", `${n * ARC} 100`)
+        value.style.opacity = n > 0.001 ? "1" : "0"
+        glow.style.opacity = n > 0.001 ? "" : "0"
+        pointer.setAttribute("transform", `rotate(${-135 + n * 270} 50 50)`)
+        element.setAttribute("aria-valuenow", param.plain)
+      }
+      const text = param.text()
+      if (text !== shownText) {
+        shownText = text
+        readout.textContent = text
+        element.setAttribute("aria-valuetext", text)
+      }
       drawModulation()
-    })
+    }
+    draw()
+    param.onChange(() => frame(draw))
 
     function drawModulation() {
       const plain = param.modulated
       const show = plain !== null && Number.isFinite(plain)
+      const key = show ? `${plain} ${param.normalized}` : null
+      if (key === shownModulation) return
+      shownModulation = key
       modArc.style.display = modDot.style.display = show ? "" : "none"
       if (!show) return
       const from = position(param.normalized)
@@ -305,7 +363,7 @@
       modDot.setAttribute("cx", (50 + 44 * Math.cos(angle)).toFixed(2))
       modDot.setAttribute("cy", (50 + 44 * Math.sin(angle)).toFixed(2))
     }
-    param.onModulation(drawModulation)
+    param.onModulation(() => frame(drawModulation))
 
     // Drag vertically; hold Shift for fine control.
     let drag = null
@@ -384,7 +442,13 @@
     element.type = "button"
     element.textContent = label
     element.addEventListener("click", () => param.set(param.normalized >= 0.5 ? 0 : 1))
-    param.onChange((p) => element.setAttribute("aria-pressed", String(p.normalized >= 0.5)))
+    let shown = null
+    const draw = () => {
+      const on = String(param.normalized >= 0.5)
+      if (on !== shown) element.setAttribute("aria-pressed", (shown = on))
+    }
+    draw()
+    param.onChange(() => frame(draw))
   }
 
   // ---------- Choice ----------
@@ -410,10 +474,15 @@
       return button
     })
     element.replaceChildren(...buttons)
-    param.onChange((p) => {
-      const index = Math.round((p.plain - p.spec.min) / p.spec.step)
+    let shown = null
+    const draw = () => {
+      const index = Math.round((param.plain - param.spec.min) / param.spec.step)
+      if (index === shown) return
+      shown = index
       buttons.forEach((b, i) => b.setAttribute("aria-checked", String(i === index)))
-    })
+    }
+    draw()
+    param.onChange(() => frame(draw))
   }
 
   // ---------- Step buttons ----------
@@ -524,12 +593,17 @@
       step("next", 1, `Next ${param.spec.name}`),
       grid,
     )
-    param.onChange(() => {
+    let shown = null
+    const draw = () => {
       const index = current()
+      if (index === shown) return
+      shown = index
       labels.forEach((l, i) => l.classList.toggle("is-current", i === index))
       items.forEach((b, i) => b.setAttribute("aria-selected", String(i === index)))
       face.title = notes[index] ? `${choices[index]}: ${notes[index]}` : choices[index] ?? ""
-    })
+    }
+    draw()
+    param.onChange(() => frame(draw))
   }
 
   // ---------- Custom state ----------
@@ -568,6 +642,14 @@
   // Live state arrives in buffers the controls subscribe to; each draws only when its
   // buffer changed, so in silence (all zeros) nothing redraws.
   const sameArray = (a, b) => a && b && a.length === b.length && a.every((x, i) => x === b[i])
+
+  // Something on a tab pane that isn't shown moves nothing on screen, so its live
+  // markers don't redraw; the pane says when it is shown again ("nxs-shown").
+  const hiddenPane = (element) => {
+    const pane = element.closest("[data-nxs-pane]")
+    return () => pane !== null && !pane.classList.contains("is-shown")
+  }
+  const onShown = (element, draw) => element.closest("[data-nxs-pane]")?.addEventListener("nxs-shown", () => frame(draw))
 
   // Every curve screen gets its own gradient (ids must be unique in the page).
   let gradients = 0
@@ -719,9 +801,12 @@
       drawVoices()
     }
 
+    const hidden = hiddenPane(element)
+    onShown(element, drawVoices)
+
     // One marker per sounding voice, at its stage, progress and level.
     function drawVoices() {
-      if (!geometry) return
+      if (!geometry || hidden()) return
       const { xs, y } = geometry
       const live = new Set()
       let shown = 0
@@ -751,7 +836,7 @@
     onBuffer(`env-${base}`, (data) => {
       if (sameArray(data, voices)) return
       voices = Array.from(data)
-      drawVoices()
+      frame(drawVoices)
     })
 
     new ResizeObserver(() => {
@@ -760,7 +845,8 @@
       curve.setAttribute("viewBox", `0 0 ${width} ${height}`)
       draw()
     }).observe(curve)
-    for (let offset = 0; offset < (loop ? 9 : 8); offset++) p(offset).onChange(draw)
+    // A preset or Sync changes several of these at once: one redraw for all of them.
+    for (let offset = 0; offset < (loop ? 9 : 8); offset++) p(offset).onChange(() => frame(draw))
   }
 
   // ---------- LFO ----------
@@ -809,6 +895,8 @@
       button.addEventListener("click", () => {
         element.dataset.tab = tab
         for (const b of tabs.children) b.setAttribute("aria-selected", String(b.dataset.for === tab))
+        // The markers stood still while the More page was up.
+        if (tab === "wave") frame(drawVoices)
       })
       button.setAttribute("aria-selected", String(tab === "wave"))
       tabs.append(button)
@@ -915,8 +1003,12 @@
       drawVoices()
     }
 
+    const hiddenByPane = hiddenPane(element)
+    onShown(element, drawVoices)
+
     function drawVoices() {
-      if (!width) return
+      // The wave and its markers are on the Wave page only.
+      if (!width || element.dataset.tab !== "wave" || hiddenByPane()) return
       let shown = 0
       for (let i = 0; i + 2 < voices.length; i += 3) {
         if (voices[i] < 0.5) continue
@@ -937,7 +1029,7 @@
     onBuffer(`lfo-${base}`, (data) => {
       if (sameArray(data, voices)) return
       voices = Array.from(data)
-      drawVoices()
+      frame(drawVoices)
     })
 
     new ResizeObserver(() => {
@@ -946,7 +1038,7 @@
       curve.setAttribute("viewBox", `0 0 ${width} ${height}`)
       draw()
     }).observe(curve)
-    for (let offset = 0; offset < 10; offset++) p(offset).onChange(draw)
+    for (let offset = 0; offset < 10; offset++) p(offset).onChange(() => frame(draw))
   }
 
   // ---------- Scope ----------
@@ -1017,10 +1109,14 @@
       context.stroke()
     }
 
+    const hidden = hiddenPane(canvas)
+    const drawShown = () => {
+      if (!hidden()) draw()
+    }
+    onShown(canvas, drawShown)
     onBuffer(bufferName, (data) => {
-      if (document.hidden || sameSamples(data, last)) return
       last = data
-      draw()
+      frame(drawShown)
     })
 
     new ResizeObserver(resize).observe(canvas)
@@ -1029,7 +1125,7 @@
       /** Sets the trace colour (any CSS colour). */
       setColor(value) {
         color = value
-        draw()
+        frame(drawShown)
       },
     }
   }
@@ -1090,6 +1186,7 @@
         b.tabIndex = i === index ? 0 : -1
       })
       element.dataset.tab = String(index)
+      panes[index]?.dispatchEvent(new Event("nxs-shown"))
     }
     show(0)
 
@@ -1215,53 +1312,69 @@
       draw()
     }
 
+    // The elements are made once and only updated: a bar per possible step (unused
+    // ones hidden), and per lane its strip, label, mark and glyph. While the song plays
+    // the playhead moves every step; that only moves a class between two bars.
+    const set = (element, attributes) => {
+      for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value)
+    }
+    const barRects = Array.from({ length: MAX_STEPS }, () => svg("rect", { rx: 1.5 }))
+    bars.append(...barRects)
+    const laneParts = ["loop", "rel"].map((text) => {
+      const strip = svg("rect", { class: "nxs-seq-lane", x: 0, rx: 3 })
+      const label = svg("text", { class: "nxs-seq-lane-label", x: 4 })
+      label.textContent = text
+      const mark = svg("rect", { rx: 2 })
+      const glyph = svg("text", { class: "nxs-seq-mark-glyph" })
+      lanes.append(strip, label, mark, glyph)
+      return { strip, label, mark, glyph }
+    })
+
+    const barClass = (i) => {
+      const cls = ["nxs-seq-bar"]
+      if (i >= seq.values.length) cls.push("is-empty")
+      if (i === playhead) cls.push("is-playing")
+      if (seq.loop >= 0 && i >= seq.loop && (seq.release < 0 || i <= seq.release || seq.loop > seq.release)) cls.push("is-looped")
+      return cls.join(" ")
+    }
+
     function draw() {
       if (!width || !height) return
       const n = slots()
       const w = width / n
       const base = yOf(Math.min(max, Math.max(min, 0)))
-      zero.setAttribute("x1", 0)
-      zero.setAttribute("x2", width)
-      zero.setAttribute("y1", base)
-      zero.setAttribute("y2", base)
-      const rects = []
-      for (let i = 0; i < n; i++) {
+      set(zero, { x1: 0, x2: width, y1: base, y2: base })
+      barRects.forEach((rect, i) => {
+        rect.style.display = i < n ? "" : "none"
+        if (i >= n) return
         const inside = i < seq.values.length
-        const v = inside ? seq.values[i] : 0
-        const y = yOf(v)
+        const y = yOf(inside ? seq.values[i] : 0)
         const top = Math.min(y, base)
         const h = Math.max(2, Math.abs(y - base))
-        const cls = ["nxs-seq-bar"]
-        if (!inside) cls.push("is-empty")
-        if (i === playhead) cls.push("is-playing")
-        if (seq.loop >= 0 && i >= seq.loop && (seq.release < 0 || i <= seq.release || seq.loop > seq.release)) cls.push("is-looped")
-        rects.push(svg("rect", { class: cls.join(" "), x: i * w + 1, y: inside ? top : base - 1, width: Math.max(1, w - 2), height: inside ? h : 2, rx: 1.5 }))
-      }
-      bars.replaceChildren(...rects)
+        set(rect, { class: barClass(i), x: i * w + 1, y: inside ? top : base - 1, width: Math.max(1, w - 2), height: inside ? h : 2 })
+      })
       const laneTop = barsHeight() + 2
-      const marks = []
-      for (const [row, index, glyph, cls] of [
-        [0, seq.loop, "|", "is-loop"],
-        [1, seq.release, "/", "is-release"],
-      ]) {
+      ;[
+        [seq.loop, "|", "is-loop"],
+        [seq.release, "/", "is-release"],
+      ].forEach(([index, text, cls], row) => {
+        const { strip, label, mark, glyph } = laneParts[row]
         const y = laneTop + row * (LANE + 2)
-        marks.push(svg("rect", { class: "nxs-seq-lane", x: 0, y, width, height: LANE, rx: 3 }))
-        const label = svg("text", { class: "nxs-seq-lane-label", x: 4, y: y + LANE - 3 })
-        label.textContent = row === 0 ? "loop" : "rel"
-        marks.push(label)
-        if (index >= 0) {
-          marks.push(svg("rect", { class: `nxs-seq-mark ${cls}`, x: index * w + 1, y: y + 1, width: Math.max(2, w - 2), height: LANE - 2, rx: 2 }))
-          const g = svg("text", { class: "nxs-seq-mark-glyph", x: index * w + w / 2, y: y + LANE - 3 })
-          g.textContent = glyph
-          marks.push(g)
-        }
-      }
-      lanes.replaceChildren(...marks)
+        set(strip, { y, width, height: LANE })
+        set(label, { y: y + LANE - 3 })
+        mark.style.display = glyph.style.display = index >= 0 ? "" : "none"
+        if (index < 0) return
+        set(mark, { class: `nxs-seq-mark ${cls}`, x: index * w + 1, y: y + 1, width: Math.max(2, w - 2), height: LANE - 2 })
+        set(glyph, { x: index * w + w / 2, y: y + LANE - 3 })
+        glyph.textContent = text
+      })
       length.textContent = `${seq.values.length}`.padStart(2, " ")
     }
 
+    // Where the graph is on the page, read once when a gesture starts: reading it on
+    // every pointer move would lay the page out again each time.
+    let box = null
     function at(event) {
-      const box = graph.getBoundingClientRect()
       const n = slots()
       const i = Math.max(0, Math.min(n - 1, Math.floor(((event.clientX - box.left) / box.width) * n)))
       const y = event.clientY - box.top
@@ -1269,6 +1382,7 @@
     }
 
     graph.addEventListener("pointerdown", (event) => {
+      box = graph.getBoundingClientRect()
       const { i, y } = at(event)
       if (y > barsHeight()) {
         // A lane: set or clear the loop (top) or release (bottom) point.
@@ -1301,7 +1415,7 @@
       while (seq.values.length <= i && seq.values.length < MAX_STEPS) seq.values.push(Math.min(max, Math.max(min, 0)))
       seq.values[i] = v
       input.value = sequenceText(seq)
-      draw()
+      frame(draw)
     }
 
     shorter.addEventListener("click", () => {
@@ -1333,8 +1447,11 @@
       onBuffer(bufferName, (data) => {
         const now = Math.round(data[Number(index ?? 0)] ?? -1)
         if (now === playhead) return
+        const before = playhead
         playhead = now
-        draw()
+        frame(() => {
+          for (const i of [before, playhead]) if (i >= 0 && i < MAX_STEPS) barRects[i].setAttribute("class", barClass(i))
+        })
       })
     }
 
@@ -1462,6 +1579,7 @@
     scope: (name) => scopes.get(name),
     sequence: (key) => sequences.get(key),
     onBuffer,
+    frame,
     state,
     mount,
     toPlain,
