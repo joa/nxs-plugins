@@ -61,6 +61,17 @@ pub struct BandParams {
     pub corner_hz: f32,
 }
 
+/// The level match's gain across one chunk of the stream: from `start`, `step` more
+/// every high-rate sample. A call may process only a piece of the chunk (the host's
+/// blocks don't line up with it); `offset` is where in the chunk the piece starts,
+/// so the ramp is the same whatever the block size.
+#[derive(Clone, Copy, Debug)]
+pub struct LevelRamp {
+    pub start: f64,
+    pub step: f64,
+    pub offset: usize,
+}
+
 /// Where a band writes one chunk: its output, its dry band, and its band before the
 /// level match, Tone and Gain (what the level match weighs).
 pub struct BandIo<'a> {
@@ -120,6 +131,8 @@ pub struct Band {
     boost: f32,
     /// Every glide has arrived (checked once per chunk).
     settled: bool,
+    /// The 4× path is running.
+    quad: bool,
 }
 
 impl Band {
@@ -153,23 +166,40 @@ impl Band {
             tone_k: 0.0,
             boost: 10f32.powf(TONE_BOOST_DB / 20.0) - 1.0,
             settled: false,
+            quad: false,
         }
     }
 
-    pub fn reset(&mut self) {
+    /// As `new` would build it for `p`: silent, and every glide where `p` puts it.
+    pub fn reset(&mut self, p: &BandParams, curves: &Curves) {
         for c in &mut self.channels {
             c.stage.reset();
             c.delay = [0.0; STAGE_DELAY];
             c.dc.reset();
             c.tone = 0.0;
         }
+        self.delay_pos = 0;
+        let settings = Settings::of(p.kind, p.drive_db, curves);
+        self.kind = p.kind;
         self.leaving = None;
         self.fade = 1.0;
+        self.now = Smooth(settings);
+        self.then = Smooth(settings);
+        self.then_target = settings;
+        self.engaged = (p.drive_db / ENGAGE_DB).clamp(0.0, 1.0) as f64;
+        self.gain = p.gain as f64;
+        self.tone = p.tone as f64;
+        self.target_for = (p.kind, p.drive_db);
+        self.target = settings;
+        self.tone_for = -1.0;
+        self.tone_k = 0.0;
+        self.settled = false;
+        self.quad = false;
     }
 
-    /// Processes one chunk of both channels: `io.out` holds the band on the way in.
-    /// `level` is the level match's gain at the chunk's start and end.
-    pub fn process(&mut self, p: &BandParams, curves: &Curves, io: BandIo<'_>, level: (f64, f64)) {
+    /// Processes a piece of a chunk of both channels: `io.out` holds the band on the
+    /// way in.
+    pub fn process(&mut self, p: &BandParams, curves: &Curves, io: BandIo<'_>, level: LevelRamp) {
         if p.kind != self.kind {
             // Fade from what is playing now (the old type at its current settings).
             self.then = self.now;
@@ -198,10 +228,12 @@ impl Band {
         let (target, tone_k, boost) = (self.target, self.tone_k, self.boost);
         let engaged_target = (p.drive_db / ENGAGE_DB).clamp(0.0, 1.0) as f64;
         // Once every glide is within a millionth of where it is going, snap and stop
-        // gliding until a param moves again.
+        // gliding until a param moves again. Checked at the start of each chunk of the
+        // stream, so the snap lands on the same sample at any block size; a param that
+        // moved mid-chunk glides from there on.
         let close = |a: f64, b: f64| (a - b).abs() <= 1e-6 * (1.0 + b.abs());
         let n = &self.now.0;
-        self.settled = close(n.pre_gain, target.pre_gain)
+        let arrived = close(n.pre_gain, target.pre_gain)
             && close(n.compensation, target.compensation)
             && close(n.amount, target.amount)
             && close(n.ratio, target.ratio)
@@ -210,13 +242,23 @@ impl Band {
             && close(self.engaged, engaged_target)
             && close(self.gain, p.gain as f64)
             && close(self.tone, p.tone as f64);
+        if level.offset == 0 {
+            self.settled = arrived;
+        } else {
+            self.settled &= arrived;
+        }
         if self.settled {
             self.now = Smooth(target);
             self.engaged = engaged_target;
             self.gain = p.gain as f64;
             self.tone = p.tone as f64;
         }
-        let quad = curves.quad(self.kind) || self.leaving.is_some_and(|k| curves.quad(k));
+        // The 4× path runs while either type in play needs it. It may stop only at a
+        // chunk's start (a fade ending mid-chunk keeps it to the end), so when it
+        // stops doesn't depend on the block size; it starts at once when needed.
+        let needed = curves.quad(self.kind) || self.leaving.is_some_and(|k| curves.quad(k));
+        self.quad = needed || (level.offset > 0 && self.quad);
+        let quad = self.quad;
 
         let BandIo {
             out,
@@ -227,9 +269,8 @@ impl Band {
         let [dry_l, dry_r] = dry;
         let [raw_l, raw_r] = unmatched;
         let len = out_l.len();
-        let level_step = (level.1 - level.0) / len.max(1) as f64;
         for i in 0..len {
-            let level = level.0 + level_step * (i + 1) as f64;
+            let level = level.start + level.step * (level.offset + i + 1) as f64;
             let s_now = if self.settled {
                 target
             } else {
@@ -296,6 +337,16 @@ impl Band {
             } else {
                 self.delay_pos + 1
             };
+        }
+        // Tone's one-pole decays for ever in silence. Stop it at −300 dBFS, before the
+        // slow denormal range. Once per piece is enough: a low corner can't fall from
+        // there into that range within one, and a high one passes through it in a
+        // handful of samples.
+        for c in &mut self.channels {
+            if c.tone.abs() < 1e-15 {
+                c.tone = 0.0;
+            }
+            c.stage.flush();
         }
     }
 }

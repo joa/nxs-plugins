@@ -89,6 +89,36 @@ test("the transport stopping (reset) and starting again plays on cleanly", async
   assert.ok(peak(l) > 0.01 && peak(l) < 4)
 })
 
+test("the block size doesn't change the sound, even while params glide", async () => {
+  // The control grid (Tone's corners, the level match, the splits) counts samples
+  // through block boundaries, so random blocks play bit for bit like blocks of 128.
+  // Params move at the same samples in both (between render calls): splits, types,
+  // drives and tones, so every glide and type crossfade runs.
+  const script = async (blockSize) => {
+    const plugin = await loadPlugin(fmx, { sampleRate: RATE, blockSize })
+    const left = noise(RATE / 2, 3)
+    const right = noise(RATE / 2, 4)
+    const out = []
+    const render = () => out.push(...plugin.render(left.length, left, right))
+    plugin.play(0)
+    render()
+    for (const [name, value] of [["Low Split", 400], ["High Split", 6000], ["Low Type", 4], ["Mid Type", 3], ["Mid Drive", 40], ["High Tone", 60], ["Mix", 0.7]]) {
+      plugin.set(idOf(name), value)
+    }
+    render()
+    for (const p of manifest.params) plugin.set(p.id, p.default)
+    render()
+    return out
+  }
+  const fixed = await script(128)
+  for (const blockSize of [null, 1, 100]) {
+    const other = await script(blockSize)
+    let worst = 0
+    fixed.forEach((channel, c) => channel.forEach((v, i) => (worst = Math.max(worst, Math.abs(v - other[c][i])))))
+    assert.equal(worst, 0, `block size ${blockSize ?? "random"}: differs by up to ${worst}`)
+  }
+})
+
 test("bypassed, it plays the input delayed by the latency, exactly", async () => {
   const LATENCY = 46 // docs/cat-a-pult.md: halfbands 38.5 + a stage 7.5
   const plugin = await loadPlugin(fmx, { sampleRate: RATE, values: { [idOf("Bypass")]: 1, [idOf("Low Drive")]: 48 } })
