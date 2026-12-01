@@ -535,7 +535,7 @@ now 30 units/s:
   sounding voice, which draws the arc on the Cutoff knob.
 - **Planet glow:** the fourth float per planet is 1 − e^(−Σ closeness × level) over
   every sounding particle, and 0 in silence.
-- **Presets:** 25 (13, then 12 more after review, mostly pads and basses), each the
+- **Presets:** 33 (13, then 12 more after review, mostly pads and basses, then 8 more pads), each the
   defaults plus its values; the first is the defaults
   themselves (First Orbit).
   - `tests/renders.rs` plays them all on one score and requires every pair to differ
