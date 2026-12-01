@@ -354,12 +354,23 @@
       const TOP = 6
       const toDb = (a) => (a > 0 ? 20 * Math.log10(a) : -Infinity)
       const place = (a) => Math.min(1, Math.max(0, (toDb(a) - FLOOR) / (TOP - FLOOR)))
+      // A well's size, kept from a ResizeObserver: reading it while drawing would lay
+      // the page out again on every buffer.
+      const sizeOf = (well) => {
+        const size = { width: well.clientWidth, height: well.clientHeight }
+        new ResizeObserver(() => {
+          size.width = well.clientWidth
+          size.height = well.clientHeight
+        }).observe(well)
+        return size
+      }
       const ioMeter = (id) => {
         const root = document.getElementById(id)
         const fill = root.querySelector(".fill")
         const hold = root.querySelector(".hold")
         const text = root.querySelector(".meter-text")
-        const height = () => root.querySelector(".well").clientHeight
+        const size = sizeOf(root.querySelector(".well"))
+        const height = () => size.height
         return (peak, level) => {
           fill.style.transform = `scaleY(${place(level)})`
           hold.style.transform = `translateY(${-place(peak) * (height() - 2)}px)`
@@ -373,7 +384,8 @@
       const bandMeters = [...document.querySelectorAll(".band-meter")].map((root) => {
         const fill = root.querySelector(".fill")
         const hold = root.querySelector(".hold")
-        const width = () => root.querySelector(".well").clientWidth
+        const size = sizeOf(root.querySelector(".well"))
+        const width = () => size.width
         return (peak, level) => {
           fill.style.transform = `scaleX(${place(level)})`
           hold.style.transform = `translateX(${place(peak) * (width() - 2)}px)`
@@ -382,13 +394,17 @@
       let lastMeters = []
       let lastRings = null
       let head = -1
-      NXS.onBuffer("meters", (m) => {
-        if (m.length === lastMeters.length && m.every((v, i) => v === lastMeters[i])) return
-        lastMeters = Array.from(m)
+      const drawMeters = () => {
+        const m = lastMeters
         inMeter(m[0], m[1])
         outMeter(m[2], m[3])
         bandMeters.forEach((set, b) => set(m[4 + 2 * b], m[5 + 2 * b]))
         matchText.textContent = `${m[11] >= 0 ? "+" : "−"}${Math.abs(m[11]).toFixed(1)} dB`
+      }
+      NXS.onBuffer("meters", (m) => {
+        if (m.length === lastMeters.length && m.every((v, i) => v === lastMeters[i])) return
+        lastMeters = Array.from(m)
+        NXS.frame(drawMeters)
         if (m[10] !== head) {
           observeHead(m[10])
           animate()
@@ -472,7 +488,9 @@
       }
 
       function frame(now) {
-        const since = now - arrived
+        // A frame's timestamp is when the frame began, which can be just before the
+        // newest buffer came in.
+        const since = Math.max(0, now - arrived)
         const live = since < 250
         // Never predict further than one buffer's worth past what arrived.
         const ahead = Math.min(since, 60)
@@ -529,7 +547,7 @@
         if (lastRings && lastRings.length === data.length && lastRings.every((v, i) => v === data[i])) return
         lastRings = Array.from(data)
         arrived = performance.now()
-        draw(lastRings)
+        // The frame loop draws them (from where they arrived), so no draw here.
         animate()
       })
     </script>
