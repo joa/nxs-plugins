@@ -1,0 +1,122 @@
+// End-to-end tests of the packed dist/astrocat.fmx (the real wasm), run by `make test`.
+// The sound itself is proved natively in tests/*.rs; here: the host contract, the
+// buffers in silence, and the worst-case CPU budget (design §4).
+
+import assert from "node:assert/strict"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { test } from "node:test"
+import { fileURLToPath } from "node:url"
+import { gunzipSync } from "node:zlib"
+
+import { cpuLimit, loadPlugin, peak, reportCpu } from "../../scripts/harness.mjs"
+
+const fmx = fileURLToPath(new URL("../../dist/astrocat.fmx", import.meta.url))
+const RATE = 48000
+const file = JSON.parse(readFileSync(fmx, "utf8"))
+const params = JSON.parse(file.metadata).params
+const id = (name) => {
+  const p = params.find((p) => p.name === name)
+  if (!p) throw new Error(`no param ${name}`)
+  return p.id
+}
+/** Plain values by param name → by id. */
+const byId = (named) => Object.fromEntries(Object.entries(named).map(([n, v]) => [id(n), v]))
+
+test("a note sounds, in stereo, and releases to silence", async () => {
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, values: byId({ Release: 0.2 }) })
+  assert.ok(plugin.instrument)
+  plugin.noteOn(60, 100)
+  const [l, r] = plugin.render(RATE)
+  assert.ok(peak(l) > 0.01 && peak(r) > 0.01, "silent")
+  assert.notDeepEqual(l, r, "the particles are panned")
+  plugin.noteOff(60)
+  const [tail] = plugin.render(RATE)
+  assert.equal(peak(tail.subarray(RATE / 2)), 0)
+})
+
+test("in silence every buffer is all zeros and stays put", async () => {
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE })
+  plugin.noteOn(60, 100)
+  plugin.render(RATE / 2)
+  plugin.reset()
+  plugin.render(4096)
+  const names = [...plugin.exposed.keys()]
+  assert.deepEqual(names.sort(), ["env-22", "particles"])
+  const before = names.map((n) => [...plugin.buffer(n)])
+  for (const b of before) assert.ok(b.every((x) => x === 0), "not zero in silence")
+  plugin.render(RATE)
+  assert.deepEqual(names.map((n) => [...plugin.buffer(n)]), before)
+  const floats = names.reduce((sum, n) => sum + plugin.exposed.get(n).floatCount, 0)
+  assert.ok(floats <= 2048, `${floats} floats exposed`)
+})
+
+// ── CPU ───────────────────────────────────────────────────────────────────────────
+
+/** The heaviest the plugin gets: every voice full, every planet active and pulling,
+ *  Doppler and Grit on. */
+const WORST = {
+  Mode: 1, Rate: 64, Life: 20, Contour: 1, Speed: 1.2, Gravity: 0.8, Spin: 0.9, Radius: 0.5,
+  Doppler: 1, Space: 1, "Wave Min": 0, "Wave Max": 1, "Pitch Spread": 24, Sustain: 1, Attack: 0.001,
+  ...Object.fromEntries([1, 2, 3, 4, 5].flatMap((p) => [
+    [`P${p} Type`, [6, 2, 3, 4, 5][p - 1]], [`P${p} Pull`, 0.3], [`P${p} Reach`, 1.5],
+    [`P${p} Far`, 0.2], [`P${p} Near`, 0.8],
+  ])),
+}
+
+/** A bare instance, as Cathulhu's test does: no harness bookkeeping in the timing. */
+async function rig(named) {
+  const { instance } = await WebAssembly.instantiate(gunzipSync(Buffer.from(file.wasm, "base64")), {
+    env: { abort: () => { throw new Error("abort") }, hostExposeBuffer: () => 1, getStateString: () => -1, getStateInt: (a, b, d) => d },
+  })
+  const dsp = instance.exports
+  const view = new DataView(dsp.memory.buffer)
+  for (const p of params) {
+    const address = p.id < 64 ? 65536 + 4 * p.id : 69632 + 4 * (p.id - 64)
+    view.setFloat32(address, named[p.name] ?? p.default, true)
+  }
+  view.setFloat64(66048, 120, true)
+  view.setFloat64(66072, RATE / 2, true)
+  dsp.init(RATE)
+  const page = dsp.memory.grow(1) * 65536
+  return { dsp, buffers: [0, 1, 2, 3].map((i) => page + i * 16384) }
+}
+
+function cpuPercent({ dsp, buffers }, block, seconds) {
+  const blocks = Math.ceil((seconds * RATE) / block)
+  const start = performance.now()
+  for (let i = 0; i < blocks; i++) dsp.process(...buffers, block)
+  return ((performance.now() - start) / 1000 / ((blocks * block) / RATE)) * 100
+}
+
+// Budgets (design §4): 8 voices × 48 particles, all sounding.
+const CEILING = { 1: 25, 128: 15, 4096: 15 }
+
+test("CPU: the worst case (384 particles, 5 planets) stays under 15 % (block 128 and up) and 25 % (block 1)", async () => {
+  const title = "Astrocat CPU (wasm in Node V8, % of real time at 48 kHz), 8 voices × 48 particles, 5 planets"
+  const lines = []
+  const failures = []
+  for (const block of [1, 128, 4096]) {
+    const r = await rig(WORST)
+    for (let k = 0; k < 8; k++) r.dsp.noteOn(48 + 5 * k, 100)
+    cpuPercent(r, 128, 1.5) // fill every voice (64 births a second for 0.75 s) and warm the JIT
+    const measured = Math.min(...[0, 1, 2].map(() => cpuPercent(r, block, 1.0)))
+    const limit = cpuLimit(CEILING[block])
+    lines.push(`  block ${block}: ${measured.toFixed(2)} % (ceiling ${CEILING[block]} %, limit here ${limit} %)`)
+    if (!(measured < limit)) failures.push(`block ${block}: ${measured.toFixed(2)} %`)
+  }
+  reportCpu(title, lines)
+  const dir = fileURLToPath(new URL("../../target/budgets/", import.meta.url))
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(`${dir}astrocat-cpu.txt`, [title, ...lines].join("\n") + "\n")
+  assert.deepEqual(failures, [])
+})
+
+test("the worst case really is full: every voice sounds 48 particles", async () => {
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, values: byId(WORST), blockSize: 128 })
+  for (let k = 0; k < 8; k++) plugin.noteOn(48 + 5 * k, 100)
+  plugin.render(RATE * 1.5)
+  const particles = plugin.buffer("particles")
+  let shown = 0
+  for (let i = 3; i < particles.length; i += 4) if (particles[i] !== 0) shown++
+  assert.equal(shown, 384)
+})

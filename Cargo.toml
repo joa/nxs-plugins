@@ -45,3 +45,5 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.nxs-cathulhu]
 opt-level = 3
+[profile.dev.package.nxs-astrocat]
+opt-level = 3

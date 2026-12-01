@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=800, height=600" />
+    <title>Astrocat</title>
+    <!-- @nxs-kit -->
+  </head>
+  <body>
+    <main class="nxs-plugin">
+      <header class="nxs-header">
+        <!-- Logo: replace with the plugin's own mark (inline SVG, theme colours). -->
+        <svg class="nxs-logo" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="44" fill="var(--nxs-surface-raised)" stroke="var(--nxs-accent)" stroke-width="5" />
+        </svg>
+        <h1 class="nxs-title" data-nxs-text="name"></h1>
+      </header>
+
+      <section class="nxs-row" style="flex: 1; align-items: center">
+        <div data-nxs-knob="0"></div>
+      </section>
+    </main>
+
+    <script>
+      NXS.mount()
+    </script>
+  </body>
+</html>
