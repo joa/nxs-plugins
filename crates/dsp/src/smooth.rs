@@ -42,13 +42,27 @@ impl Smoothed {
 
     /// Moves one sample towards the target and returns the new value.
     pub fn tick(&mut self) -> f32 {
-        self.value += (self.target - self.value) * self.coefficient;
+        let next = self.value + (self.target - self.value) * self.coefficient;
         // A one-pole only ever approaches its target. Snap once we're inaudibly close,
-        // so the value settles exactly and never drifts into slow denormal numbers.
-        if (self.target - self.value).abs() < 1e-6 {
-            self.value = self.target;
-        }
+        // so the value settles exactly and never drifts into slow denormal numbers. In
+        // f32 a slow glide also stalls short of it, once a step rounds to nothing (a
+        // 20 ms glide at 48 kHz stops about 3e-5 short of 1): land then too.
+        self.value = if next == self.value || (self.target - next).abs() < 1e-6 {
+            self.target
+        } else {
+            next
+        };
         self.value
+    }
+
+    /// Jumps to the target, as a fresh instance starts. For `reset()`: the next play
+    /// must not hear the end of a glide from before the stop.
+    pub fn settle(&mut self) {
+        self.value = self.target;
+    }
+
+    pub fn target(&self) -> f32 {
+        self.target
     }
 
     pub fn value(&self) -> f32 {
@@ -70,6 +84,16 @@ mod tests {
             smoothed.tick();
         }
         assert!((smoothed.value() - 1.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn lands_exactly_on_a_target_it_would_stall_short_of() {
+        let mut smoothed = Smoothed::new(0.0, 0.02, 48000.0);
+        smoothed.set_target(1.0);
+        for _ in 0..48000 {
+            smoothed.tick();
+        }
+        assert_eq!(smoothed.value(), 1.0);
     }
 
     #[test]
