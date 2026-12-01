@@ -32,6 +32,13 @@ impl Plugin for {{Type}} {
             audio.out_right[i] = audio.in_right[i] * gain;
         }
     }
+
+    /// Called when the transport stops and around offline renders. Everything that
+    /// shapes the output goes back to what `new()` builds, so the next play sounds like
+    /// a fresh instance (and like a render): here, no glide left over from before.
+    fn reset(&mut self) {
+        self.gain.settle();
+    }
 }
 
 nxs::export_effect!({{Type}});
