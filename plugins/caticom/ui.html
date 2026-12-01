@@ -490,7 +490,9 @@
           row.append(pill)
           return pill
         })
-        param.onChange((p) => pills.forEach((pill, bit) => pill.setAttribute("aria-pressed", String((Math.round(p.plain) >> bit) & 1 ? true : false))))
+        const draw = () => pills.forEach((pill, bit) => pill.setAttribute("aria-pressed", String((Math.round(param.plain) >> bit) & 1 ? true : false)))
+        draw()
+        param.onChange(() => NXS.frame(draw))
       }
 
       // ---------- Presets ----------
@@ -531,23 +533,34 @@
 
       // ---------- Live views ----------
       // Redrawn only when a buffer value changes; the DSP holds them at zero in silence.
+      // Buffers are kept as they arrive and drawn once per frame, against what is shown.
       const leds = [...document.querySelectorAll(".led")]
-      let lastChip = []
-      NXS.onBuffer("chip", (chip) => {
+      let chip = []
+      let shownChip = []
+      const drawChip = () => {
         leds.forEach((led, i) => {
-          if (chip[i] === lastChip[i]) return
+          if (chip[i] === shownChip[i]) return
           led.style.setProperty("--level", (chip[i] / 15).toFixed(3))
         })
-        lastChip = chip
+        shownChip = chip
+      }
+      NXS.onBuffer("chip", (data) => {
+        chip = data
+        NXS.frame(drawChip)
       })
       const dbScale = (amplitude, floor) => (amplitude <= 0 ? 0 : Math.min(1, Math.max(0, (20 * Math.log10(amplitude) - floor) / -floor)))
       const bars = [document.getElementById("peak-l"), document.getElementById("peak-r")]
-      let lastPeaks = []
-      NXS.onBuffer("peaks", (peaks) => {
+      let peaks = []
+      let shownPeaks = []
+      const drawPeaks = () => {
         peaks.forEach((p, i) => {
-          if (p !== lastPeaks[i]) bars[i].style.transform = `scaleY(${dbScale(p, -60).toFixed(3)})`
+          if (p !== shownPeaks[i]) bars[i].style.transform = `scaleY(${dbScale(p, -60).toFixed(3)})`
         })
-        lastPeaks = peaks
+        shownPeaks = peaks
+      }
+      NXS.onBuffer("peaks", (data) => {
+        peaks = data
+        NXS.frame(drawPeaks)
       })
     </script>
   </body>
