@@ -234,6 +234,15 @@ and Near 0 % is a spotlight: silence everywhere except near it.
 | Detune | each particle its own random share of ±50 cents | add |
 | Grit | noise on the amplitude (airy, rough) | add, clamp 0…1 |
 | Black Hole | like Tune (a red shift, usually down), and it ends particles that cross its horizon | add |
+| Cutoff | the voice's filter cutoff, ±4 octaves (added after review) | add, then averaged over the voice's particles, weighted by level |
+| Resonance | the voice's filter resonance, ±1 (added after review) | add, then averaged likewise |
+
+The filter belongs to the voice, not to a particle, so the Cutoff and Resonance planets
+act on the level-weighted average of what they ask of each of the voice's particles,
+updated every control step and ramped per sample. With nothing sounding, the filter
+keeps its last value. Tested: a Cutoff planet at −50 % takes 14 dB off the energy above
+400 Hz of a C3 square through a 1 kHz low-pass (budget 6 dB), and a Resonance planet
+puts the spectrum's peak at 916 Hz (cutoff 1 kHz).
 
 **Your list, and my verdicts:**
 - **Amplitude** → Level. Kept.
@@ -526,7 +535,8 @@ now 30 units/s:
   sounding voice, which draws the arc on the Cutoff knob.
 - **Planet glow:** the fourth float per planet is 1 − e^(−Σ closeness × level) over
   every sounding particle, and 0 in silence.
-- **Presets:** 13, each the defaults plus its values; the first is the defaults
+- **Presets:** 25 (13, then 12 more after review, mostly pads and basses), each the
+  defaults plus its values; the first is the defaults
   themselves (First Orbit).
   - `tests/renders.rs` plays them all on one score and requires every pair to differ
     on at least one axis: centroid by ×1.15, density by ×1.3, width by 2 dB or motion
@@ -565,8 +575,8 @@ now 30 units/s:
   - The emitter and its launch shell.
   - Bloom: a quarter-size copy, blurred four times, added back.
 - **Fallback:** if the host gives no WebGL2, the same scene draws in 2D, without bloom.
-- **The cat** floats beside the galaxy: an SVG in a space suit with star-glazed eyes,
-  one paw raised at the sky.
+- **No cat in the sky** (removed at review: it didn't look good). The cat lives in the
+  icon, which is also the header logo.
 
 **Placing a planet:** drag it and it slides in its orbital plane (the mouse ray is cut
 with the plane at its height). Shift-drag lifts it. An orbiting planet keeps the turn it

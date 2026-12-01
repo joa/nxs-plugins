@@ -134,7 +134,7 @@ impl Plugin for Astrocat {
                 EnvelopeView::new(FILTER, VOICES),
             ],
             lfo_view: LfoView::new(LFO_PARAMS, VOICES),
-            modulation: SharedBuffer::expose("modulation", 2).0,
+            modulation: SharedBuffer::expose("modulation", 4).0,
             stopped_samples: 0,
             next_quarters: 0.0,
             guarded: 0,
@@ -448,7 +448,7 @@ impl Astrocat {
             let shine = if g > 0.0 { 1.0 - fast::exp(-g) } else { 0.0 };
             out.copy_from_slice(&[p.x, p.y, p.z, shine]);
         }
-        // The cutoff knob's arc follows the newest sounding voice.
+        // The cutoff and resonance knobs' arcs follow the newest sounding voice.
         let newest = self
             .voices
             .iter()
@@ -459,10 +459,11 @@ impl Astrocat {
             Some(v) if v.cutoff_now > 0.0 => {
                 m[0] = params::CUTOFF as f32;
                 m[1] = v.cutoff_now;
+                m[2] = params::RESONANCE as f32;
+                m[3] = v.resonance_now;
             }
             _ => {
-                m[0] = -1.0;
-                m[1] = 0.0;
+                m.copy_from_slice(&[-1.0, 0.0, -1.0, 0.0]);
             }
         }
     }

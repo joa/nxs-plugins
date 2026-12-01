@@ -139,6 +139,9 @@ pub struct Cloud {
     /// How much each planet bent this voice's sound in the last step: the sum over
     /// its particles of closeness × level. Zero in silence.
     pub glow: [f32; PLANETS],
+    /// What the Cutoff and Resonance planets ask of this voice's filter: the average
+    /// over its particles, weighted by their level (octaves, resonance added).
+    pub filter: (f32, f32),
 }
 
 impl Cloud {
@@ -154,6 +157,7 @@ impl Cloud {
             steps: 0,
             gated: false,
             glow: [0.0; PLANETS],
+            filter: (0.0, 0.0),
         }
     }
 
@@ -241,6 +245,7 @@ impl Cloud {
         };
         let cloud = CLOUD_LEVEL / expected.max(1.0).sqrt();
         self.glow = [0.0; PLANETS];
+        let (mut octaves, mut resonance, mut weight) = (0.0_f32, 0.0_f32, 0.0_f32);
         let dt = ctx.dt;
         for slot in 0..PARTICLES {
             let p = &mut self.particles[slot];
@@ -301,10 +306,17 @@ impl Cloud {
             for (g, near) in self.glow.iter_mut().zip(mods.near) {
                 *g += near * p.shown;
             }
+            octaves += mods.cutoff * p.shown;
+            resonance += mods.resonance * p.shown;
+            weight += p.shown;
             if p.age <= dt * 1.5 {
                 self.bank.prime(slot, target);
             }
             self.bank.set(slot, target);
+        }
+        // With nothing sounding, the filter keeps what it had (no jump at a gap).
+        if weight > 1e-6 {
+            self.filter = (octaves / weight, resonance / weight);
         }
         self.bank.begin_chunk();
     }

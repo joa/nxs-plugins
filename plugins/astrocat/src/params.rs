@@ -117,8 +117,17 @@ pub struct Filter {
 impl Filter {
     /// Where the cutoff is, Hz, for a filter envelope level (0..1), an LFO output
     /// (−1..1, after its polarity and fade-in) and a key. Within 20 Hz … 0.45 fs.
-    pub fn cutoff_hz(&self, envelope: f32, lfo: f32, key: u8, sample_rate: f32) -> f32 {
-        let octaves = self.envelope_octaves * envelope
+    /// `planets` is the octaves the Cutoff planets add for this voice.
+    pub fn cutoff_hz(
+        &self,
+        envelope: f32,
+        lfo: f32,
+        key: u8,
+        planets: f32,
+        sample_rate: f32,
+    ) -> f32 {
+        let octaves = planets
+            + self.envelope_octaves * envelope
             + self.lfo_octaves * lfo
             + self.key_track * (key as f32 - 60.0) / 12.0;
         (self.cutoff * crate::fast::exp2(octaves.clamp(-20.0, 20.0)))
@@ -126,8 +135,14 @@ impl Filter {
     }
 
     /// The SVF's damping: 2 (no peak) down to 0.04 (Q 25, close to ringing).
-    pub fn damping(&self) -> f32 {
-        2.0 * (1.0 - 0.98 * self.resonance)
+    /// `planets` is the resonance the Resonance planets add for this voice.
+    pub fn damping(&self, planets: f32) -> f32 {
+        2.0 * (1.0 - 0.98 * self.resonance_with(planets))
+    }
+
+    /// Resonance (0..1) with what the planets add.
+    pub fn resonance_with(&self, planets: f32) -> f32 {
+        (self.resonance + planets).clamp(0.0, 1.0)
     }
 
     /// Gain into the tanh (0 … +24 dB), and back out at half that in dB, so Drive
