@@ -55,6 +55,13 @@ pub struct Lane {
     /// Output weights per mode.
     left: F4,
     right: F4,
+    /// A glide of the output weights: per-sample steps, the weights it lands on, and
+    /// samples left (0: none).
+    step_left: F4,
+    step_right: F4,
+    to_left: F4,
+    to_right: F4,
+    glide: u32,
 }
 
 impl Lane {
@@ -67,6 +74,15 @@ impl Lane {
         self.im = im;
         *out_left = *out_left + self.left * im;
         *out_right = *out_right + self.right * im;
+        if self.glide > 0 {
+            self.glide -= 1;
+            if self.glide == 0 {
+                (self.left, self.right) = (self.to_left, self.to_right);
+            } else {
+                self.left = self.left + self.step_left;
+                self.right = self.right + self.step_right;
+            }
+        }
     }
 
     /// Each mode's energy, |z|².
@@ -140,10 +156,25 @@ impl ModalBank {
         set(&mut self.lanes[mode / LANE].input, mode % LANE, gain);
     }
 
+    /// Sets a mode's output weights at once (for a silent mode: a ringing one would
+    /// step in level, which clicks; glide it with [`ModalBank::glide_outputs`]).
     pub fn set_output(&mut self, mode: usize, left: f32, right: f32) {
         let lane = &mut self.lanes[mode / LANE];
         set(&mut lane.left, mode % LANE, left);
         set(&mut lane.right, mode % LANE, right);
+        lane.glide = 0;
+    }
+
+    /// Glides all four output weights of `lane` to (`left`, `right`) in a straight
+    /// line over `samples` samples, one small step per sample.
+    pub fn glide_outputs(&mut self, lane: usize, left: f32, right: f32, samples: u32) {
+        let l = &mut self.lanes[lane];
+        let n = samples.max(1);
+        let (to_l, to_r) = (F4::splat(left), F4::splat(right));
+        l.step_left = (to_l - l.left) * F4::splat(1.0 / n as f32);
+        l.step_right = (to_r - l.right) * F4::splat(1.0 / n as f32);
+        (l.to_left, l.to_right) = (to_l, to_r);
+        l.glide = n;
     }
 
     /// Runs `lanes` for one sample, each lane fed `input[lane]`. Returns the summed
@@ -164,6 +195,8 @@ impl ModalBank {
         let f = self.lanes[from];
         let t = &mut self.lanes[to];
         (t.a, t.b, t.input, t.left, t.right) = (f.a, f.b, f.input, f.left, f.right);
+        (t.step_left, t.step_right, t.to_left, t.to_right, t.glide) =
+            (f.step_left, f.step_right, f.to_left, f.to_right, f.glide);
     }
 
     /// Scales the state of `lanes` by `factor` (a fade: 0 silences them at once).
@@ -285,6 +318,24 @@ mod tests {
             }
             assert!((energy - 1.0).abs() < 0.01, "T60 {t60}: energy {energy}");
         }
+    }
+
+    #[test]
+    fn outputs_glide_in_a_straight_line_and_land_exactly() {
+        let mut bank = one_mode(1000.0, 100.0);
+        bank.set_output(1, 0.0, 0.0);
+        bank.tick(0..1, &[1.0]);
+        bank.glide_outputs(0, 0.0, 0.5, 100);
+        let mut last = 1.0f32;
+        for _ in 0..99 {
+            bank.tick(0..1, &[0.0]);
+            let l = bank.lane(0).left.to_array()[0];
+            assert!(l < last && l > 0.0, "{l}");
+            last = l;
+        }
+        bank.tick(0..1, &[0.0]);
+        assert_eq!(bank.lane(0).left.to_array()[0], 0.0);
+        assert_eq!(bank.lane(0).right.to_array()[0], 0.5);
     }
 
     #[test]

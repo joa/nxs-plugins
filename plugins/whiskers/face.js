@@ -229,8 +229,20 @@ const Face = (() => {
       ctx.fillText(name, a.x1 + (a.x1 < W / 2 ? -10 : 10), a.y1)
     }
 
+    // Modes keep changing far below what a whisker shows (−90 dB) until the DSP
+    // silences them at −140 dB: those buffers would redraw the same still picture for
+    // seconds. Draw only if something shows, or the notes changed, or it just went still.
+    let stillKeys = null
     NXS.onBuffer("whiskers", (buffer) => {
       data = Float32Array.from(buffer)
+      let keys = ""
+      let shows = false
+      for (let w = 0; w < MAX; w++) {
+        keys += data[w * STRIDE] + ","
+        for (let k = 1; k < STRIDE; k++) if (loudness(data[w * STRIDE + k]) > 0) shows = true
+      }
+      if (!shows && keys === stillKeys) return
+      stillKeys = shows ? null : keys
       NXS.frame(draw)
     })
 

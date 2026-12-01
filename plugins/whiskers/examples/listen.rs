@@ -79,47 +79,39 @@ fn main() {
             let audible = c.hits.iter().filter(|h| h.0 >= 6.0).count();
             let changes = c.hits.windows(2).filter(|w| w[0].1 != w[1].1).count();
             println!(
-                "{role:>6} {name:>8} ({preset}): {} hits, contrast {:.1} dB, {:.0} % of hits rise ≥ 6 dB, note changes at {:.0} % of hits, follows the dry r = {:.2}",
+                "{role:>6} {name:>8} ({preset}): {} hits, contrast {:.1} dB, {:.0} % of hits rise ≥ 6 dB, note changes at {:.0} % of hits, halo {:.1} dB",
                 c.hits.len(),
                 c.median_db,
                 100.0 * audible as f64 / c.hits.len().max(1) as f64,
                 100.0 * changes as f64 / (c.hits.len().max(2) - 1) as f64,
-                follows(&mono[4 * 48000..], &wet[4 * 48000..])
+                halo(&mono[4 * 48000..], &wet[4 * 48000..])
             );
         }
     }
 }
 
-/// How closely the wet's level follows the dry's: the correlation of their levels in
-/// dB over 100 ms frames (frames where the dry is within 50 dB of its loudest). A halo
-/// rises and falls with the voice (r near 1); a smear keeps ringing through its gaps
-/// and ignores its shape (r near 0). Identical signals give exactly 1.
-fn follows(dry: &[f32], wet: &[f32]) -> f64 {
+/// The halo measure of `tests/budgets.rs` (sustain_makes_a_halo…) on real audio: the
+/// wet's mean level (dB) in 100 ms frames where the dry is within 20 dB of its
+/// loudest (the voice) minus where it is more than 45 dB under (the gaps). A halo is
+/// far apart; a smear rings on through the gaps.
+fn halo(dry: &[f32], wet: &[f32]) -> f64 {
     let level = |x: &[f32]| -> Vec<f64> {
         x.chunks(4800)
-            .map(|c| {
-                10.0 * (c.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / c.len() as f64 + 1e-12)
-                    .log10()
-            })
+            .map(|c| c.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / c.len() as f64)
             .collect()
     };
     let (d, w) = (level(dry), level(wet));
-    let top = d.iter().cloned().fold(f64::MIN, f64::max);
-    let pairs: Vec<(f64, f64)> = d
-        .iter()
-        .zip(&w)
-        .filter(|(a, _)| **a > top - 50.0)
-        .map(|(a, b)| (*a, *b))
-        .collect();
-    let n = pairs.len() as f64;
-    let (ma, mb) = (
-        pairs.iter().map(|p| p.0).sum::<f64>() / n,
-        pairs.iter().map(|p| p.1).sum::<f64>() / n,
-    );
-    let cov: f64 = pairs.iter().map(|p| (p.0 - ma) * (p.1 - mb)).sum();
-    let va: f64 = pairs.iter().map(|p| (p.0 - ma).powi(2)).sum();
-    let vb: f64 = pairs.iter().map(|p| (p.1 - mb).powi(2)).sum();
-    cov / (va * vb).sqrt()
+    let top = d.iter().cloned().fold(0.0, f64::max);
+    let mean_db = |keep: &dyn Fn(f64) -> bool| {
+        let v: Vec<f64> = d
+            .iter()
+            .zip(&w)
+            .filter(|(a, _)| keep(**a))
+            .map(|(_, b)| *b)
+            .collect();
+        10.0 * (v.iter().sum::<f64>() / v.len().max(1) as f64 + 1e-20).log10()
+    };
+    mean_db(&|a| a > top * 0.01) - mean_db(&|a| a < top * 3.2e-5)
 }
 
 /// A preset's values over the defaults.

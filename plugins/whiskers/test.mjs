@@ -25,8 +25,9 @@ const choice = (name, label) => manifest.params.find((p) => p.name === name).cho
 /**
  * CPU budget, set before measuring, as a share of real time at 48 kHz for the wasm in
  * Node's V8, for the worst case: eight Metal whiskers (ten modes each) all plucked at
- * once on every hit (Pattern Chord) of a dense loop, Sustain 100 %, Decay 8 s, so all
- * 16 slots (160 modes) ring. An effect sits on many tracks: 5 % at block size 4096 and
+ * once on every hit (Pattern Chord, Routing All) of a dense loop, Sustain 100 %, Decay
+ * 8 s, so all 16 slots (160 modes) ring: eight plucked, eight choking. The test
+ * checks that they do (status[5], slots ringing). An effect sits on many tracks: 5 % at block size 4096 and
  * 9 % at block size 1 (Cat-a-pult has 7 / 12 %).
  */
 const BUDGET = { 4096: 5, 1: 9 }
@@ -217,6 +218,39 @@ async function bareInstance(values) {
   return { dsp, write, initMs, buffers: [0, 1, 2, 3].map((i) => page + i * 16384) }
 }
 
+test("with Exciter on Sidechain, kicks on the sidechain pluck the whiskers", async () => {
+  // The harness has no sidechain, so this writes the host's sidechain region and
+  // flag itself (contract §3: 98304 left, 114688 right, 131072 the flag).
+  const run = async (flag) => {
+    const plugin = await bareInstance({ [idOf("Exciter")]: choice("Exciter", "Sidechain"), [idOf("Mix")]: 1 })
+    const { dsp, write, buffers } = plugin
+    let most = 0
+    for (let blk = 0; blk < 375; blk++) {
+      write()
+      const view = new DataView(dsp.memory.buffer)
+      view.setInt32(131072, flag, true)
+      const mem = new Float32Array(dsp.memory.buffer)
+      for (let i = 0; i < 128; i++) {
+        const t = ((blk * 128 + i) % 24000) / RATE
+        const kick = 0.5 * Math.sin(2 * Math.PI * (50 * t + (60 * (1 - Math.exp(-t * 30))) / 30)) * Math.exp(-t * 9)
+        mem[98304 / 4 + i] = kick
+        mem[114688 / 4 + i] = kick
+        mem[buffers[0] / 4 + i] = 0
+        mem[buffers[1] / 4 + i] = 0
+      }
+      dsp.process(...buffers, 128)
+      const out = new Float32Array(dsp.memory.buffer)
+      for (let i = 0; i < 128; i++) most = Math.max(most, Math.abs(out[buffers[2] / 4 + i]))
+    }
+    return most
+  }
+  const connected = await run(1)
+  const unplugged = await run(0)
+  assert.ok(connected > 0.1, `connected: wet peak ${connected}`)
+  // Unplugged it falls back to the main input, which is silent here.
+  assert.ok(unplugged < 0.01, `unplugged: wet peak ${unplugged}`)
+})
+
 /** CPU over `seconds` of a dense loop that runs on through the blocks. */
 function cpuPercent({ dsp, write, buffers }, block, seconds, input, at) {
   const blocks = Math.ceil((seconds * RATE) / block)
@@ -234,6 +268,27 @@ function cpuPercent({ dsp, write, buffers }, block, seconds, input, at) {
   return ((performance.now() - start) / 1000 / ((blocks * block) / RATE)) * 100
 }
 
+test("the CPU worst case really rings every slot", async () => {
+  const plugin = await loadPlugin(fmx, {
+    sampleRate: RATE,
+    values: {
+      [idOf("Material")]: choice("Material", "Metal"),
+      [idOf("Whiskers")]: 8,
+      [idOf("Pattern")]: choice("Pattern", "Chord"),
+      [idOf("Sustain")]: 100,
+      [idOf("Decay")]: 8,
+      [idOf("Routing")]: choice("Routing", "All"),
+    },
+  })
+  const x = hats(RATE * 2, 1500)
+  let most = 0
+  for (let k = 0; k < 40; k++) {
+    plugin.render(2400, x.subarray(k * 2400, k * 2400 + 2400))
+    most = Math.max(most, plugin.buffer("status")[5])
+  }
+  assert.equal(most, 16)
+})
+
 test("CPU and init time stay within budget", async () => {
   const worstCase = {
     [idOf("Material")]: choice("Material", "Metal"),
@@ -242,6 +297,7 @@ test("CPU and init time stay within budget", async () => {
     [idOf("Sustain")]: 100,
     [idOf("Decay")]: 8,
     [idOf("Mix")]: 1,
+    [idOf("Routing")]: choice("Routing", "All"),
   }
   const cases = [
     ["defaults", {}],

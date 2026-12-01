@@ -22,7 +22,7 @@
 //!   let notes that left the chord ring out at their own pitch, and let a re-plucked
 //!   note's old ringing fade while a fresh slot takes the pluck (the choke). A chord
 //!   change reuses a slot that already rings the same note, then a silent one, and
-//!   only then fades out the quietest ringing one (3 ms) before retuning it.
+//!   only then fades out the quietest ringing one (8 ms) before retuning it.
 //! - **Control rate.** Every [`CHUNK`] samples, counted through block boundaries:
 //!   slots, energies, the per-whisker limit and the loudness trim.
 //! - **Latency**: none for the dry. A pluck lands 1 ms after its hit is detected,
@@ -83,6 +83,8 @@ pub const MAX_T60: f32 = 30.0;
 /// a fresh slot takes the pluck (see `Whiskers::strike`): what a plectrum or a
 /// mallet does to a string or bar that still rings.
 pub const CHOKE_SECONDS: f32 = 0.008;
+/// How long a ringing whisker takes to move to a new pan (seconds).
+const PAN_GLIDE_SECONDS: f32 = 0.03;
 /// Plucks of one whisker this close together (seconds) are one pluck: a hit that
 /// several bands see, or a flam.
 const MERGE_SECONDS: f32 = 0.005;
@@ -94,7 +96,7 @@ const FREE_FOR_CHOKE: usize = 2;
 /// signal's (−20 dB).
 const BAND_SHARE: f32 = 0.1;
 /// A stolen slot fades by this time constant before it is retuned (seconds).
-const STEAL_FADE: f32 = 0.003;
+const STEAL_FADE: f32 = 0.008;
 /// A pluck's energy, in seconds of its hit's peak power: a hit at peak level p
 /// rings with the energy of 40 ms of p². Calibrated so the loudness trim settles
 /// near the middle of its range on drum loops, hats and vocals alike (`examples/
@@ -162,6 +164,9 @@ struct Slot {
     weights: [f32; SLOT_MODES],
     /// The slot needs ticking (sounding, or just plucked).
     awake: bool,
+    /// Output gains (left, right) now, and where they glide to.
+    pan: (f32, f32),
+    pan_target: (f32, f32),
 }
 
 impl Default for Slot {
@@ -176,6 +181,8 @@ impl Default for Slot {
             halo: 0.0,
             weights: [0.0; SLOT_MODES],
             awake: false,
+            pan: (0.0, 0.0),
+            pan_target: (0.0, 0.0),
         }
     }
 }
@@ -462,9 +469,12 @@ impl Whiskers {
                     energy += v * self.slots[slot].weights[l * LANE + k];
                 }
             }
-            // A choked slot is done once it is 60 dB under where it started.
-            if self.slots[slot].state == SlotState::Choking && energy < self.slots[slot].choke_floor
-            {
+            // A choked or stolen slot is done once it is 60 dB under where it started.
+            let fading = matches!(
+                self.slots[slot].state,
+                SlotState::Choking | SlotState::Fading(_)
+            );
+            if fading && energy < self.slots[slot].choke_floor {
                 self.bank.scale(lanes, 0.0);
                 energy = 0.0;
             }
@@ -484,6 +494,7 @@ impl Whiskers {
                 }
             }
         }
+        self.glide_pans();
         // Ring-out yields to the choke: keep FREE_FOR_CHOKE slots free for re-plucks
         // by choking the quietest notes that left the chord.
         let free = self
@@ -500,6 +511,26 @@ impl Whiskers {
             self.slots[i].choke_floor = self.slots[i].energy * CHOKED;
         }
         self.update_trim();
+    }
+
+    /// Glides every ringing slot's output gains to its new pan, one small step per
+    /// sample over PAN_GLIDE_SECONDS, so a note that changes rank, or a Width change,
+    /// never steps the level of a ringing mode. Stepped at once that clicked up to 9 dB
+    /// over the steady sound, and stepped every 32 samples, 4 dB.
+    fn glide_pans(&mut self) {
+        let samples = (PAN_GLIDE_SECONDS * self.rate) as u32;
+        for slot in 0..SLOTS {
+            let s = &mut self.slots[slot];
+            if s.pan == s.pan_target {
+                continue;
+            }
+            s.pan = s.pan_target;
+            let pan = s.pan;
+            for l in 0..SLOT_LANES {
+                self.bank
+                    .glide_outputs(slot * SLOT_LANES + l, pan.0, pan.1, samples);
+            }
+        }
     }
 
     /// Gives each wanted note a slot (see the module docs for the order of choice).
@@ -539,6 +570,7 @@ impl Whiskers {
                     .min_by(|&a, &b| self.slots[a].energy.total_cmp(&self.slots[b].energy))
                     .unwrap_or(0);
                 self.slots[i].state = SlotState::Fading(key);
+                self.slots[i].choke_floor = self.slots[i].energy * CHOKED;
                 i
             };
             self.order[rank] = slot;
@@ -575,7 +607,16 @@ impl Whiskers {
         };
         let angle = (x + 1.0) * core::f32::consts::FRAC_PI_4;
         let (left, right) = (angle.cos(), angle.sin());
+        // A note that left the chord keeps its pan. A slot that rings glides to its new
+        // pan (see `glide_pans`); a silent one takes it at once.
         let keep_pan = rank.is_none() && self.slots[slot].state != SlotState::Free;
+        if !keep_pan {
+            self.slots[slot].pan_target = (left, right);
+            if !self.slots[slot].awake {
+                self.slots[slot].pan = (left, right);
+            }
+        }
+        let pan = self.slots[slot].pan;
 
         let mut weights = [0.0f32; SLOT_MODES];
         for m in 0..SLOT_MODES {
@@ -589,9 +630,7 @@ impl Whiskers {
                     let g = modal::unit_energy_gain(r);
                     self.bank.set_pole(mode, (a, b));
                     self.bank.set_input(mode, (amps[m] / norm) as f32 * g);
-                    if !keep_pan {
-                        self.bank.set_output(mode, left, right);
-                    }
+                    self.bank.set_output(mode, pan.0, pan.1);
                     weights[m] = if r > 0.0 {
                         1.0 / (2.0 * (1.0 - r * r)).max(1e-9)
                     } else {
@@ -822,7 +861,7 @@ impl Whiskers {
     }
 
     /// The display: per current note, its key and each mode's amplitude; and the
-    /// status (trim in dB, held hits per band).
+    /// status: trim in dB, held hits per band (low, mid, high, all), slots ringing.
     fn write_display(&mut self, frames: usize) {
         let n = self.notes.len();
         let d = self.display.as_mut_slice();
@@ -848,7 +887,8 @@ impl Whiskers {
             // Held for 150 ms, so the UI (about 30 buffers a second) sees every hit.
             self.hit_hold[b] = (self.hit_hold[b] - self.hold_step * frames as f32).max(0.0);
         }
-        st[5] = n as f32;
+        // How many slots ring (the CPU test checks its worst case really is one).
+        st[5] = self.slots.iter().filter(|s| s.awake).count() as f32;
     }
 
     /// Switches parts of the design on and off, for the design doc's measurements.

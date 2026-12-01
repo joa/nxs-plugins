@@ -25,6 +25,7 @@ you like.
     through every whisker.
   - **Sense** sets how small a hit still plucks.
   - **Sustain** lets held sounds, like a voice or a pad, ring the whiskers softly.
+    Keep Decay short for a glow that follows the voice; a long one hangs on.
   - **Sidechain** lets a second track (your drums) do the plucking while this track
     plays through.
 - **Output:**

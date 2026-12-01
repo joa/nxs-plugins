@@ -334,14 +334,23 @@ fn a_key_detector_names_the_set_key() {
 #[test]
 fn wet_is_loudness_matched_to_dry() {
     const BUDGET_LU: f64 = 2.0;
-    let x = drums(16.0, 0.8);
-    let dry = nxs_analysis::loudness(&x[6 * 48000..], &x[6 * 48000..], 48000.0).integrated;
     let mut lines = vec![format!(
-        "Wet vs dry loudness, drum loop (budget ±{BUDGET_LU} LU; dry {dry:.1} LUFS)"
+        "Wet vs dry loudness, drum loop (budget ±{BUDGET_LU} LU)"
     )];
     let mut worst = 0.0f64;
-    for material in MATERIALS {
-        let mut row = format!("{material:>6}:");
+    // At −2 dBFS and at full scale: the wet's soft limit is absolute (−6 dBFS) while
+    // the trim is relative, so a hot input is where the match could fail.
+    for (material, peak) in MATERIALS
+        .iter()
+        .map(|m| (*m, 0.8f32))
+        .chain(MATERIALS.iter().map(|m| (*m, 1.0f32)))
+    {
+        let x = drums(16.0, peak);
+        let dry = nxs_analysis::loudness(&x[6 * 48000..], &x[6 * 48000..], 48000.0).integrated;
+        let mut row = format!(
+            "{material:>6} at {:+.0} dBFS (dry {dry:.1} LUFS):",
+            20.0 * peak.log10()
+        );
         for decay in [0.3, 1.2, 4.0] {
             let mut rig = Rig::with(&[
                 ("Mix", Value::N(1.0)),
@@ -425,4 +434,132 @@ fn dense_input_is_soft_limited() {
     );
     assert!(ps < 1.0 && pd < 1.0, "{ps} {pd}");
     assert!(growth < 9.0, "{growth}");
+}
+
+/// Notes that stay while their rank (and so their pan) changes, and Width and Whiskers
+/// steps, at the longest decay: the outputs of ringing modes move, so this is where a
+/// pan step would click.
+#[test]
+fn rank_and_width_changes_do_not_click() {
+    const BUDGET_DB: f64 = 3.0;
+    let mut lines = vec![format!(
+        "Clicks at rank, Width and Whiskers changes (budget: {BUDGET_DB} dB over the steady sound)"
+    )];
+    let mut worst = f64::MIN;
+    for material in ["String", "Metal"] {
+        let mut rig = Rig::with(&[
+            ("Mix", Value::N(1.0)),
+            ("Material", Value::C(material)),
+            ("Decay", Value::N(8.0)),
+            ("Whiskers", Value::N(6.0)),
+            ("Routing", Value::C("All")),
+            ("Width", Value::N(100.0)),
+            ("Sustain", Value::N(50.0)),
+        ]);
+        let (x, _) = hats(0.0625, 12.0, 0.5, 5);
+        let mut y = Vec::new();
+        // Am7 (A C E G…) and Cmaj7 (C E G B…) share C, E and G, at other ranks; then
+        // Width and Whiskers jump.
+        let steps: [(&str, Value); 8] = [
+            ("Root", Value::N(0.0)),
+            ("Chord", Value::C("Maj7")),
+            ("Root", Value::N(9.0)),
+            ("Chord", Value::C("Min7")),
+            ("Width", Value::N(0.0)),
+            ("Width", Value::N(100.0)),
+            ("Whiskers", Value::N(8.0)),
+            ("Whiskers", Value::N(3.0)),
+        ];
+        // Changes fall between hats (31 ms after one, 31 ms before the next), so a
+        // switch window holds only what the change itself does, not a pluck.
+        const OFF: usize = 1500;
+        y.extend(rig.mono(&x[..OFF]));
+        for (k, chunk) in x[OFF..].chunks(24000).enumerate() {
+            if k >= 4 {
+                let (name, value) = steps[(k - 4) % steps.len()];
+                rig.set(name, value);
+            }
+            y.extend(rig.mono(chunk));
+        }
+        let at = |k: usize| (k as f64 * 24000.0 + OFF as f64) / 48000.0;
+        let switches: Vec<(f64, f64)> = (4..24).map(|k| (at(k) - 0.002, at(k) + 0.02)).collect();
+        let steady: Vec<(f64, f64)> = (4..24)
+            .map(|k| (k as f64 * 0.5 + 0.1, k as f64 * 0.5 + 0.45))
+            .collect();
+        let c = clicks(&y, 48000.0, &switches, &steady);
+        lines.push(format!(
+            "{material:>6}: {:+.1} dB at {:.2} s",
+            c.excess_db, c.at
+        ));
+        worst = worst.max(c.excess_db);
+    }
+    report("clicks-rank", &lines);
+    assert!(worst <= BUDGET_DB, "{worst:.1} dB");
+}
+
+/// Sustain on a known signal: a tone on the whisker's own pitch, gated 0.5 s on and
+/// 0.5 s off with 80 ms ramps (too slow to count as hits). A halo is wet while the tone
+/// holds and gone in its gaps; without Sustain a held tone rings nothing.
+///
+/// Budgets: at Decay 0.3 s, Sustain 70 % puts the wet during the tone at least 12 dB
+/// over Sustain 0, and at least 20 dB over the wet in the gaps. At Decay 3 s the same
+/// in/gap ratio is reported: that is where a halo turns into a smear.
+#[test]
+fn sustain_makes_a_halo_that_follows_a_held_tone() {
+    let n = 8 * 48000;
+    let x: Vec<f32> = (0..n)
+        .map(|i| {
+            let t = i as f64 / 48000.0;
+            let p = t % 1.0;
+            let gate = if p < 0.08 {
+                p / 0.08
+            } else if p < 0.5 {
+                1.0
+            } else if p < 0.58 {
+                1.0 - (p - 0.5) / 0.08
+            } else {
+                0.0
+            };
+            (0.3 * gate * (std::f64::consts::TAU * 220.0 * t).sin()) as f32
+        })
+        .collect();
+    let wet = |sustain: f32, decay: f32| {
+        let mut rig = Rig::with(&[
+            ("Mix", Value::N(1.0)),
+            ("Pitch Source", Value::C("Chord")),
+            ("Chord", Value::C("Power")),
+            ("Root", Value::N(9.0)),
+            ("Octave", Value::N(2.0)),
+            ("Whiskers", Value::N(1.0)),
+            ("Decay", Value::N(decay)),
+            ("Sustain", Value::N(sustain)),
+        ]);
+        rig.mono(&x)
+    };
+    // Mean power in the middle of the tone (0.2–0.45 s of each second) and of the gap
+    // (0.7–0.95 s), over seconds 2..8.
+    let level = |y: &[f32], from: f64, to: f64| {
+        let mut sum = 0.0f64;
+        let mut count = 0;
+        for s in 2..8 {
+            let (a, b) = (
+                ((s as f64 + from) * 48000.0) as usize,
+                ((s as f64 + to) * 48000.0) as usize,
+            );
+            sum += y[a..b].iter().map(|&v| (v as f64).powi(2)).sum::<f64>();
+            count += b - a;
+        }
+        10.0 * (sum / count as f64 + 1e-20).log10()
+    };
+    let mut lines = vec!["Sustain on a gated A3 tone into an A3 whisker (wet, dB)".to_string()];
+    let mut results = Vec::new();
+    for (sustain, decay) in [(0.0, 0.3), (70.0, 0.3), (70.0, 3.0)] {
+        let y = wet(sustain, decay);
+        let (tone, gap) = (level(&y, 0.2, 0.45), level(&y, 0.7, 0.95));
+        lines.push(format!("Sustain {sustain:>3} %, Decay {decay} s: during the tone {tone:.1} dB, in the gaps {gap:.1} dB ({:.1} dB apart)", tone - gap));
+        results.push((tone, gap));
+    }
+    report("halo", &lines);
+    assert!(results[1].0 - results[0].0 >= 12.0, "{lines:?}");
+    assert!(results[1].0 - results[1].1 >= 20.0, "{lines:?}");
 }

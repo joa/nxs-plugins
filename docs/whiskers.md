@@ -17,7 +17,7 @@ were set before measuring. Where one was missed, it says so.
  exciter ─┬─ LR4 split ─ low/mid/high detectors ─┐ hits ─▶ arp ─▶ pluck ─▶ ┌──────────────┐
  (main or │                                      │                        │ 16 slots ×   │ wet
  sidechain)└──────────── full-band detector ─────┘ held part × Sustain ──▶ │ ≤10 modes    ├─ trim ─ soft ─┐
-                         notes (Follow / Chord / Scale) ─▶ slots ────────▶ │ (40 F4 lanes │  (match) limit│
+                         notes (Follow / Chord / Scale) ─▶ slots ────────▶ │ (48 F4 lanes │  (match) limit│
                                                                            │  of 4 modes) │               │
  in ──────────────────────────────────────────── dry ──────────────────── Mix (equal power) ◀────────────┘
 ```
@@ -95,6 +95,14 @@ while a hit rises.
 - That feed is scaled by √(1 − r) of the pitch mode, so a held tone rings a whisker at
   about the same level whatever the decay.
 - Drums give almost no held part. A vowel gives a lot.
+- **Measured on a known signal** (`sustain_makes_a_halo…`): a tone on the whisker's
+  pitch, gated 0.5 s on and 0.5 s off with ramps too slow to count as hits.
+  - Sustain 70 % puts the wet during the tone 28 dB over Sustain 0 (budget 12 dB).
+  - At Decay 0.3 s the wet in the gaps is 88.6 dB under the wet during the tone
+    (budget 20 dB): a halo that follows the tone.
+  - At Decay 3 s they are only 12.1 dB apart: the whisker rings on through the gaps.
+    That is a smear, so a halo needs a short Decay, and the Vocal Halo preset uses
+    0.6 s.
 
 ### The choke
 
@@ -147,24 +155,31 @@ Contrast in dB, with synthetic hats (`examples/drone.rs`):
 1.2 s give 7.5 dB, 32nds give 2 to 5 dB. Its contrast is high only when every hit
 dies away before the next, and then it is a chord swelling, not an arpeggio.
 
-**Plucks move.** At the default 16ths and 1.2 s the design reads 15.5 dB, against 7.5
-dB plain.
+**Plucks move.** Reading the shipped column: the design beats plain filtering in
+8 of the 9 cases, most where plain drones (16ths at 1.2 s: 15.5 dB against 7.5 dB).
 
-**Where the fix stops.** A whisker in a group of n, plucked every n hits, can only rise
-by what it lost since: about 60·(n·spacing)/T60 dB. The design reaches that bound:
+**Where the fix stops.** At 32nds with a 4 s decay the shipped design reads 2.4 dB,
+the same as plain filtering (2.3 dB): it drones too. This is not a law of physics:
 
-| Hats | Bound | Measured |
-| --- | --- | --- |
-| 16ths at 4 s | 5.6 dB | 5.2 dB |
-| 32nds at 4 s | 2.8 dB | 2.4 dB |
+- The gate-only build reads 7.7 dB there. Without the choke, a re-pluck lands on a
+  whisker that still rings and adds to it with whatever phase it meets, so the level
+  jumps or dips at the hit.
+- With the choke, a re-pluck replaces the old ringing at about the level the last
+  pluck had. A whisker in a group of n, struck every n hits, then rises only by what it
+  lost since: about 60·(n·spacing)/T60 dB, here 2.8 dB.
+- So the choke costs 5 dB of contrast at the densest, longest setting. Decay is the
+  control for it.
 
-So at 32nds with a 4 s decay, Whiskers drones like plain filtering. That is physics,
-and Decay is the control for it.
+**Choke vs gate.**
 
-**Choke vs gate.** The choke raises contrast in 6 of the 9 cases. The gate costs 2–4 dB
-next to the choke, because without the gate a hat also plucks a mid-group whisker, and
-two notes rising per hit read as more contrast. The gate stays: with it, one hat is one
-note.
+- With the gate on, as shipped, the choke moves synthetic contrast by no more than
+  ±0.8 dB, except at 32nds with a 4 s decay (−5.3 dB, above).
+- Its gains show on the local loops: +0.9, +9.2 and +4.7 dB over the gate alone.
+- It also caps the energy a re-plucked whisker can hold: what was ringing fades
+  instead of piling up.
+- The gate costs 2–4 dB next to the choke in the gate-off columns, because without it
+  a hat also plucks a mid-group whisker, and two notes rising per hit read as more
+  contrast. The gate stays: with it, one hat is one note.
 
 **Arp order.** On 16th hats at 1.2 s, on A3 C4 E4 G4 (no note on another's mode):
 
@@ -246,10 +261,16 @@ Notes on the sources:
 - **On a chord change, each wanted note takes:**
   1. a slot already ringing that note;
   2. else a silent slot;
-  3. else the quietest ringing slot, faded for 3 ms first. A pluck aimed at it in those
+  3. else the quietest ringing slot, faded with an 8 ms time constant first. A pluck aimed at it in those
      3 ms is dropped; this only happens when every spare slot is busy.
 - **Decay, Tone, Material and Width retune ringing slots in place.** A material change
   moves the modes' frequencies under a continuous amplitude: no click.
+- **Pans glide.** A note that stays but changes rank, or a Width or Whiskers change,
+  moves a ringing whisker's pan. The bank glides its output gains in a straight line,
+  one step per sample, over 30 ms.
+  - Stepped at once, that clicked: +9.6 dB over the steady sound (Metal).
+  - Stepped every 32 samples it still clicked, +4 dB.
+  - Now it reads −23 dB.
 
 ## 5. Pitch source
 
@@ -280,14 +301,18 @@ Notes on the sources:
 | T60 of every mode vs Decay × cited relative decay | 2 % | 0.67 % worst | met |
 | Mode ratios vs cited table, per material | 0.5 cents | (same fits) | met |
 | Clicks at full-chord changes (Min9 on 8 whiskers, Decay 8 s, 32nd hats, Sustain 50 %) | +3 dB over steady | +2.4 dB worst (Metal) | met |
+| Clicks when kept notes change rank (Am7 ↔ Cmaj7), and at Width and Whiskers steps; changes between hats | +3 dB over steady | −7.6 dB (String), −23.2 dB (Metal); +9.6 dB with an instant pan step, so the test sees one | met |
+| Sustain halo on a gated tone (Decay 0.3 s) | in-tone ≥ 12 dB over Sustain 0; ≥ 20 dB over the gaps | +28.0 dB; 88.6 dB apart (12.1 dB at Decay 3 s, reported) | met |
+| Sidechain as exciter (wasm, the host's sidechain region and flag written) | kicks pluck: wet peak > 0.1; unplugged < 0.01 | met | met |
 | No NaN/inf: every control alone at min and max, all at min, all at max, 12 random sets × clicks, hats, full-scale sweep, hot noise, silence and held notes; plus all controls swept together | harness throws on any non-finite sample | none | met |
 | Key detector names the set key, Chord mode, 24 keys | 24/24 String, Glass, Wood | String 24, Wood 24, **Glass 23** | **Glass missed** (C♯ minor read as major), guarded at 23 |
 | Key, Metal | reported | 2/24 | the bell's tierce (+374 cents), quint (+887 cents) and hum outweigh the prime |
 | Key, Scale mode | reported | String 17 (+7 relative), Glass 9 (+12), Wood 9 (+7), Metal 2 (+2) | a scale and its relative minor are the same seven notes |
-| Wet vs dry loudness | ±2 LU | −0.5 to +0.7 LU | met |
+| Wet vs dry loudness (drum loop at −2 dBFS and at full scale, every material, three decays) | ±2 LU | −1.0 to +0.7 LU | met |
+| Output peak, the test host's drum loop (peak 0.84), every preset at its own Mix and at 33, 50, 70 and 100 % | under 0 dBFS | 0.978 worst (Bell Tower) | met |
 | Trim on a sparse loop (one hit a bar) | spread < 1 dB | 0.53 dB, at +9.1 dB (not pinned) | met |
 | Soft limit on dense hot input | wet peak < 1; 8× hits ≪ +18 dB | 0.50; +6.4 dB | met |
-| CPU, worst case (8 Metal whiskers, Chord, Sustain 100 %, Decay 8 s: 160 modes) | 5 % at block 4096, 9 % at block 1 | 1.27 %, 5.06 % | met |
+| CPU, worst case (8 Metal whiskers, Pattern Chord, Routing All, Sustain 100 %, Decay 8 s; all 16 slots checked to ring: 160 modes) | 5 % at block 4096, 9 % at block 1 | 1.19 %, 4.71 % | met |
 | Block size doesn't change the sound | bit-exact vs blocks of 128 | bit-exact (random, 1, 100) | met |
 | reset() plays like a fresh instance | bit-exact | bit-exact | met |
 
@@ -316,30 +341,45 @@ I can't listen. Everything below is measured, and the renders are for the user's
 The three loops come from the local source and are looped to 16 s. Hits are counted
 from 4 s on. Renders are in `~/data/whiskers/renders`, design and plain, wet and mix.
 
-| Loop | Preset | Hits | Contrast, design / plain | Hits rising ≥ 6 dB | Note changes at a hit | Wet follows the dry's level (r) |
+| Loop | Preset | Hits | Contrast, design / plain | Hits rising ≥ 6 dB | Note changes at a hit | Halo: wet in voice minus in gaps |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sparse drums | Init | 22 | 31.3 / 18.4 dB | 91 % / 82 % | 100 % / 62 % | 0.39 / 0.86 |
-| Dense drums | Init | 68 | 22.7 / 2.6 dB | 84 % / 22 % | 91 % / 79 % | 0.61 / 0.67 |
-| Vocal | Vocal Halo | 25 | 19.3 / 4.4 dB | 76 % / 40 % | 96 % / 71 % | 0.09 / −0.04 |
+| Sparse drums | Init | 22 | 31.3 / 18.4 dB | 91 % / 82 % | 100 % / 62 % | 29.9 / 23.4 dB |
+| Dense drums | Init | 68 | 22.7 / 2.6 dB | 84 % / 22 % | 91 % / 79 % | 7.0 / 0.4 dB |
+| Vocal | Vocal Halo (Decay 0.6 s) | 25 | 45.1 / 10.0 dB | 100 % / 68 % | 96 % / 88 % | 7.0 / 8.3 dB |
+
+"Halo" uses the gated-tone test's method on real audio: the wet's mean level in 100 ms
+frames where the dry is within 20 dB of its loudest, minus where it is more than 45 dB
+under.
 
 **Does it move with the beat?**
 
 - **Sparse loop: yes.** Every hit plays the next note. Plain filtering also moves here,
-  but as a chord swelling: every note at once, which is why it follows the dry's level
-  more closely.
+  but as a chord swelling: every note at once.
 - **Dense loop: yes, and this is the case the design is for.** Plain filtering is a
-  drone (2.6 dB, a fifth of hits audible); Whiskers keeps 84 % of hits audible as
-  plucks.
-- **Vocal: the consonants pluck (19.3 dB against 4.4).** The "halo, not smear" part is
-  **not shown**. At the preset's 3 s decay, neither version's level follows the voice
-  (r 0.09 and −0.04): the whiskers ring through the gaps either way. A shorter Decay is
-  the lever; it isn't measured yet.
+  drone (2.6 dB contrast, a fifth of hits audible, its wet as loud in the gaps as in
+  the hits). Whiskers keeps 84 % of hits audible as plucks.
+- **Vocal: the syllables pluck** (45.1 dB against 10.0). At Decay 0.6 s the wet falls
+  7 dB in the gaps, about what plain filtering does (8.3 dB). The vocal's gaps are
+  short, so neither smears much at that decay.
+  - The halo itself is proven only on the gated tone (above).
+  - At the preset's first setting, 3 s, the wet did not follow the voice; that is why
+    the preset now uses 0.6 s.
+- **Metal will sound about 50 cents sharp and an octave low on its own.** The pitch
+  sits on the bell's prime, as the source's table does. But the hum, at 0.514× (47
+  cents sharp of an octave below), rings 2.9 times longer at the same amplitude, so it
+  is likely what the ear takes as the note. Whether the pitch should sit on the hum is
+  the user's call.
 
 ## Open
 
 - **Glass key**, 23/24 in Chord mode.
 - **Metal key**, 2/24: the measured bell partials don't carry the set key.
-- **Vocal halo** not demonstrated; the shared-ADSR exception is the user's call.
+- **Halo on real voice:** proven on a gated tone; on the vocal it measures no better
+  than plain filtering at Decay 0.6 s.
+- **The shared-ADSR exception** is the user's call.
+- **Metal's pitch:** prime or hum, also the user's call.
+- **Sidechain:** proven in the wasm with the host's sidechain region written. The hits
+  in the test host weren't checked by ear.
 - **Glide on chord changes** was rejected for ring-out. It could come back as an
   option.
 - **The renders need human ears.**

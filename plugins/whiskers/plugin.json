@@ -97,7 +97,7 @@
       "values": {
         "Material": 0,
         "Chord": 4,
-        "Decay": 3,
+        "Decay": 0.6,
         "Tone": -10,
         "Sensitivity": 40,
         "Sustain": 70,
