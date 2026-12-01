@@ -1,4 +1,5 @@
-//! Stereo: what survives when the two channels are summed to mono.
+//! Stereo: what survives when the two channels are summed to mono, and where a source sits
+//! between the speakers ([`position`]).
 //!
 //! Width made from time or phase differences (detuned voices panned apart, a chorus)
 //! can cancel in a mono sum: a club PA, a phone speaker, a radio. We measure the mono
@@ -53,6 +54,50 @@ pub fn correlation(left: &[f32], right: &[f32]) -> f64 {
         return 0.0;
     }
     lr / (ll * rr).sqrt()
+}
+
+/// Where a sound sits between the speakers, −1 (left) … 1 (right), from the channel
+/// powers:
+///
+/// ```text
+///   position = (P_R − P_L) / (P_R + P_L)
+/// ```
+///
+/// For a source panned with the equal-power law L = √((1 − p)/2), R = √((1 + p)/2)
+/// this reads p exactly; centre (L = R) reads 0, hard left −1. Silence reads 0.
+pub fn position(left: &[f32], right: &[f32]) -> f64 {
+    let (mut pl, mut pr) = (0.0, 0.0);
+    for (&l, &r) in left.iter().zip(right) {
+        pl += (l as f64) * (l as f64);
+        pr += (r as f64) * (r as f64);
+    }
+    if pl + pr < 1e-30 {
+        return 0.0;
+    }
+    (pr - pl) / (pr + pl)
+}
+
+/// How wide a mix is: side power over mid power, dB, with S = (L − R)/2 and
+/// M = (L + R)/2. Unlike the mono-sum loss it sees amplitude panning, which sums to
+/// mono without loss but still spreads the sound between the speakers:
+///
+/// ```text
+///   mono (L = R)                 → −120 dB (the floor)
+///   one source panned at p        → 20·log10(|g_R − g_L| / (g_R + g_L))
+///                                   (equal power, p = 0.5: −11.4 dB)
+///   hard-panned, or uncorrelated  →    0 dB
+/// ```
+pub fn side_to_mid_db(left: &[f32], right: &[f32]) -> f64 {
+    let (mut side, mut mid) = (0.0, 0.0);
+    for (&l, &r) in left.iter().zip(right) {
+        let (l, r) = (l as f64, r as f64);
+        side += (0.5 * (l - r)).powi(2);
+        mid += (0.5 * (l + r)).powi(2);
+    }
+    if side + mid < 1e-30 {
+        return -120.0;
+    }
+    (10.0 * (side / mid.max(1e-30)).log10()).clamp(-120.0, 120.0)
 }
 
 /// Mono-sum loss per third-octave band between `low` and `high` Hz, as
@@ -144,6 +189,44 @@ mod tests {
     use std::f64::consts::PI;
 
     const RATE: f64 = 48000.0;
+
+    #[test]
+    fn side_to_mid_reads_its_textbook_values() {
+        let a = noise_signal(4, 48000);
+        let b = noise_signal(5, 48000);
+        assert_eq!(side_to_mid_db(&a, &a), -120.0);
+        let silent = vec![0.0; a.len()];
+        assert!(
+            side_to_mid_db(&a, &silent).abs() < 1e-9,
+            "hard left is 0 dB"
+        );
+        assert!(side_to_mid_db(&a, &b).abs() < 0.2, "uncorrelated is 0 dB");
+        let (gl, gr) = (0.5_f32.sqrt() * 0.5_f32.sqrt(), 0.75_f32.sqrt());
+        let l: Vec<f32> = a.iter().map(|&x| x * gl).collect();
+        let r: Vec<f32> = a.iter().map(|&x| x * gr).collect();
+        let expected = 20.0 * ((gr - gl) / (gr + gl)).log10() as f64;
+        assert!((side_to_mid_db(&l, &r) - expected).abs() < 1e-4);
+        assert!(
+            (expected + 11.44).abs() < 0.01,
+            "p = 0.5 reads −11.4 dB: {expected}"
+        );
+    }
+
+    #[test]
+    fn position_reads_the_equal_power_pan_it_was_given() {
+        let source = noise_signal(3, 48000);
+        for p in [-1.0, -0.6, -0.1, 0.0, 0.35, 0.9, 1.0_f64] {
+            let (gl, gr) = (((1.0 - p) / 2.0).sqrt(), ((1.0 + p) / 2.0).sqrt());
+            let l: Vec<f32> = source.iter().map(|&x| x * gl as f32).collect();
+            let r: Vec<f32> = source.iter().map(|&x| x * gr as f32).collect();
+            assert!((position(&l, &r) - p).abs() < 1e-6, "{p}");
+        }
+        let silent = vec![0.0; 100];
+        assert_eq!(position(&silent, &silent), 0.0);
+        // Level doesn't move it.
+        let quiet: Vec<f32> = source.iter().map(|&x| x * 1e-3).collect();
+        assert!(position(&quiet, &quiet).abs() < 1e-12);
+    }
 
     #[test]
     fn known_cases_read_their_textbook_values() {
