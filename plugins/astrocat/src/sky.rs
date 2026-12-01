@@ -98,6 +98,11 @@ pub enum Kind {
     /// Like Tune (a red shift, usually down), and it ends particles that cross its
     /// horizon (a sixth of its reach).
     BlackHole,
+    /// The voice's filter cutoff: ±100 % is ±4 octaves. The filter belongs to the voice,
+    /// so it follows the voice's particles on average, weighted by how loud each is.
+    Cutoff,
+    /// The voice's filter resonance: ±100 % adds ±1 to Resonance (weighted likewise).
+    Resonance,
 }
 
 impl Kind {
@@ -110,6 +115,8 @@ impl Kind {
             5 => Kind::Detune,
             6 => Kind::Grit,
             7 => Kind::BlackHole,
+            8 => Kind::Cutoff,
+            9 => Kind::Resonance,
             _ => Kind::Off,
         }
     }
@@ -218,6 +225,10 @@ pub struct Mods {
     pub shift: f32,
     pub detune: f32,
     pub grit: f32,
+    /// Octaves on the voice's cutoff, and resonance added (both before averaging over
+    /// the voice's particles).
+    pub cutoff: f32,
+    pub resonance: f32,
     /// Inside a black hole's horizon.
     pub captured: bool,
     /// How close the particle is to each planet, after its curve (0 outside its reach):
@@ -297,6 +308,8 @@ impl Sky {
                 Kind::Pulse => m.shift += 0.85 * amount,
                 Kind::Detune => m.detune += amount,
                 Kind::Grit => m.grit += amount,
+                Kind::Cutoff => m.cutoff += 4.0 * amount,
+                Kind::Resonance => m.resonance += amount,
                 Kind::BlackHole => {
                     m.tune += 24.0 * amount;
                     // A hair beyond the horizon, so a particle held on it (see

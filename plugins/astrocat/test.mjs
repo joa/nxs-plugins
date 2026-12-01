@@ -46,7 +46,7 @@ test("in silence every buffer is all zeros and stays put", async () => {
   // Particles, envelopes and the LFO are empty, the modulation slot is empty (id −1),
   // and the planets keep their places, standing still.
   for (const [i, n] of names.entries()) {
-    if (n === "modulation") assert.deepEqual(before[i], [-1, 0])
+    if (n === "modulation") assert.deepEqual(before[i], [-1, 0, -1, 0])
     else if (n !== "planets") assert.ok(before[i].every((x) => x === 0), `${n} not zero in silence`)
   }
   plugin.render(RATE)

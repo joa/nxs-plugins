@@ -29,7 +29,7 @@
         display: grid;
         grid-template-columns: 1fr 262px;
         gap: 12px;
-        height: 282px;
+        height: 262px;
         flex: none;
       }
       .sky {
@@ -47,15 +47,6 @@
       }
       .sky canvas.live.is-dragging {
         cursor: grabbing;
-      }
-      .sky .cat {
-        position: absolute;
-        left: 6px;
-        bottom: 0;
-        width: 104px;
-        height: 118px;
-        pointer-events: none;
-        filter: drop-shadow(0 0 10px color-mix(in srgb, var(--nxs-accent-2) 30%, transparent));
       }
       .sky .hint {
         position: absolute;
@@ -100,7 +91,7 @@
       /* ---------- Emitter and sound ---------- */
       .bottom {
         display: grid;
-        grid-template-columns: 1fr 280px;
+        grid-template-columns: 1fr 320px;
         gap: 12px;
         flex: 1;
         min-height: 0;
@@ -129,6 +120,16 @@
       .knobs.spaced {
         justify-content: space-around;
         align-items: center;
+      }
+      .rows3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        justify-items: center;
+        align-items: center;
+        row-gap: 2px;
+      }
+      .rows3 > .wide {
+        grid-column: span 2;
       }
       .slot {
         display: grid;
@@ -171,55 +172,12 @@
       </header>
 
       <section class="middle">
-        <!-- The sky. Three layers: space and the galaxy, drawn once (2D); the live
+        <!-- The sky. Two layers: space and the galaxy, drawn once (2D); the live
              particles, planets and the emitter (WebGL2, with bloom; 2D if the host
-             gives no WebGL2); and the cat, floating beside the galaxy. -->
+             gives no WebGL2). -->
         <div class="nxs-panel nxs-display sky" id="sky">
           <canvas class="space" id="space"></canvas>
           <canvas class="live" id="live" aria-label="The sky: drag a planet to move it, Shift-drag to lift it"></canvas>
-          <svg class="cat" viewBox="0 0 104 118" aria-hidden="true">
-            <defs>
-              <linearGradient id="cat-suit" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#f1edff" />
-                <stop offset="1" stop-color="#9e96cf" />
-              </linearGradient>
-              <linearGradient id="cat-fur" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#e4defc" />
-                <stop offset="1" stop-color="#a99fdc" />
-              </linearGradient>
-              <radialGradient id="cat-eye" cx="0.5" cy="0.45" r="0.6">
-                <stop offset="0" stop-color="#3b2a8c" />
-                <stop offset="1" stop-color="#0d0926" />
-              </radialGradient>
-              <path id="cat-star" d="M0 -5 C0.7 -1.4 1.4 -0.7 5 0 C1.4 0.7 0.7 1.4 0 5 C-0.7 1.4 -1.4 0.7 -5 0 C-1.4 -0.7 -0.7 -1.4 0 -5 Z" />
-            </defs>
-            <!-- The suit: a round body, one paw raised toward the galaxy, the tail
-                 curling out of a suit sleeve. -->
-            <path d="M84 104 C96 102 100 90 94 82" fill="none" stroke="url(#cat-suit)" stroke-width="7" stroke-linecap="round" />
-            <path d="M20 118 C16 96 26 76 50 74 C74 76 86 96 82 118 Z" fill="url(#cat-suit)" />
-            <path d="M74 86 C84 80 90 70 92 60" fill="none" stroke="url(#cat-suit)" stroke-width="10" stroke-linecap="round" />
-            <circle cx="92.5" cy="58" r="6" fill="url(#cat-fur)" />
-            <rect x="38" y="90" width="24" height="12" rx="4" fill="#211d45" />
-            <circle cx="44" cy="96" r="2" fill="#ff6fd8" />
-            <circle cx="51" cy="96" r="2" fill="#6ff0ff" />
-            <!-- The head in its helmet: ears, face, star-glazed eyes. -->
-            <circle cx="50" cy="46" r="34" fill="#120e2c" />
-            <path d="M28 40 L30 14 L44 28 Z" fill="url(#cat-fur)" />
-            <path d="M72 40 L70 14 L56 28 Z" fill="url(#cat-fur)" />
-            <path d="M32 35 L33 22 L41 29 Z" fill="#ff8fdf" />
-            <path d="M68 35 L67 22 L59 29 Z" fill="#ff8fdf" />
-            <path d="M50 24 C66 24 76 36 76 50 C76 66 64 76 50 76 C36 76 24 66 24 50 C24 36 34 24 50 24 Z" fill="url(#cat-fur)" />
-            <ellipse cx="40" cy="50" rx="8.5" ry="9.5" fill="url(#cat-eye)" />
-            <ellipse cx="60" cy="50" rx="8.5" ry="9.5" fill="url(#cat-eye)" />
-            <use href="#cat-star" x="42" y="47" fill="#fff" />
-            <use href="#cat-star" x="62" y="47" fill="#fff" />
-            <circle cx="37" cy="54" r="1.2" fill="#6ff0ff" />
-            <circle cx="57" cy="54" r="1.2" fill="#6ff0ff" />
-            <path d="M47 60 L53 60 L50 63.5 Z" fill="#ff6fd8" />
-            <path d="M50 63.5 C50 66.5 47 67.5 44.5 66 M50 63.5 C50 66.5 53 67.5 55.5 66" fill="none" stroke="#3b2a8c" stroke-width="1.4" stroke-linecap="round" />
-            <circle cx="50" cy="46" r="34" fill="none" stroke="#6ff0ff" stroke-opacity="0.6" stroke-width="3" />
-            <path d="M24 30 C30 18 40 13 52 13" fill="none" stroke="#fff" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round" />
-          </svg>
           <span class="hint" id="hint">drag a planet · shift lifts it</span>
         </div>
 
@@ -307,7 +265,7 @@
           <div data-nxs-pane>
             <div class="pane">
               <div class="choices">
-                <div data-nxs-choice="4"></div>
+                <button data-nxs-toggle="4" data-nxs-label="Stream"></button>
                 <div data-nxs-choice="13"></div>
               </div>
               <div class="knobs">
@@ -316,7 +274,6 @@
                   <div data-nxs-knob="6" data-nxs-size="small"></div>
                 </div>
                 <div data-nxs-knob="9" data-nxs-size="small"></div>
-                <div data-nxs-knob="10" data-nxs-size="small"></div>
                 <div data-nxs-knob="11" data-nxs-size="small"></div>
                 <div data-nxs-knob="12" data-nxs-size="small"></div>
                 <div data-nxs-knob="14" data-nxs-size="small"></div>
@@ -326,12 +283,13 @@
           </div>
           <div data-nxs-pane>
             <div class="pane">
-              <div class="knobs">
+              <!-- Two rows: each range's low end above its high end. -->
+              <div class="rows3">
                 <div data-nxs-knob="7" data-nxs-size="small"></div>
-                <div data-nxs-knob="8" data-nxs-size="small"></div>
                 <div data-nxs-knob="16" data-nxs-size="small" data-nxs-label="Wave Lo"></div>
-                <div data-nxs-knob="17" data-nxs-size="small" data-nxs-label="Wave Hi"></div>
                 <div data-nxs-knob="18" data-nxs-size="small" data-nxs-label="Level Lo"></div>
+                <div data-nxs-knob="8" data-nxs-size="small"></div>
+                <div data-nxs-knob="17" data-nxs-size="small" data-nxs-label="Wave Hi"></div>
                 <div data-nxs-knob="19" data-nxs-size="small" data-nxs-label="Level Hi"></div>
               </div>
             </div>
@@ -354,10 +312,11 @@
           </div>
           <div data-nxs-pane>
             <div class="pane">
-              <div class="knobs spaced">
+              <div class="rows3">
+                <div data-nxs-knob="10" data-nxs-size="small"></div>
                 <div data-nxs-knob="2" data-nxs-size="small"></div>
                 <div data-nxs-knob="3" data-nxs-size="small"></div>
-                <div class="menus">
+                <div class="menus wide">
                   <span class="nxs-label">Planets orbit every</span>
                   <div data-nxs-menu="75"></div>
                 </div>
@@ -387,7 +346,7 @@
             <div class="pane sound-pane"><div data-nxs-envelope="83"></div></div>
           </div>
           <div data-nxs-pane data-nxs-live="lfo-91">
-            <div class="pane sound-pane"><div data-nxs-lfo="91"></div></div>
+            <div class="pane sound-pane"><div data-nxs-lfo="91" data-nxs-layout="row"></div></div>
           </div>
         </div>
       </section>

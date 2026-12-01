@@ -151,7 +151,7 @@ fn hammer(values: Vec<f32>, rate: f32, seed: u32) -> f64 {
 /// the largest masses, zero spread, zero radius, zero speed, every planet type.
 fn edge_cases() -> Vec<(String, Vec<f32>)> {
     let mut cases = Vec::new();
-    for kind in 0..8 {
+    for kind in 0..10 {
         let mut v = orbiting(48.0);
         for (name, value) in [
             ("Gravity", 4.0),
@@ -654,4 +654,53 @@ fn a_single_particle_is_heard_where_it_is_shown() {
     );
     assert!(span.1 - span.0 > 0.5, "the orbit hardly moved: {span:?}");
     assert!(worst < 0.02, "{worst}");
+}
+
+// ── Planets on the filter ──────────────────────────────────────────────────────────
+
+#[test]
+fn cutoff_and_resonance_planets_move_the_voice_filter() {
+    use nxs_analysis::spectral::{peak, share_above};
+    // One still square particle at C3 through a 1 kHz low-pass; one planet sits on it,
+    // its Far = Near, so it acts on the particle wherever it is.
+    let take = |kind: f32, amount: f32| {
+        let mut v = still(1.0, &[]);
+        for (name, value) in [
+            ("Cutoff", 1000.0),
+            ("Resonance", 0.1),
+            ("Key Track", 0.0),
+            ("Space", 0.0),
+            ("P1 Type", kind),
+            ("P1 Far", amount),
+            ("P1 Near", amount),
+            ("P1 Pull", 0.0),
+        ] {
+            v[id_of(name) as usize] = value;
+        }
+        let mut rig = Rig::new(v);
+        rig.on(48, 100);
+        rig.render(0.3);
+        rig.render(1.0).0
+    };
+    let plain = take(0.0, 0.0);
+    let closed = take(8.0, -0.5); // Cutoff: −2 octaves
+    let ringing = take(9.0, 0.85); // Resonance: 0.1 → 0.95
+    // The energy above 400 Hz (the 3rd harmonic up), in dB of the whole.
+    let above = |x: &[f32]| 10.0 * share_above(x, RATE as f64, 400.0).max(1e-12).log10();
+    let (c0, c1) = (above(&plain), above(&closed));
+    let crest = peak(&ringing, RATE as f64, (200.0, 5000.0), 60.0);
+    report(
+        "filter-planets",
+        &[format!(
+            "Filter planets: energy above 400 Hz {c0:.1} dB → {c1:.1} dB with a Cutoff planet at −50 % (−2 oct, budget ≥ 6 dB less); with a Resonance planet the spectrum peaks at {crest:.0} Hz (cutoff 1 kHz)"
+        )],
+    );
+    assert!(
+        c1 < c0 - 6.0,
+        "the Cutoff planet hardly closed the filter: {c0:.1} → {c1:.1} dB"
+    );
+    assert!(
+        (800.0..1250.0).contains(&crest),
+        "no resonant peak at the cutoff: {crest:.0} Hz"
+    );
 }

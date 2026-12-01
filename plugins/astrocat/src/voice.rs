@@ -61,8 +61,9 @@ pub struct Voice {
     onset: Onset,
     /// The LFO's output for this voice now (after polarity, fade-in and smoothing).
     pub lfo_now: f32,
-    /// Where the cutoff is now, Hz (for the knob's arc).
+    /// Where the cutoff is now, Hz, and the resonance (for the knobs' arcs).
     pub cutoff_now: f32,
+    pub resonance_now: f32,
     svf: [Svf; 2],
     drive: [TanhAdaa; 2],
     /// The filter's coefficients, ramped across each chunk.
@@ -96,6 +97,7 @@ impl Voice {
             onset: Onset::default(),
             lfo_now: 0.0,
             cutoff_now: 0.0,
+            resonance_now: 0.0,
             svf: [Svf::default(); 2],
             drive: [TanhAdaa::default(); 2],
             g: 0.0,
@@ -174,10 +176,12 @@ impl Voice {
 
         let f = &s.filter;
         let level = self.filter_envelope.level();
-        self.cutoff_now = f.cutoff_hz(level, self.lfo_now, self.key, ctx.sample_rate);
+        let (octaves, resonance) = self.cloud.filter;
+        self.cutoff_now = f.cutoff_hz(level, self.lfo_now, self.key, octaves, ctx.sample_rate);
+        self.resonance_now = f.resonance_with(resonance);
         let c = SvfCoefficients {
             g: fast_tan(core::f32::consts::PI * self.cutoff_now / ctx.sample_rate),
-            k: f.damping(),
+            k: f.damping(resonance),
         };
         let (into, out) = f.drive_gains();
         let drive = [into, out, (f.drive * 10.0).min(1.0)];
