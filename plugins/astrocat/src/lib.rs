@@ -226,6 +226,10 @@ impl Plugin for Astrocat {
                 if voice.at == CONTROL {
                     voice.cloud.bank.end_chunk();
                     voice.at = 0;
+                    // Decided on the voice's own grid, so the block size can't move it.
+                    if voice.pending.is_none() && voice.spent() {
+                        voice.end();
+                    }
                 }
                 if voice.pending.is_some() && voice.fade == 0 {
                     if let Some(next) = voice.pending.take() {
@@ -476,6 +480,11 @@ impl Astrocat {
     /// Live particles per voice (for tests).
     pub fn live(&self) -> Vec<usize> {
         self.voices.iter().map(|v| v.cloud.live()).collect()
+    }
+
+    /// Voices still running (for tests).
+    pub fn busy_voices(&self) -> usize {
+        self.voices.iter().filter(|v| v.busy()).count()
     }
 
     /// The settings in use (for tests).

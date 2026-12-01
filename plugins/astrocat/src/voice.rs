@@ -19,6 +19,9 @@ use nxs_dsp::lfo::{Lfo, Onset};
 use nxs_dsp::svf::fast_tan;
 use nxs_dsp::{Adsr, Envelope, Svf, SvfCoefficients, TanhAdaa};
 
+/// A spent voice whose filter states are below this (−120 dB) has nothing audible left.
+pub const RINGING: f32 = 1e-6;
+
 /// A note waiting for its stolen voice to fade out.
 #[derive(Clone, Copy)]
 pub struct Pending {
@@ -143,6 +146,20 @@ impl Voice {
         self.svf = [Svf::default(); 2];
         self.drive = [TanhAdaa::default(); 2];
         self.fresh = true;
+    }
+
+    /// Nothing more to hear: the cloud is spent and the filter has rung out below
+    /// [`RINGING`]. The amp release may still be running, on silence; ending the voice
+    /// here saves its filter, noise and control steps (they cost as much as sound).
+    pub fn spent(&self) -> bool {
+        self.cloud.spent() && self.svf.iter().all(|f| f.ringing() < RINGING)
+    }
+
+    /// Ends a spent voice before its amp release does.
+    pub fn end(&mut self) {
+        self.envelope = Envelope::default();
+        self.filter_envelope = Envelope::default();
+        self.silence();
     }
 
     /// The release ended: the particles and the filter's tail go with it.

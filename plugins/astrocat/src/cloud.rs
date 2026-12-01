@@ -194,6 +194,12 @@ impl Cloud {
         }
     }
 
+    /// Released, and every particle is gone (faded to 0 in an earlier chunk): nothing
+    /// will sound from this cloud again.
+    pub fn spent(&self) -> bool {
+        !self.gated && self.steps > 0 && self.particles.iter().all(|p| p.state == State::Free)
+    }
+
     pub fn live(&self) -> usize {
         self.particles
             .iter()
@@ -243,7 +249,18 @@ impl Cloud {
             Mode::Burst => s.count as f32,
             Mode::Stream => (s.rate * s.life).min(PARTICLES as f32),
         };
-        let cloud = CLOUD_LEVEL / expected.max(1.0).sqrt();
+        // The cloud's level follows how many particles the settings make, but never lets
+        // more particles than that play louder: automate Life down or Mode to Burst while
+        // 48 particles live, and each would otherwise jump to nearly full gain (+30 dB).
+        // Held still, a cloud never has more than twice what it expects alive (a Burst
+        // has Count, a Stream rate × life, plus one being born), so this changes nothing
+        // then.
+        let alive = self
+            .particles
+            .iter()
+            .filter(|p| p.state == State::Alive)
+            .count() as f32;
+        let cloud = CLOUD_LEVEL / expected.max(1.0).max(0.5 * alive).sqrt();
         self.glow = [0.0; PLANETS];
         let (mut octaves, mut resonance, mut weight) = (0.0_f32, 0.0_f32, 0.0_f32);
         let dt = ctx.dt;

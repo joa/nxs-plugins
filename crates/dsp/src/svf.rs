@@ -98,6 +98,12 @@ impl Svf {
         *self = Self::default();
     }
 
+    /// How much is still ringing: the larger of the two states. With no input, the
+    /// output stays about this small, so a voice can end once it is inaudible.
+    pub fn ringing(&self) -> f32 {
+        self.ic1.abs().max(self.ic2.abs())
+    }
+
     /// True once the stored energy is inaudible (below −120 dB).
     pub fn is_quiet(&self) -> bool {
         self.ic1.abs() < 1e-6 && self.ic2.abs() < 1e-6

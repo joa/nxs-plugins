@@ -212,3 +212,33 @@ test("the worst case really is full: every voice sounds 48 particles", async () 
   for (let i = 3; i < particles.length; i += 4) if (particles[i] !== 0) shown++
   assert.equal(shown, 384)
 })
+
+test("CPU: silence after a note costs what silence before it cost (spent voices end)", async () => {
+  // Swarm: particles live 0.9 s, the amp release is 3.5 s. Before spent voices ended,
+  // the voices ran empty from about 1 s to 3.5 s after note-off, at about 15× the cost
+  // of silence (what a host's "denormal tail" check reports). Measured from 1.2 s to
+  // 3.2 s after note-off, inside that span.
+  const manifest = JSON.parse(readFileSync(new URL("./plugin.json", import.meta.url), "utf8"))
+  const swarm = manifest.presets.find((p) => p.name === "Swarm").values
+  const silence = async (play) => {
+    const r = await rig(swarm)
+    cpuPercent(r, 128, 0.5) // warm the JIT
+    if (play) {
+      for (const k of [48, 55, 60, 64]) r.dsp.noteOn(k, 110)
+      cpuPercent(r, 128, 2.0)
+      for (const k of [48, 55, 60, 64]) r.dsp.noteOff(k)
+      cpuPercent(r, 128, 1.2)
+    }
+    return cpuPercent(r, 128, 2.0)
+  }
+  const before = Math.min(...(await Promise.all([0, 1, 2].map(() => silence(false)))))
+  const after = Math.min(...(await Promise.all([0, 1, 2].map(() => silence(true)))))
+  const ratio = after / before
+  reportCpu("Astrocat: silence after a note (Swarm, 1.2–3.2 s after note-off) against silence before", [
+    `  before ${before.toFixed(3)} %, after ${after.toFixed(3)} %: ${ratio.toFixed(2)}×`,
+  ])
+  // A ratio, so the machine's speed mostly cancels; empty voices measured 15.6×. On CI
+  // the limit is 5× wider (10×), which still catches them.
+  const limit = cpuLimit(2)
+  assert.ok(ratio < limit, `${ratio.toFixed(2)}× (limit ${limit}×)`)
+})
