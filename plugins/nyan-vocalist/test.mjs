@@ -206,3 +206,38 @@ test("clicking a chip in Auto makes the next note sing that step", async () => {
   plugin.render(RATE / 20)
   assert.equal(plugin.buffer("voice")[T_STEP], 0)
 })
+
+test("after reset() a phrase in Auto sings exactly what a fresh instance sings", async () => {
+  // Breath, jitter and shimmer draw from each voice's noise, and Auto counts notes:
+  // all of it must start over, or the next play differs from a render.
+  const BREATH = 3, JITTER = 4, SHIMMER = 5
+  const options = {
+    sampleRate: RATE,
+    blockSize: 128,
+    values: { [PHRASE]: AUTO, [MODE]: POLY, [BREATH]: 0.3, [JITTER]: 2, [SHIMMER]: 5 },
+    state: { phrase: ["NN-AA", "ZZ-EE", "OO"] },
+  }
+  const sing = (plugin) => {
+    plugin.noteOn(60, 100)
+    const a = plugin.render(RATE / 3)
+    plugin.noteOn(64, 90)
+    plugin.noteOff(60)
+    const b = plugin.render(RATE / 3)
+    plugin.noteOff(64)
+    const c = plugin.render(RATE / 2)
+    return [...a, ...b, ...c]
+  }
+  const fresh = sing(await loadPlugin(fmx, options))
+  const used = await loadPlugin(fmx, options)
+  used.set(TENSENESS, 2.2)
+  used.set(BREATH, 0)
+  for (const key of [48, 55, 62, 69]) used.noteOn(key, 80)
+  used.render(RATE / 4)
+  used.set(TENSENESS, 1)
+  used.set(BREATH, 0.3) // back where the fresh one is, and stopped before a block sees it
+  used.stop()
+  const again = sing(used)
+  let worst = 0
+  for (let c = 0; c < fresh.length; c++) for (let i = 0; i < fresh[c].length; i++) worst = Math.max(worst, Math.abs(fresh[c][i] - again[c][i]))
+  assert.equal(worst, 0)
+})

@@ -27,7 +27,7 @@ use nxs::{
     Audio, EnvelopeParams, EnvelopeView, Host, Instrument, Plugin, Scope, SharedBuffer, State,
 };
 use nxs_dsp::glottal::GlottalTables;
-use nxs_dsp::{Adsr, Saturator, Smoothed, db_to_gain};
+use nxs_dsp::{Adsr, AdsrSettings, Saturator, Smoothed, db_to_gain};
 use phonemes::{Phoneme, Targets};
 use phrase::{MAX_STEPS, Phrase, STATE_BYTES, Step};
 use source::SourceSettings;
@@ -141,6 +141,8 @@ pub struct NyanVocalist {
     arrivals: [Arrival; ARRIVALS],
     arrivals_len: usize,
     adsr: Adsr,
+    /// What `adsr` was last set from: setting it costs a few `powf`.
+    adsr_settings: AdsrSettings,
     level: Smoothed,
     drive: Smoothed,
     saturator: Saturator,
@@ -167,6 +169,10 @@ pub struct NyanVocalist {
     rd_smooth: (f32, f32),
     breath_smooth: (f32, f32),
     sounding_step: i32,
+    /// Set by `reset`: the next block starts every glide on its knob, as `new` does.
+    /// `reset` itself can't: it has no params, and they may have moved since the last
+    /// block.
+    settle: bool,
 
     scope: Scope,
     telemetry: SharedBuffer,
@@ -201,6 +207,7 @@ impl Plugin for NyanVocalist {
             arrivals: [Arrival::Off { key: 0 }; ARRIVALS],
             arrivals_len: 0,
             adsr: Adsr::new(ENVELOPE.read(host, sample_rate), sample_rate),
+            adsr_settings: ENVELOPE.read(host, sample_rate),
             level: Smoothed::new(
                 db_to_gain(host.param(params::LEVEL)),
                 SMOOTHING_SECONDS,
@@ -227,6 +234,7 @@ impl Plugin for NyanVocalist {
             rd_smooth: (settings.source.rd.ln(), settings.source.rd.ln()),
             breath_smooth: (settings.source.breath, settings.source.breath),
             sounding_step: -1,
+            settle: false,
             scope: Scope::new("wave", WAVE_LEN),
             telemetry: SharedBuffer::expose("voice", TELEMETRY_LEN).0,
             envelope_view: EnvelopeView::new(ENVELOPE, VOICES),
@@ -270,17 +278,25 @@ impl Plugin for NyanVocalist {
         audio.out_right.copy_from_slice(audio.out_left);
     }
 
+    /// Back to how `new` left it, with the current params and phrase, so the next play
+    /// sounds like a render (contract §4): voices and their noise, the control-rate
+    /// grid, the note order, and every glide that was still under way.
     fn reset(&mut self) {
         for voice in &mut self.voices {
             voice.reset();
         }
+        self.note_counter = 0;
         self.queue = [None; QUEUE];
         self.arrivals_len = 0;
         self.held_len = 0;
         self.saturator.reset();
+        self.control_counter = 0;
+        self.settle = true;
         // A render always starts the phrase from the selected step.
         self.auto_notes = 0;
         self.sounding_step = -1;
+        self.meter = 0.0;
+        self.sounding_seconds = 0.0;
     }
 
     fn state_changed(&mut self, state: &State) {
@@ -383,8 +399,14 @@ impl NyanVocalist {
         self.lead_seconds = host.param(params::LEAD) / 1000.0;
         self.level.set_target(db_to_gain(host.param(params::LEVEL)));
         self.drive.set_target(host.param(params::DRIVE));
-        self.adsr
-            .set(ENVELOPE.read(host, self.sample_rate), self.sample_rate);
+        if core::mem::take(&mut self.settle) {
+            self.settle_glides();
+        }
+        let envelope = ENVELOPE.read(host, self.sample_rate);
+        if envelope != self.adsr_settings {
+            self.adsr_settings = envelope;
+            self.adsr.set(envelope, self.sample_rate);
+        }
 
         // A new Step value (◀/▶ in the UI, or automation). In Step mode it changes the
         // step being sung right away; in Auto it moves the next note's step.
@@ -400,6 +422,21 @@ impl NyanVocalist {
                 }
             }
         }
+    }
+
+    /// Lands every glide on its target, where a fresh instance starts. (A one-pole in
+    /// f32 can stall short of its target, so this matters even long after the knobs
+    /// stopped.)
+    fn settle_glides(&mut self) {
+        self.level.settle();
+        self.drive.settle();
+        let pre = drive_gain(self.drive.value());
+        self.drive_gain = (pre, 0.0);
+        self.makeup = (1.0 / pre.sqrt(), 0.0);
+        self.rd_smooth.0 = self.rd_smooth.1;
+        self.breath_smooth.0 = self.breath_smooth.1;
+        self.settings.source.rd = self.rd_smooth.0.exp();
+        self.settings.source.breath = self.breath_smooth.0;
     }
 
     /// The step the next note will sing, or −1 if the phrase is off.
@@ -450,6 +487,11 @@ impl NyanVocalist {
         let glide = voice::approach(CONTROL_BLOCK as f32 / self.sample_rate, PARAM_GLIDE_SECONDS);
         self.rd_smooth.0 += (self.rd_smooth.1 - self.rd_smooth.0) * glide;
         self.breath_smooth.0 += (self.breath_smooth.1 - self.breath_smooth.0) * glide;
+        // Land exactly: a one-pole only approaches, and at Breath 0 the remainder would
+        // shrink into denormals and keep every voice drawing breath noise.
+        if (self.breath_smooth.1 - self.breath_smooth.0).abs() < 1e-6 {
+            self.breath_smooth.0 = self.breath_smooth.1;
+        }
         self.settings.source.rd = self.rd_smooth.0.exp();
         self.settings.source.breath = self.breath_smooth.0;
 
