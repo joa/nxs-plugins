@@ -487,14 +487,20 @@
         return fill
       })
 
-      let lastSpectrum = []
-      NXS.onBuffer("spectrum", (bands) => {
-        bands.forEach((rms, i) => {
-          if (rms === lastSpectrum[i]) return
+      // Buffers are kept as they arrive and drawn once per frame, against what is shown.
+      let spectrum = []
+      let shownSpectrum = []
+      const drawSpectrum = () => {
+        spectrum.forEach((rms, i) => {
+          if (rms === shownSpectrum[i]) return
           // A full-scale sine has an RMS of 1/√2; show −72..0 dBFS.
           bandFills[i].style.transform = `scaleY(${dbScale(rms * Math.SQRT2, -72).toFixed(3)})`
         })
-        lastSpectrum = bands
+        shownSpectrum = spectrum
+      }
+      NXS.onBuffer("spectrum", (bands) => {
+        spectrum = bands
+        NXS.frame(drawSpectrum)
       })
 
       // The tail leaves the body along the floor, rises and curls back at the tip. A
@@ -513,7 +519,13 @@
 
       const ripples = [...document.querySelectorAll("#ripples ellipse")]
       let last = []
+      let telemetry = []
       NXS.onBuffer("telemetry", (t) => {
+        telemetry = t
+        NXS.frame(drawTelemetry)
+      })
+      function drawTelemetry() {
+        const t = telemetry
         const changed = (i) => t[i] !== last[i]
         const [voices, peakL, peakR, rms, correlation, lfo, sounding, wiggle, seconds] = t
 
@@ -544,7 +556,7 @@
           })
         }
         last = t
-      })
+      }
     </script>
   </body>
 </html>
