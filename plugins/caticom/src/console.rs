@@ -281,6 +281,8 @@ pub struct Console {
     /// Largest output in the last chunk (to know when the tail is gone).
     tail: f32,
     scratch: [[f32; 2 * crate::CONTROL]; 3],
+    /// What the LFOs' sample & hold sequences start from (reset() starts them again).
+    seed: u32,
 }
 
 impl Console {
@@ -333,8 +335,11 @@ impl Console {
             ),
             tail: 0.0,
             scratch: [[0.0; 2 * crate::CONTROL]; 3],
+            seed,
         };
-        console.settle();
+        // reset() is the one place that says how a console starts, so a reset console
+        // plays exactly like a new one.
+        console.reset();
         console
     }
 
@@ -428,14 +433,22 @@ impl Console {
     /// nothing may be allocated here).
     pub fn reset(&mut self) {
         self.apu = Apu::new();
+        // Power-up as a driver does it: all four channels on, the 4-step sequence.
         self.apu.write(0x4015, 0x0F);
         self.apu.write(0x4017, 0x00);
+        self.key = 60;
+        self.velocity = 100;
+        self.started = 0;
+        self.pan = 0.0;
         self.gated = false;
         self.amp.reset();
         self.filter.reset();
         self.players = [Player::default(); 4];
         self.next_tick = 0.0;
         self.pitch_offset = 0.0;
+        self.chord_index = 0;
+        self.chord_wait = 0;
+        self.note = 60.0;
         self.slide_period = 0.0;
         self.written_hi = [None; 3];
         self.retrigger = false;
@@ -446,10 +459,24 @@ impl Console {
         self.split = false;
         self.dc = [DcBlock::default(); 2];
         self.svf = [Svf::default(); 2];
+        // The sample & hold sequences start again from the seed.
+        self.lfo = [
+            Lfo::seeded(self.seed),
+            Lfo::seeded(self.seed.wrapping_mul(747_796_405)),
+        ];
+        self.onset = [Onset::default(); 2];
         self.lfo_smooth = [0.0; 2];
         self.lfo_now = [0.0; 2];
+        self.cutoff_now = 0.0;
+        self.width_now = 0.5;
         self.levels_now = [0.0; 4];
+        self.coefficients = None;
+        self.gains = (
+            core::f32::consts::FRAC_1_SQRT_2,
+            core::f32::consts::FRAC_1_SQRT_2,
+        );
         self.tail = 0.0;
+        self.scratch = [[0.0; 2 * crate::CONTROL]; 3];
         self.settle();
     }
 
