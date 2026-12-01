@@ -99,3 +99,12 @@ dependencies = [
  "nxs",
  "nxs-dsp",
 ]
+
+[[package]]
+name = "nxs-whiskers"
+version = "0.1.0"
+dependencies = [
+ "nxs",
+ "nxs-analysis",
+ "nxs-dsp",
+]

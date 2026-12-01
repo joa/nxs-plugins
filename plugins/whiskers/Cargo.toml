@@ -1,0 +1,17 @@
+[package]
+name = "nxs-whiskers"
+description = "Whiskers: drums pluck a tuned resonator bank (modal whiskers on a chord)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true

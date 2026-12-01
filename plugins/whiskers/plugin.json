@@ -1,0 +1,29 @@
+{
+  "name": "Whiskers",
+  "type": "vst_effect",
+  "theme": "whiskers",
+  "params": [
+    { "id": 0, "name": "Mix", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%" },
+    { "id": 1, "name": "Output", "min": -24, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB" },
+    { "id": 2, "name": "Pitch Source", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "choices": ["Follow", "Chord", "Scale"] },
+    { "id": 3, "name": "Root", "min": 0, "max": 11, "default": 9, "step": 1, "curve": "linear", "choices": ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] },
+    { "id": 4, "name": "Chord", "min": 0, "max": 9, "default": 5, "step": 1, "curve": "linear", "choices": ["Major", "Minor", "Sus2", "Sus4", "Maj7", "Min7", "Dom7", "Min9", "Add9", "Power"] },
+    { "id": 5, "name": "Scale", "min": 0, "max": 8, "default": 7, "step": 1, "curve": "linear", "choices": ["Major", "Minor", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Major Penta", "Minor Penta", "Harm. Minor"] },
+    { "id": 6, "name": "Octave", "min": 1, "max": 6, "default": 3, "step": 1, "curve": "linear", "stepped": true },
+    { "id": 7, "name": "Whiskers", "min": 1, "max": 8, "default": 6, "step": 1, "curve": "linear", "stepped": true },
+    { "id": 8, "name": "Pattern", "min": 0, "max": 4, "default": 1, "step": 1, "curve": "linear", "choices": ["Chord", "Up", "Down", "Up-Down", "Random"] },
+    { "id": 9, "name": "Routing", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "choices": ["All", "Bands"] },
+    { "id": 10, "name": "Material", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "choices": ["String", "Glass", "Wood", "Metal"] },
+    { "id": 11, "name": "Decay", "min": 0.05, "max": 8, "default": 1.2, "step": 0.01, "curve": "exponential", "unit": "seconds", "label": "s" },
+    { "id": 12, "name": "Tone", "min": -100, "max": 100, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
+    { "id": 13, "name": "Sensitivity", "min": 0, "max": 100, "default": 60, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
+    { "id": 14, "name": "Sustain", "min": 0, "max": 100, "default": 20, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
+    { "id": 15, "name": "Exciter", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "choices": ["Main", "Sidechain"] },
+    { "id": 16, "name": "Width", "min": 0, "max": 100, "default": 60, "step": 1, "curve": "linear", "unit": "none", "label": "%" },
+    { "id": 17, "name": "Preset", "min": 0, "max": 0, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "choices": ["Init"] },
+    { "id": 18, "name": "Bypass", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"] }
+  ],
+  "presets": [
+    { "name": "Init", "about": "A minor-seventh on A, six string whiskers walking up with every hit.", "values": {} }
+  ]
+}
