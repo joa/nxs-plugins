@@ -12,9 +12,7 @@ that pass near them; the camera is the listener.
                   params (control rate, 750 Hz)                     other voices ─────────────┘
 ```
 
-Status: Phase 0 (this document) and Phase 1 (the engine, offline) are done. The UI
-is still the template's stub (one Volume knob): no envelope block, icon, theme or
-description yet. Those are Phase 2.
+Status: Phases 0, 1 and 2 are done: the engine, its proof, and the plugin (§13).
 Section 11 has the measured numbers; section 12 has the decisions I made for you and
 the questions only you can answer.
 
@@ -501,15 +499,83 @@ now 30 units/s:
 
 ---
 
-## 13. Phase 2, in short
+## 13. Phase 2: the plugin
 
-- Per-voice filter (cutoff, resonance, drive, envelope amount, key track) with the
-  shared filter ADSR and the shared LFO on cutoff.
-- Modulation arcs.
-- WebGL2 points with additive blending and bloom; tails from a position ring fed by
-  the `particles` buffer; the galaxy drawn once into its own texture; a Canvas 2D
-  fallback if the host's iframe gives no WebGL2 (checked first).
-- 10+ presets measured to differ.
-- `description.md`, icon and theme.
-- The Phase 1 tests keep running on the real plugin: they already drive `Astrocat`
-  through `Host`, not a copy.
+### Sound
+
+- **Filter, per voice:** drive (tanh, ADAA, 0 … +24 dB in, half that back out), then a
+  low-pass TPT SVF.
+  - Its cutoff is set once per control chunk and ramped per sample:
+    Cutoff · 2^(Filter Env · fenv + LFO Cutoff · lfo + Key Track · (key − 60)/12).
+  - Resonance takes the damping from 2 down to 0.04.
+  - A new note starts at its own cutoff instead of sweeping in.
+- **Shared blocks:** the amp ADSR (22) and the filter ADSR (83), and the LFO (91) on
+  cutoff, with its views.
+  - The free-running LFO counts samples since the last reset, so every block size
+    gives the same phase.
+  - Synced and playing, it follows the song position.
+- **Modulation:** the `modulation` buffer carries [Cutoff, Hz] for the newest
+  sounding voice, which draws the arc on the Cutoff knob.
+- **Planet glow:** the fourth float per planet is 1 − e^(−Σ closeness × level) over
+  every sounding particle, and 0 in silence.
+- **Presets:** 13, each the defaults plus its values; the first is the defaults
+  themselves (First Orbit).
+  - `tests/renders.rs` plays them all on one score and requires every pair to differ
+    on at least one axis: centroid by ×1.15, density by ×1.3, width by 2 dB or motion
+    by 0.05.
+  - Every preset must also peak at or under −1 dBFS and not be quiet (peak ≥ −8 dBFS
+    or RMS ≥ −24 dB). All pass; the table is in `target/budgets/astrocat-presets.txt`.
+- **A Preset param** (101, not automatable): the UI applies the chosen preset with one
+  `set()` per param, and the DSP ignores it.
+- **Worst-case CPU with the filter:** 7.8 % at block 128 and up, 11.2 % at block 1, and
+  14.4 % at block 1 with a planet automated every block (ceilings 15 % and 25 %).
+
+### Look
+
+**The page:**
+- **Header:** the cat icon as the logo, the name, the preset menu, and a live particle
+  count.
+- **Middle:** the sky, and the planet panel (P1–P5 tabs: Type, Pull, Reach, Far,
+  Near, Curve, Orbit, Angle, Height).
+- **Bottom:** Launch, Cloud, Notes and Space tabs on the left; Filter, Amp, F.Env and
+  LFO on the right.
+- **Theme** (`ui/themes/astrocat.css`): a nebula. Deep indigo, magenta and ionised
+  cyan (Caticom owns lavender), with visor-glass caps.
+
+**The sky** is three layers, drawn through the DSP's camera (`astrocat.js` repeats
+`Listener` and a test proves the two agree):
+- **Space** (2D canvas): nebula clouds, far stars and the galaxy's 1760 white dots
+  (two arms and a bulge in the orbital plane), drawn once per resize.
+- **Live** (WebGL2):
+  - Particles are additive point sprites in their voice's colour (eight colours round
+    the nebula), sized by level and depth.
+  - Tails come from a ring of each slot's last 8 places, kept in the UI. A slot whose
+    ±level sign flips starts a new tail.
+  - Planets are drawn with their orbit, a reach halo and a glow from the DSP.
+  - The emitter and its launch shell.
+  - Bloom: a quarter-size copy, blurred four times, added back.
+- **Fallback:** if the host gives no WebGL2, the same scene draws in 2D, without bloom.
+- **The cat** floats beside the galaxy: an SVG in a space suit with star-glazed eyes,
+  one paw raised at the sky.
+
+**Placing a planet:** drag it and it slides in its orbital plane (the mouse ray is cut
+with the plane at its height). Shift-drag lifts it. An orbiting planet keeps the turn it
+had when the drag started.
+
+**Shimmer** happens only when a buffer arrives: each particle's brightness wobbles a
+little per frame, and nothing runs on a timer.
+
+### Measured
+
+| Check | Budget | Measured |
+| --- | --- | --- |
+| `make check` (fmt, clippy native and wasm, every test, pack, validate, end-to-end) | green | green (exit 0), the Phase 1 tests included |
+| Validator | VALID | VALID (102 params) |
+| `make host` terminal | clean | clean: every load VALID, no faults, no rule violations |
+| Console in the host | no plugin errors | none (the two messages come from the host page itself) |
+| `ui-layout-check.js`: every param at min/mid/max, envelopes free and synced, on every tab of all three tab groups | `{ ok: true }` | `{ ok: true }` on every combination |
+| DevTools trace, silence (transport stopped, no notes, 5 s) | 0 animation frames from the plugin | **0** |
+| DevTools trace, the host's arpeggio playing (5 s) | ≤ 2 ms main thread per frame (p95) | 218 frames (about 40 a second, one per buffer); median 0.32 ms, p95 0.52 ms, max 0.62 ms |
+| The UI's camera vs the DSP (`test.mjs`, the wasm): one orbiting particle, `Astrocat.pan` of the place in the `particles` buffer vs the measured stereo position | < 0.02 | passes |
+| Planet drag (standalone page): a 60 px drag to the right | moves Orbit and Angle, selects the planet's tab | 0.6 → 1.0, 30° → 17.4°, P1 selected |
+

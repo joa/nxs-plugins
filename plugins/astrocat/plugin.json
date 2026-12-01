@@ -8,7 +8,7 @@
       "name": "Volume",
       "min": -48,
       "max": 6,
-      "default": 0,
+      "default": -6,
       "step": 0.1,
       "curve": "linear",
       "unit": "db",
@@ -82,7 +82,7 @@
       "min": 0.5,
       "max": 64,
       "default": 6,
-      "step": 0.01,
+      "step": 0.1,
       "curve": "exponential",
       "unit": "none",
       "label": "/s"
@@ -118,7 +118,7 @@
       "step": 0.01,
       "curve": "squared",
       "unit": "none",
-      "label": "u/s"
+      "label": ""
     },
     {
       "id": 10,
@@ -221,7 +221,7 @@
       "min": -24,
       "max": 0,
       "default": -6,
-      "step": 0.1,
+      "step": 1,
       "curve": "linear",
       "unit": "db",
       "label": "dB"
@@ -232,7 +232,7 @@
       "min": -24,
       "max": 0,
       "default": 0,
-      "step": 0.1,
+      "step": 1,
       "curve": "linear",
       "unit": "db",
       "label": "dB"
@@ -922,6 +922,34 @@
       "curve": "linear",
       "unit": "none",
       "label": "oct"
+    },
+    {
+      "id": 101,
+      "name": "Preset",
+      "min": 0,
+      "max": 12,
+      "default": 0,
+      "step": 1,
+      "curve": "linear",
+      "stepped": true,
+      "automatable": false,
+      "unit": "none",
+      "label": "",
+      "choices": [
+        "First Orbit",
+        "Nebula Pad",
+        "Arp Cloud",
+        "Event Horizon",
+        "Star Scatter",
+        "Glass Choir",
+        "Comet Tails",
+        "Supernova",
+        "Gravity Well Bass",
+        "Dark Matter",
+        "Pulsar Pings",
+        "Asteroid Rain",
+        "Starlight Swell"
+      ]
     }
   ],
   "envelopes": [
@@ -963,6 +991,11 @@
     }
   ],
   "presets": [
+    {
+      "name": "First Orbit",
+      "about": "The default: a gentle stream on a ring round the emitter, rounded by a Wave planet and shimmering past a Detune planet.",
+      "values": {}
+    },
     {
       "name": "Nebula Pad",
       "about": "Evolving pad: a slow stream of swelling particles on a ring orbit, rounded and widened as they pass two planets.",
@@ -1317,7 +1350,7 @@
       "about": "Drone: a slow, grainy cloud on long lives, dark and rough, swept by a slow synced LFO.",
       "values": {
         "Mode": 1,
-        "Rate": 3,
+        "Rate": 8,
         "Life": 15,
         "Contour": 1,
         "Speed": 0.9,
@@ -1339,7 +1372,7 @@
         "Decay": 1,
         "Sustain": 1,
         "Release": 5,
-        "Volume": 6,
+        "Volume": 4,
         "Orbits": 6,
         "Cutoff": 700,
         "Resonance": 0.4,

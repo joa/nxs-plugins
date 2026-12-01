@@ -1,9 +1,57 @@
 /*
- * Theme: astrocat. Starts from the kit defaults; override any custom property from
- * ui/nxs-ui.css here, and put decoration under `.nxs-theme-astrocat`.
+ * Theme: astrocat. A nebula seen from a space station: deep indigo panels, a magenta
+ * and teal-cyan nebula glow, knob caps like polished visor glass. (Caticom owns
+ * lavender; this one is hotter pink and colder cyan.)
+ *
+ * Colours live only in custom properties. The decoration: a faint nebula wash across
+ * the page, and the galaxy display as a dark window onto space.
  */
 
 :root {
-  --nxs-accent: #9fd3ff;
-  --nxs-accent-2: #ffb38a;
+  --nxs-bg: #0c0a1c;
+  --nxs-surface: #161331;
+  --nxs-surface-raised: #211d45;
+  --nxs-line: rgb(214 200 255 / 0.08);
+
+  --nxs-ink: #f1edff;
+  --nxs-ink-dim: #9a92c4;
+
+  --nxs-accent: #ff6fd8; /* nebula magenta */
+  --nxs-accent-2: #6ff0ff; /* ionised cyan */
+  --nxs-track: #2b2655;
+
+  /* Visor glass: cool violet caps, lit from the top left. */
+  --nxs-cap-light: #4d4592;
+  --nxs-cap-dark: #15122e;
+  --nxs-highlight: rgb(230 220 255 / 0.11);
+  --nxs-shadow: rgb(2 0 12 / 0.6);
+  --nxs-glass: rgb(200 220 255 / 0.05);
+
+  --nxs-radius: 20px;
+  --nxs-radius-small: 11px;
+  --nxs-font-display: "Avenir Next", "Futura", "Century Gothic", "Segoe UI", system-ui, sans-serif;
+
+  /* Displays: space itself, almost black, with the faintest violet. */
+  --nxs-display-bg: #05040e;
+  --nxs-display-tint: color-mix(in srgb, var(--nxs-accent) 5%, transparent);
+  --nxs-scanline: rgb(0 0 0 / 0.08);
+}
+
+.nxs-theme-astrocat {
+  background:
+    radial-gradient(55% 45% at 12% 0%, color-mix(in srgb, var(--nxs-accent) 10%, transparent), transparent 70%),
+    radial-gradient(50% 40% at 95% 8%, color-mix(in srgb, var(--nxs-accent-2) 8%, transparent), transparent 70%),
+    var(--nxs-bg);
+}
+
+/* A hairline of nebula light along each faceplate's top edge. */
+.nxs-theme-astrocat .nxs-panel:not(.nxs-display)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--nxs-accent) 45%, transparent), color-mix(in srgb, var(--nxs-accent-2) 45%, transparent), transparent);
+  pointer-events: none;
 }
