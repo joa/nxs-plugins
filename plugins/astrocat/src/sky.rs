@@ -124,12 +124,21 @@ pub const PLANET_SOFTENING: f32 = 0.06;
 pub const PULL_SCALE: f32 = 2.0;
 /// A black hole's horizon as a share of its reach.
 pub const HORIZON: f32 = 1.0 / 6.0;
+/// Particles held at the horizon sit at 1.001 × it; capture reaches to 1.01 ×.
+pub const CAPTURE_MARGIN: f32 = 1.01;
 
 /// A planet as the physics sees it, resolved from its params.
 #[derive(Clone, Copy, Debug)]
 pub struct Planet {
     pub kind: Kind,
+    /// Where it is now ([`Sky::at`] moves it along its orbit).
     pub position: Vec3,
+    /// Its orbit: radius in the plane, height above it, the angle at song position 0
+    /// (radians) and how far it turns per quarter note (radians; 0 stands still).
+    pub orbit: f32,
+    pub height: f32,
+    pub angle: f32,
+    pub turn: f32,
     pub gm: f32,
     pub reach: f32,
     /// The proximity curve's k (see [`shape`]).
@@ -143,6 +152,10 @@ impl Default for Planet {
         Self {
             kind: Kind::Off,
             position: Vec3::default(),
+            orbit: 0.0,
+            height: 0.0,
+            angle: 0.0,
+            turn: 0.0,
             gm: 0.0,
             reach: 0.5,
             curve: 1.0,
@@ -153,11 +166,25 @@ impl Default for Planet {
 }
 
 impl Planet {
-    /// Where a planet with these params sits: `orbit` from the emitter in the plane,
-    /// `angle` in degrees (0 = right, 90 = away from the listener), `height` above it.
-    pub fn place(orbit: f32, angle_degrees: f32, height: f32) -> Vec3 {
-        let a = angle_degrees.to_radians();
-        Vec3::new(orbit * a.cos(), height, -orbit * a.sin())
+    /// Where a planet sits: `orbit` from the emitter in the plane, at `angle` radians
+    /// (0 = right, π/2 = away from the listener: counter-clockwise seen from above),
+    /// `height` above it.
+    pub fn place(orbit: f32, angle: f32, height: f32) -> Vec3 {
+        Vec3::new(orbit * angle.cos(), height, -orbit * angle.sin())
+    }
+
+    /// How far a planet at `orbit` turns per quarter note when one turn at orbit 1
+    /// takes `quarters` (None: planets stand still). Kepler's third law: the period
+    /// grows as orbit^1.5, so inner planets overtake outer ones, as in a real system.
+    /// Below orbit 0.1 the period stops shrinking (a planet on the emitter just spins).
+    pub fn turn_per_quarter(orbit: f32, quarters: Option<f32>) -> f32 {
+        match quarters {
+            Some(q) if q > 0.0 => {
+                let r = orbit.max(0.1);
+                core::f32::consts::TAU / (q * r * r.sqrt())
+            }
+            _ => 0.0,
+        }
     }
 
     /// k for a Curve param in −1..=1: 1 is linear, smaller bends the curve up early.
@@ -201,6 +228,17 @@ impl Sky {
             emitter_gm: 0.0,
             planets: [Planet::default(); PLANETS],
         }
+    }
+
+    /// The sky at song time `quarters`: every planet moved along its orbit. The angle
+    /// is wrapped in f64 first, so a planet is just as precise in bar 900 as in bar 1.
+    pub fn at(&self, quarters: f64) -> Sky {
+        let mut sky = *self;
+        for p in sky.planets.iter_mut() {
+            let turned = (p.turn as f64 * quarters).rem_euclid(core::f64::consts::TAU) as f32;
+            p.position = Planet::place(p.orbit, p.angle + turned, p.height);
+        }
+        sky
     }
 
     /// Acceleration at `x`, and the distance to each planet (∞ for an empty one).
@@ -257,7 +295,9 @@ impl Sky {
                 Kind::Grit => m.grit += amount,
                 Kind::BlackHole => {
                     m.tune += 24.0 * amount;
-                    m.captured |= d < p.reach * HORIZON;
+                    // A hair beyond the horizon, so a particle held on it (see
+                    // `cloud::hold`) is taken the moment the key is let go.
+                    m.captured |= d < p.reach * HORIZON * CAPTURE_MARGIN;
                 }
             }
         }

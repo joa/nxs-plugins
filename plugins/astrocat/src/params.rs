@@ -41,7 +41,16 @@ pub mod planet {
     pub const ANGLE: u32 = 7;
     pub const HEIGHT: u32 = 8;
 }
-pub const NUM_PARAMS: u32 = PLANET_BASE + PLANET_PARAMS * PLANETS as u32;
+/// Bars (of four quarters) for one turn of a planet at orbit 1: index into
+/// [`ORBIT_BARS`] (0 = planets stand still).
+pub const ORBITS: u32 = PLANET_BASE + PLANET_PARAMS * PLANETS as u32;
+/// Off: a note sounds the same every time. On: its cloud also depends on the bar it
+/// starts in (or, stopped, on how many notes came before it since the last reset).
+pub const VARY: u32 = ORBITS + 1;
+pub const NUM_PARAMS: u32 = VARY + 1;
+
+/// The Orbits choices, in bars; 0 is "Still".
+pub const ORBIT_BARS: [f32; 8] = [0.0, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0];
 
 pub const AMP: EnvelopeParams = EnvelopeParams::at(AMP_ENVELOPE);
 
@@ -97,6 +106,8 @@ pub struct Settings {
     pub level_db: (f32, f32),
     pub pitch_spread: f32,
     pub scale: usize,
+    pub vary: bool,
+    /// The sky with every planet at its song-position-0 place; [`Sky::at`] moves them.
     pub sky: Sky,
 }
 
@@ -106,11 +117,22 @@ impl Settings {
         let index = |id, n: usize| (p(id).round().max(0.0) as usize).min(n - 1);
         let mut sky = Sky::new();
         sky.emitter_gm = p(GRAVITY).max(0.0);
+        let bars = ORBIT_BARS[index(ORBITS, ORBIT_BARS.len())];
+        let quarters = (bars > 0.0).then_some(4.0 * bars);
         for (i, planet) in sky.planets.iter_mut().enumerate() {
             let q = |o| p(PLANET_BASE + PLANET_PARAMS * i as u32 + o);
+            let (orbit, angle, height) = (
+                q(planet::ORBIT).max(0.0),
+                q(planet::ANGLE).to_radians(),
+                q(planet::HEIGHT),
+            );
             *planet = Planet {
                 kind: Kind::from_index(q(planet::TYPE)),
-                position: Planet::place(q(planet::ORBIT), q(planet::ANGLE), q(planet::HEIGHT)),
+                position: Planet::place(orbit, angle, height),
+                orbit,
+                height,
+                angle,
+                turn: Planet::turn_per_quarter(orbit, quarters),
                 gm: q(planet::PULL).clamp(-1.0, 1.0) * PULL_SCALE,
                 reach: q(planet::REACH).max(0.05),
                 curve: Planet::curve_k(q(planet::CURVE)),
@@ -147,6 +169,7 @@ impl Settings {
             level_db: (p(LEVEL_MIN).min(0.0), p(LEVEL_MAX).min(0.0)),
             pitch_spread: p(PITCH_SPREAD).clamp(0.0, 48.0),
             scale: index(SCALE, SCALES.len()),
+            vary: p(VARY) >= 0.5,
             sky,
         }
     }

@@ -18,7 +18,7 @@ use crate::bank::{Bank, CONTROL, Target};
 use crate::fast::{exp, exp2, semitones};
 use crate::params::{Mode, Pattern, Settings, snap};
 use crate::rand::{Draws, note_seed};
-use crate::sky::{Listener, Mods, Vec3};
+use crate::sky::{HORIZON, Kind, Listener, Mods, Sky, Vec3};
 use nxs_dsp::Noise;
 use nxs_dsp::soft_square::{DECAY_SINE, min_decay};
 
@@ -40,13 +40,15 @@ pub const ONSET: f32 = 0.004;
 /// At most this many stream particles are born in one control step.
 const MAX_BIRTHS_PER_STEP: usize = 4;
 /// The speed of sound for Doppler, length units per second.
-pub const SOUND_SPEED: f32 = 4.0;
+/// Particles reach 8 units/s, so Doppler 100 % bends a particle at most about
+/// −4 … +5 semitones, and a typical orbit by a fraction of one.
+pub const SOUND_SPEED: f32 = 30.0;
 /// Loudest closeness gain: a particle at the camera is at most this much louder.
 pub const MAX_NEAR_GAIN: f32 = 3.0;
 /// How much of the wave the air takes off a distant particle, at Space 100 %.
 pub const AIR: f32 = 0.6;
 /// The whole cloud's level before Count/Rate normalisation.
-const CLOUD_LEVEL: f32 = 0.5;
+const CLOUD_LEVEL: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
@@ -152,13 +154,14 @@ impl Cloud {
     }
 
     /// Starts a note: forgets every particle (the voice was silent or has faded).
-    pub fn start(&mut self, seed_param: u32, key: u8) {
+    /// `variation` is 0 unless Vary is on (design §9).
+    pub fn start(&mut self, seed_param: u32, key: u8, variation: u32) {
         let generations = self.particles.map(|p| p.generation);
         *self = Self::new();
         for (p, g) in self.particles.iter_mut().zip(generations) {
             p.generation = g;
         }
-        self.seed = note_seed(seed_param, key);
+        self.seed = note_seed(seed_param, key, variation);
         self.noise = Noise::new(self.seed | 1);
         self.hz = nxs_dsp::midi_to_hz(key as f32);
         self.gated = true;
@@ -195,14 +198,15 @@ impl Cloud {
     }
 
     /// The control step: emit, move, and set the bank's targets for the next chunk.
-    pub fn step(&mut self, s: &Settings, ctx: &Context) {
+    /// `sky` is the settings' sky with the planets where they are now.
+    pub fn step(&mut self, s: &Settings, sky: &Sky, ctx: &Context) {
         let first = self.steps == 0;
         self.steps = self.steps.saturating_add(1);
         if first {
             match s.mode {
                 Mode::Burst => {
                     for _ in 0..s.count {
-                        self.emit(s);
+                        self.emit(s, sky);
                     }
                 }
                 Mode::Stream => self.owed = 1.0,
@@ -213,7 +217,7 @@ impl Cloud {
             let mut births = 0;
             while self.owed >= 1.0 && births < MAX_BIRTHS_PER_STEP {
                 self.owed -= 1.0;
-                self.emit(s);
+                self.emit(s, sky);
                 births += 1;
             }
             // A full voice drops what it can't place instead of piling up a debt.
@@ -242,7 +246,12 @@ impl Cloud {
             // Kick, drift, kick.
             let half = p.v + p.a * (0.5 * dt);
             p.x = p.x + half * dt;
-            let (a, distance) = s.sky.accel(p.x);
+            let half = if self.gated {
+                hold(sky, &mut p.x, half)
+            } else {
+                half
+            };
+            let (a, distance) = sky.accel(p.x);
             p.a = a;
             p.v = half + a * (0.5 * dt);
             let speed = p.v.length();
@@ -250,11 +259,13 @@ impl Cloud {
                 p.v = p.v * (MAX_SPEED / speed);
             }
             p.age += dt;
-            let mods = s.sky.effects(&distance);
+            let mods = sky.effects(&distance);
 
             let mut envelope = contour(p.age, s.life, s.contour);
             let leaving = p.x.length() > ESCAPE_RADIUS && p.x.dot(p.v) > 0.0;
-            if p.state == State::Alive && (mods.captured || leaving) {
+            // While the key is down a black hole holds its particles (see `hold`).
+            let swallowed = mods.captured && !self.gated;
+            if p.state == State::Alive && (swallowed || leaving) {
                 p.state = State::Killed(KILL_STEPS);
             }
             if let State::Killed(left) = p.state {
@@ -283,7 +294,7 @@ impl Cloud {
         self.bank.begin_chunk();
     }
 
-    fn emit(&mut self, s: &Settings) {
+    fn emit(&mut self, s: &Settings, sky: &Sky) {
         let Some(slot) = self.particles.iter().position(|p| p.state == State::Free) else {
             return;
         };
@@ -342,7 +353,7 @@ impl Cloud {
             state: State::Alive,
             x,
             v,
-            a: s.sky.accel(x).0,
+            a: sky.accel(x).0,
             age: 0.0,
             pitch: offset,
             wave,
@@ -356,11 +367,11 @@ impl Cloud {
 
     /// Kinetic and potential energy per unit mass of every living particle, in slot
     /// order (for tests).
-    pub fn energies(&self, s: &Settings) -> Vec<(f32, f32)> {
+    pub fn energies(&self, sky: &Sky) -> Vec<(f32, f32)> {
         self.particles
             .iter()
             .filter(|p| p.state == State::Alive)
-            .map(|p| (0.5 * p.v.dot(p.v), s.sky.potential(p.x)))
+            .map(|p| (0.5 * p.v.dot(p.v), sky.potential(p.x)))
             .collect()
     }
 
@@ -378,6 +389,34 @@ impl Default for Cloud {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// While the key is down, a black hole doesn't swallow: a particle that reaches its
+/// horizon is held on it (put back on the sphere, its inward speed taken away), so it
+/// slides round the edge with whatever sideways speed it brought, pitched where the
+/// horizon pitches it. At note-off the hold lets go and the hole swallows. Returns the
+/// (half-step) velocity, changed if the particle was held.
+fn hold(sky: &Sky, x: &mut Vec3, v: Vec3) -> Vec3 {
+    let mut v = v;
+    for planet in sky.planets.iter().filter(|p| p.kind == Kind::BlackHole) {
+        // Just outside the horizon, so the capture test (distance < horizon) never fires.
+        let edge = planet.reach * HORIZON * 1.001;
+        let rel = *x - planet.position;
+        let d = rel.length();
+        if d < edge {
+            let out = if d > 1e-6 {
+                rel * (1.0 / d)
+            } else {
+                Vec3::new(0.0, 1.0, 0.0)
+            };
+            *x = planet.position + out * edge;
+            let inward = v.dot(out);
+            if inward < 0.0 {
+                v = v - out * inward;
+            }
+        }
+    }
+    v
 }
 
 /// A particle's level over its life (0..1), before the planets and the listener.

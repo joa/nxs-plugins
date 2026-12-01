@@ -11,9 +11,11 @@ pub fn mix(mut x: u32) -> u32 {
     x
 }
 
-/// The seed of a note: the Seed param and the key, nothing that depends on time.
-pub fn note_seed(seed_param: u32, key: u8) -> u32 {
-    mix(seed_param.wrapping_mul(0x9e37_79b9) ^ mix(key as u32 + 1))
+/// The seed of a note: the Seed param, the key and `variation` (0 unless Vary is on;
+/// then the bar the note starts in, or the note's count since the last reset). Nothing
+/// that depends on the clock, so live and offline renders agree.
+pub fn note_seed(seed_param: u32, key: u8, variation: u32) -> u32 {
+    mix(seed_param.wrapping_mul(0x9e37_79b9) ^ mix(key as u32 + 1) ^ mix(variation).rotate_left(7))
 }
 
 /// A tiny generator for one particle's draws (direction, pitch, wave, level, ...).
@@ -44,8 +46,8 @@ mod tests {
 
     #[test]
     fn draws_are_uniform_and_repeatable() {
-        let mut a = Draws::new(note_seed(1, 60), 3);
-        let mut b = Draws::new(note_seed(1, 60), 3);
+        let mut a = Draws::new(note_seed(1, 60, 0), 3);
+        let mut b = Draws::new(note_seed(1, 60, 0), 3);
         let mut sum = 0.0;
         for _ in 0..10000 {
             let x = a.unit();
@@ -54,7 +56,8 @@ mod tests {
             sum += x as f64;
         }
         assert!((sum / 10000.0 - 0.5).abs() < 0.01);
-        assert_ne!(note_seed(1, 60), note_seed(2, 60));
-        assert_ne!(note_seed(1, 60), note_seed(1, 61));
+        assert_ne!(note_seed(1, 60, 0), note_seed(2, 60, 0));
+        assert_ne!(note_seed(1, 60, 0), note_seed(1, 61, 0));
+        assert_ne!(note_seed(1, 60, 0), note_seed(1, 60, 1));
     }
 }

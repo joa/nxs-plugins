@@ -8,7 +8,7 @@
       "name": "Volume",
       "min": -48,
       "max": 6,
-      "default": -6,
+      "default": 0,
       "step": 0.1,
       "curve": "linear",
       "unit": "db",
@@ -450,7 +450,7 @@
       "name": "P2 Near",
       "min": -1,
       "max": 1,
-      "default": 0.6,
+      "default": 0.3,
       "step": 0.01,
       "curve": "linear",
       "unit": "percent",
@@ -818,6 +818,44 @@
       "curve": "linear",
       "unit": "none",
       "label": ""
+    },
+    {
+      "id": 75,
+      "name": "Orbits",
+      "min": 0,
+      "max": 7,
+      "default": 5,
+      "step": 1,
+      "curve": "linear",
+      "stepped": true,
+      "unit": "none",
+      "label": "",
+      "choices": [
+        "Still",
+        "1 bar",
+        "2 bars",
+        "4 bars",
+        "8 bars",
+        "16 bars",
+        "32 bars",
+        "64 bars"
+      ]
+    },
+    {
+      "id": 76,
+      "name": "Vary",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "step": 1,
+      "curve": "linear",
+      "stepped": true,
+      "unit": "none",
+      "label": "",
+      "choices": [
+        "Off",
+        "On"
+      ]
     }
   ],
   "envelope": {
@@ -858,6 +896,8 @@
         "Decay": 1,
         "Sustain": 1,
         "Release": 3,
+        "Volume": -6,
+        "Orbits": 4,
         "P1 Type": 3,
         "P1 Pull": 0.1,
         "P1 Reach": 0.35,
@@ -903,6 +943,8 @@
         "Decay": 0.3,
         "Sustain": 1,
         "Release": 0.8,
+        "Volume": 0,
+        "Orbits": 3,
         "P1 Type": 4,
         "P1 Pull": 0.3,
         "P1 Reach": 0.5,
@@ -924,7 +966,7 @@
     },
     {
       "name": "Event Horizon",
-      "about": "Riser: a shell of particles falls into the black hole at the centre, swirling faster and climbing in pitch until it swallows them.",
+      "about": "Riser: a shell of particles falls into the black hole at the centre, swirling faster and climbing in pitch; it hangs on the edge while you hold the key and is swallowed when you let go.",
       "values": {
         "Mode": 0,
         "Count": 48,
@@ -949,6 +991,8 @@
         "Decay": 1,
         "Sustain": 1,
         "Release": 0.5,
+        "Volume": -3,
+        "Orbits": 0,
         "P1 Type": 7,
         "P1 Pull": 0.05,
         "P1 Reach": 1.5,
@@ -987,6 +1031,8 @@
         "Decay": 0.5,
         "Sustain": 0,
         "Release": 0.3,
+        "Volume": -1,
+        "Orbits": 5,
         "P1 Type": 6,
         "P1 Pull": 0,
         "P1 Reach": 0.4,
