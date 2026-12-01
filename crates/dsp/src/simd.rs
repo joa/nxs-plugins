@@ -48,6 +48,26 @@ mod imp {
         pub fn floor(self) -> Self {
             F4(f32x4_floor(self.0))
         }
+        /// Each lane's square root (one instruction).
+        #[inline(always)]
+        pub fn sqrt(self) -> Self {
+            F4(f32x4_sqrt(self.0))
+        }
+        /// Each lane's magnitude.
+        #[inline(always)]
+        pub fn abs(self) -> Self {
+            F4(f32x4_abs(self.0))
+        }
+        /// The smaller of each pair of lanes (`pmin`: `self` when either is NaN).
+        #[inline(always)]
+        pub fn min(self, o: Self) -> Self {
+            F4(f32x4_pmin(self.0, o.0))
+        }
+        /// The larger of each pair of lanes (`pmax`: `self` when either is NaN).
+        #[inline(always)]
+        pub fn max(self, o: Self) -> Self {
+            F4(f32x4_pmax(self.0, o.0))
+        }
     }
 
     impl Add for F4 {
@@ -114,6 +134,26 @@ mod imp {
         pub fn floor(self) -> Self {
             F4(self.0.map(f32::floor))
         }
+        /// Each lane's square root (one instruction).
+        #[inline(always)]
+        pub fn sqrt(self) -> Self {
+            F4(self.0.map(f32::sqrt))
+        }
+        /// Each lane's magnitude.
+        #[inline(always)]
+        pub fn abs(self) -> Self {
+            F4(self.0.map(f32::abs))
+        }
+        /// The smaller of each pair of lanes (`pmin`: `self` when either is NaN).
+        #[inline(always)]
+        pub fn min(self, o: Self) -> Self {
+            self.zip(o, |a, b| if b < a { b } else { a })
+        }
+        /// The larger of each pair of lanes (`pmax`: `self` when either is NaN).
+        #[inline(always)]
+        pub fn max(self, o: Self) -> Self {
+            self.zip(o, |a, b| if a < b { b } else { a })
+        }
         #[inline(always)]
         fn zip(self, o: Self, f: impl Fn(f32, f32) -> f32) -> Self {
             F4([0, 1, 2, 3].map(|i| f(self.0[i], o.0[i])))
@@ -175,5 +215,18 @@ mod tests {
         assert_eq!(b.to_array(), [1.0, 3.0, 5.0, 7.0]);
         assert_eq!(a.shift_in(9.0).to_array(), [9.0, 1.0, 2.0, 3.0]);
         assert_eq!(a.lane3(), 4.0);
+    }
+
+    #[test]
+    fn sqrt_abs_min_max() {
+        let a = F4::new(4.0, -9.0, 0.0, 2.25);
+        let b = F4::new(1.0, 1.0, -1.0, 3.0);
+        assert_eq!(a.abs().sqrt().to_array(), [2.0, 3.0, 0.0, 1.5]);
+        assert_eq!(a.min(b).to_array(), [1.0, -9.0, -1.0, 2.25]);
+        assert_eq!(a.max(b).to_array(), [4.0, 1.0, 0.0, 3.0]);
+        // pmin/pmax keep the first operand when the other is NaN.
+        let nan = F4::splat(f32::NAN);
+        assert_eq!(a.min(nan).to_array()[0], 4.0);
+        assert_eq!(a.max(nan).to_array()[0], 4.0);
     }
 }
