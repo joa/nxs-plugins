@@ -29,8 +29,8 @@ use console::{ArpMode, Console, FilterMode, LfoDrive, Settings};
 use effects::{ConsoleFilter, ConsoleOutput, Crush, Drive, Width};
 use macros::{FACTORY, MacroSet, Sequence};
 use nxs::{
-    Audio, EnvelopeParams, EnvelopeView, Host, Instrument, LfoParams, LfoView, Plugin, Scope,
-    SharedBuffer, State,
+    Audio, EnvelopeParams, EnvelopeView, Host, Instrument, LfoParams, LfoSettings, LfoView, Plugin,
+    Scope, SharedBuffer, State, Transport,
 };
 use nxs_dsp::apu::{CPU_HZ, NTSC_FRAME_CYCLES, PAL_FRAME_HZ};
 use nxs_dsp::blep::StepKernel;
@@ -125,6 +125,8 @@ const PANS: [f32; VOICES] = [-0.25, 0.25, -0.75, 0.75, -0.5, 0.5, -1.0, 1.0];
 const TICKS_PER_BEAT: [f64; 8] = [4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0];
 /// Bytes read per macro from the state (64 values of up to 4 characters, markers).
 const STATE_BYTES: usize = 512;
+/// Seeds of the two shared LFOs' sample & hold sequences.
+const LFO_SEEDS: [u32; 2] = [0x0CA7, 0x1CA7];
 
 /// Floats in the `chip` buffer: the newest voice's four levels (0..15), and 1 while it
 /// sounds.
@@ -134,6 +136,7 @@ pub const CHIP_LEN: usize = 5;
 #[derive(Clone, Copy, Debug)]
 struct Glide {
     value: f32,
+    target: f32,
     coefficient: f32,
 }
 
@@ -142,17 +145,36 @@ impl Glide {
     fn new(value: f32, control_rate: f32) -> Self {
         Self {
             value,
+            target: value,
             coefficient: 1.0 - (-1.0 / (0.015 * control_rate)).exp(),
         }
     }
 
-    fn to(&mut self, target: f32) -> f32 {
+    /// One control step towards the target.
+    fn tick(&mut self) -> f32 {
+        let target = self.target;
         self.value += (target - self.value) * self.coefficient;
         if (target - self.value).abs() < 1e-6 {
             self.value = target;
         }
         self.value
     }
+
+    /// Jumps to the target, where a fresh instance starts.
+    fn settle(&mut self) {
+        self.value = self.target;
+    }
+}
+
+/// Where a synced LFO is `offset` samples into the host block, or `None` when it runs
+/// free. The transport gives the position at the block's start only; without the
+/// offset, every control chunk of a block would read the same phase and the LFO would
+/// stand still for the block and jump at the next (85 ms steps at block 4096).
+fn song_phase_at(lfo: &LfoSettings, transport: &Transport, offset: usize) -> Option<f32> {
+    let period = lfo.period_quarters?;
+    let position =
+        transport.position_quarters? + offset as f64 / transport.samples_per_quarter.max(1.0);
+    Some((position / period).rem_euclid(1.0) as f32)
 }
 
 pub struct Caticom {
@@ -273,11 +295,10 @@ impl Caticom {
             FilterMode::Band,
             FilterMode::High,
         ][choice(params::FILTER, 3) as usize];
-        s.cutoff = self.glides[0]
-            .to(p(params::CUTOFF).clamp(20.0, 20_000.0).ln())
-            .exp();
+        self.glides[0].target = p(params::CUTOFF).clamp(20.0, 20_000.0).ln();
         // Resonance 0..1 → damping 2..0.06 (Q 0.5..17).
-        s.damping = self.glides[1].to(2.0 - 1.94 * p(params::RESONANCE).clamp(0.0, 1.0));
+        self.glides[1].target = 2.0 - 1.94 * p(params::RESONANCE).clamp(0.0, 1.0);
+        self.glides[2].target = p(params::VOICE_SPREAD).clamp(0.0, 1.0);
         s.env_range = p(params::ENV_RANGE).clamp(-7.0, 7.0);
         s.key_track = p(params::KEY_TRACK).clamp(0.0, 1.0);
         s.lfo_cutoff = 4.0 * p(params::LFO2_CUTOFF).clamp(0.0, 1.0);
@@ -314,18 +335,26 @@ impl Caticom {
         self.volume
             .set_target(db_to_gain(p(params::VOLUME)) * OUTPUT_GAIN);
 
-        let spread = self.glides[2].to(p(params::VOICE_SPREAD).clamp(0.0, 1.0));
+        self.glide_settings();
+    }
+
+    /// One control step of the gliding knobs: cutoff, damping and the pans.
+    fn glide_settings(&mut self) {
+        self.settings.cutoff = self.glides[0].tick().exp();
+        self.settings.damping = self.glides[1].tick();
+        let spread = self.glides[2].tick();
         for (i, c) in self.consoles.iter_mut().enumerate() {
             c.pan = if self.mono { 0.0 } else { PANS[i] * spread };
         }
     }
 
-    fn control(&mut self, host: &Host) {
+    /// Once per control chunk, `offset` samples into the host block.
+    fn control(&mut self, host: &Host, offset: usize) {
         let seconds = CONTROL as f32 / self.rate;
         let transport = host.transport();
         for k in 0..2 {
             let lfo = LFOS[k].read(host);
-            match lfo.song_phase(&transport) {
+            match song_phase_at(&lfo, &transport, offset) {
                 Some(phase) if !lfo.retrigger => self.lfos[k].set_phase(phase),
                 _ => self.lfos[k].advance(lfo.hz, seconds),
             }
@@ -522,7 +551,7 @@ impl Plugin for Caticom {
             factory,
             custom: [None; 4],
             state_bytes: vec![0; STATE_BYTES].into_boxed_slice(),
-            lfos: [Lfo::seeded(0x0CA7), Lfo::seeded(0x1CA7)],
+            lfos: LFO_SEEDS.map(Lfo::seeded),
             control_left: 0,
             mono: false,
             glide: 0,
@@ -575,7 +604,7 @@ impl Plugin for Caticom {
         let mut pos = 0;
         while pos < frames {
             if self.control_left == 0 {
-                self.control(host);
+                self.control(host, pos);
                 self.control_left = CONTROL;
             }
             let n = self.control_left.min(frames - pos);
@@ -653,6 +682,30 @@ impl Plugin for Caticom {
         self.crush.reset();
         self.width.reset();
         self.peaks = [0.0; 2];
+
+        // Everything else a fresh instance starts with, so the next play sounds like
+        // an offline render: the shared LFOs and their sample & hold sequences, the
+        // control grid, and knobs at rest instead of mid-glide. A note can come before
+        // the next block, so the settings it starts from are rebuilt here too, from the
+        // params of the last block (reset() sees no host). The macros stay: they come
+        // from the custom state.
+        self.notes = 0;
+        self.lfos = LFO_SEEDS.map(Lfo::seeded);
+        self.settings.lfos = [LfoDrive::default(); 2];
+        self.control_left = 0;
+        for g in self.glides.iter_mut() {
+            g.settle();
+        }
+        self.glide_settings();
+        for smoothed in [
+            &mut self.drive_gain,
+            &mut self.drive_bias,
+            &mut self.drive_wet,
+            &mut self.width_amount,
+            &mut self.volume,
+        ] {
+            smoothed.settle();
+        }
     }
 
     fn state_changed(&mut self, state: &State) {
