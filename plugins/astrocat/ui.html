@@ -185,8 +185,7 @@
 
       <section class="middle">
         <!-- The sky. Two layers: space and the galaxy, drawn once (2D); the live
-             particles, planets and the emitter (WebGL2, with bloom; 2D if the host
-             gives no WebGL2). -->
+             particles, planets and the emitter (2D, redrawn when the DSP sends). -->
         <div class="nxs-panel nxs-display sky" id="sky">
           <canvas class="space" id="space"></canvas>
           <canvas class="live" id="live" aria-label="The sky: drag a planet to move it, Shift-drag to lift it"></canvas>

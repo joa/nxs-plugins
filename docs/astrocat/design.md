@@ -566,24 +566,26 @@ now 30 units/s:
 `Listener` and a test proves the two agree):
 - **Space** (2D canvas): nebula clouds, far stars and the galaxy's 1760 white dots
   (two arms and a bulge in the orbital plane), drawn once per resize.
-- **Live** (WebGL2):
-  - Particles are additive point sprites in their voice's colour (eight colours round
-    the nebula), sized by level and depth.
+- **Live** (2D canvas, one canvas pixel per CSS px):
+  - Particles are additive sprites in their voice's colour (eight colours round
+    the nebula), sized by level and depth, stamped from a glow image made once per
+    colour.
   - Tails come from a ring of each slot's last 8 places, kept in the UI. A slot whose
     ±level sign flips starts a new tail.
   - Planets are drawn with their orbit, a reach halo and a glow from the DSP.
   - The emitter and its launch shell.
-  - Bloom: a quarter-size copy, blurred four times, added back.
-- **Fallback:** if the host gives no WebGL2, the same scene draws in 2D, without bloom.
+  - Particle heads, planets and the emitter carry a faint wide halo baked into their
+    glow image, where bloom used to be.
+- **No WebGL** (since the performance check, 2026-12-01). It was WebGL2 with bloom
+  and a 2D fallback. Browsers cap the live WebGL contexts per page, Studio already
+  uses several, and every open Astrocat took one more. The 2D path became the only
+  one, made cheaper (numeric glow keys, 1× backing): see "Performance check" below.
 - **No cat in the sky** (removed at review: it didn't look good). The cat lives in the
   icon, which is also the header logo.
 
 **Placing a planet:** drag it and it slides in its orbital plane (the mouse ray is cut
 with the plane at its height). Shift-drag lifts it. An orbiting planet keeps the turn it
 had when the drag started.
-
-**Not verified:** WebGL2 inside Studio's own frame. It works in the local test host's
-sandboxed frame and in Chrome, and the 2D fallback is ready if it doesn't.
 
 **Shimmer** happens only when a buffer arrives: each particle's brightness wobbles a
 little per frame, and nothing runs on a timer.
@@ -600,9 +602,21 @@ little per frame, and nothing runs on a timer.
 | DevTools trace, silence (transport stopped, no notes, 5 s) | 0 animation frames from the plugin | **0** |
 | DevTools trace, the host's arpeggio playing (5 s) | ≤ 2 ms main thread per frame (p95) | 218 frames (about 40 a second, one per buffer); median 0.32 ms, p95 0.52 ms, max 0.62 ms |
 | DevTools trace, the worst picture: 384 moving particles with tails, glowing planets, 40 buffers a second for 5 s (standalone page) | ≤ 2 ms (p95), WebGL2 | median 0.45 ms, p95 0.85 ms, max 1.18 ms |
-| The same, 2D fallback forced (WebGL2 switched off) | ≤ 6 ms (p95) | median 3.41 ms, p95 4.43 ms, max 5.79 ms; draws without errors (tails shorter: 4 dots instead of 14) |
+| The same, 2D fallback forced (WebGL2 switched off) | ≤ 6 ms (p95) | median 3.41 ms, p95 4.43 ms, max 5.79 ms; draws without errors (tails shorter: 4 dots instead of 14). Superseded: 2D is now the only renderer, see "Performance check" |
 | Studio's half size (page scaled 0.5) and the icon at 44 px | readable | tails are dots, not 1 px lines, so they survive; the cat and its star eyes read at 44 px |
 | Vary at the start of playback (wasm) | bar 3 played through = bar 3 started there | equal within 1e-4; bar 4 differs |
 | The UI's camera vs the DSP (`test.mjs`, the wasm): one orbiting particle, `Astrocat.pan` of the place in the `particles` buffer vs the measured stereo position | < 0.02 | passes |
 | Planet drag (standalone page): a 60 px drag to the right | moves Orbit and Angle, selects the planet's tab | 0.6 → 1.0, 30° → 17.4°, P1 selected |
+
+## Performance check (2026-12-01)
+
+A host performance check reported five warnings. What each one was, and what changed:
+
+| Warning | Cause | Change | Measured after |
+| --- | --- | --- | --- |
+| Param automation peaked at +210.8 dBFS | (1) Wave jumping between sine and square: the soft square's δ² ramps linearly across a control chunk, and from ≈ 4e4 down to ≈ 1e-4 the last samples can land a rounding error below 0. With s + c near 0, `u / √(u² + δ²)` then divides by ~1e-15 (a 1e12 spike the filter rings out). (2) The cloud's level came from what Count/Rate/Life/Mode expect, not from the particles alive: drop Life or switch to Burst while 48 live, and each jumped to nearly full gain. | (1) `bank.rs` clamps the ramped δ² at 0 per sample. (2) `cloud.rs` normalises by max(expected, alive / 2): held still a cloud never has more than twice what it expects, so all 33 presets render bit-identically (8-note chords, hashed). | `tests/stress.rs`, every param random every block under four velocity-127 notes: +227 dBFS, then +12.6 dBFS after (1), +3.8 dBFS after (2); fails above +9. What is left is gain staging: held still, five Level planets at +100 % with Volume +6 dB reach +42.6 dBFS. `bank.rs` unit test fails without the clamp. |
+| "Denormal tail": silence after a note 1.10× (worst window 14.1×) | Not denormals (the SVF already flushes). A released voice whose particles had all died kept running its filter, noise and control steps on silence until the amp release ended: in Swarm, from about 1 s to 3.5 s after note-off. | A voice ends at a control-chunk boundary once it is released, its cloud is spent and both filter states are below 1e-6 (−120 dB). | wasm, Swarm, 1.2–3.2 s after note-off: 15.6× before, 0.99× after (`test.mjs`). Native: every voice ends 0.9 s after note-off. |
+| 1 WebGL context | The live sky was WebGL2. | 2D canvas only (above). | 384 particles with full tails (about 1,900 sprites), 40 buffers a second, host buffers blocked: frame script median 2.5 ms, p95 3.1–3.3 ms. Same feed on the old WebGL2 renderer: median 0.4 ms, p95 0.6 ms (its GPU time not counted); old 2D fallback: p95 4.4 ms. The worst case only: the host's arpeggio stays near 1 ms. |
+| 6850 DOM changes a second inside costly CSS | Under automation every knob redrew, including the ones on hidden tabs (P2–P5, Cloud, Notes, Space, Amp, F.Env, LFO), and every menu rewrote `aria-selected` on all its choices. The kit's hidden-pane check looked the pane up once, before the envelope and LFO blocks put their knobs in the page. | Kit: knobs, menus, envelope and LFO curves skip drawing on a hidden pane and draw when it is shown; the lookup happens when asked; a menu touches only the old and new choice. | All 101 params random every frame at 60 fps: 26,000 mutations a second before, 8,700 after (the ~21 visible knobs). The `ui-layout-check.js` holds on every tab. |
+| 4 busy UIs: one missed 30 % of frames | The two above. | | Not re-measured here: needs the host's check. |
 
