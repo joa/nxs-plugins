@@ -34,6 +34,7 @@ pub mod saturate;
 pub mod shaper;
 pub mod simd;
 pub mod smooth;
+pub mod soft_square;
 pub mod spectrum;
 pub mod svf;
 pub mod true_peak;
