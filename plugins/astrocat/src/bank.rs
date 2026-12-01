@@ -168,6 +168,7 @@ impl<const N: usize> Bank<N> {
         acc_l.fill(F4::default());
         acc_r.fill(F4::default());
         let one = F4::splat(1.0);
+        let zero = F4::default();
         for g in 0..N {
             if !self.active[g] {
                 continue;
@@ -183,7 +184,11 @@ impl<const N: usize> Bank<N> {
                 s.grit = s.grit + step.grit;
                 let p = s.phase + s.increment;
                 s.phase = p - p.floor();
-                let y = soft_square(s.phase, s.shift, s.round2) * (one + s.grit * F4::splat(x));
+                // A ramp from a sine (δ² ≈ 4e4) to a square (δ² ≈ 1e-4) can end a
+                // rounding error below 0; with s + c near 0 the soft square would then
+                // divide by ~1e-15. At δ² ≥ 0 it stays within ±1.
+                let round2 = s.round2.max(zero);
+                let y = soft_square(s.phase, s.shift, round2) * (one + s.grit * F4::splat(x));
                 *l = *l + y * s.left;
                 *r = *r + y * s.right;
             }
@@ -203,5 +208,56 @@ impl<const N: usize> Bank<N> {
 impl<const N: usize> Default for Bank<N> {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nxs_dsp::soft_square::norm;
+
+    /// Wave jumping between sine and square every chunk (a Wave planet's Far automated):
+    /// the soft square stays within ±1, so the output never exceeds the gains.
+    #[test]
+    fn sine_to_square_ramps_stay_within_the_gains() {
+        let mut bank = Bank::<1>::new();
+        let noise = [0.0_f32; CONTROL];
+        let (mut l, mut r) = ([0.0_f32; CONTROL], [0.0_f32; CONTROL]);
+        let mut worst = 0.0_f32;
+        let mut seed = 1_u32;
+        for chunk in 0..20_000 {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let unit = (seed >> 8) as f32 / (1u32 << 24) as f32;
+            let sine = chunk % 2 == 0;
+            // δ² of a sine somewhere between Wave 0 and 0.2, and of a hard square.
+            let round2 = if sine {
+                2_000.0 + 38_500.0 * unit
+            } else {
+                1e-4
+            };
+            let shift = 0.85 * (2.0 * unit - 1.0);
+            let gain = norm(shift, round2);
+            for slot in 0..4 {
+                bank.set(
+                    slot,
+                    Target {
+                        increment: 0.001 + 0.01 * unit * (slot + 1) as f32,
+                        shift,
+                        round2,
+                        left: gain,
+                        right: gain,
+                        grit: 0.0,
+                    },
+                );
+            }
+            bank.begin_chunk();
+            l.fill(0.0);
+            r.fill(0.0);
+            bank.render(&mut l, &mut r, &noise);
+            bank.end_chunk();
+            // Each lane's gain ramps between ≤ 202 and ≤ 2: four lanes, |y| ≤ 1.
+            worst = worst.max(l.iter().fold(0.0, |m, x: &f32| m.max(x.abs())));
+        }
+        assert!(worst.is_finite() && worst <= 4.0 * 202.0, "peak {worst}");
     }
 }
