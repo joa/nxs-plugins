@@ -96,17 +96,19 @@ const BAND_SHARE: f32 = 0.1;
 /// A stolen slot fades by this time constant before it is retuned (seconds).
 const STEAL_FADE: f32 = 0.003;
 /// A pluck's energy, in seconds of its hit's peak power: a hit at peak level p
-/// rings with the energy of 10 ms of p².
-const PLUCK_SECONDS: f32 = 0.010;
+/// rings with the energy of 40 ms of p². Calibrated so the loudness trim settles
+/// near the middle of its range on drum loops, hats and vocals alike (`examples/
+/// calibrate.rs`: hats about −10 dB, full kits and vocals 0 to +6 dB).
+const PLUCK_SECONDS: f32 = 0.040;
 /// The per-whisker limit: stored energy is held under about this many full-scale
 /// plucks' worth.
 const LIMIT_PLUCKS: f32 = 4.0;
-/// Loudness trim: the dry and wet K-weighted power, averaged over 3 s, matched
-/// within ±12 dB, moving at most 3 dB per second, and only while the dry is above
-/// −50 dB (so a ringing tail in a gap doesn't make it climb).
+/// Loudness trim: the dry and wet K-weighted power, each averaged over 3 s (gaps and
+/// tails included), matched within ±12 dB. It moves at most 6 dB per second, and only
+/// while the dry is above −50 dB, so a tail ringing in a gap doesn't make it climb.
 const TRIM_SECONDS: f32 = 3.0;
 const TRIM_RANGE_DB: f32 = 12.0;
-const TRIM_SLEW_DB_PER_S: f32 = 3.0;
+const TRIM_SLEW_DB_PER_S: f32 = 6.0;
 const TRIM_DRY_FLOOR: f64 = 1e-5;
 /// The wet's soft limit: linear up to 0.7, then a tanh knee towards 1.
 const LIMIT_KNEE: f32 = 0.7;
@@ -771,10 +773,12 @@ impl Whiskers {
         let (dry, wet) = (self.dry_power / n, self.wet_power / n);
         self.dry_power = 0.0;
         self.wet_power = 0.0;
+        // Both averages run all the time, tails and gaps included, so their ratio is
+        // the loudness of the whole stretch; the trim only moves while the dry plays.
+        self.dry_avg += k * (dry - self.dry_avg);
+        self.wet_avg += k * (wet - self.wet_avg);
         if dry > TRIM_DRY_FLOOR {
-            self.dry_avg += k * (dry - self.dry_avg);
-            self.wet_avg += k * (wet - self.wet_avg);
-            if self.wet_avg > 1e-12 && self.dry_avg > TRIM_DRY_FLOOR * 0.1 {
+            if self.wet_avg > 1e-12 {
                 let target = (10.0 * (self.dry_avg / self.wet_avg).log10()) as f32;
                 let target = target.clamp(-TRIM_RANGE_DB, TRIM_RANGE_DB);
                 let step = TRIM_SLEW_DB_PER_S * CHUNK as f32 / self.rate;

@@ -70,10 +70,12 @@ fn fit_band(samples: &[f32], rate: f64, band: Band, skip: f64, length: f64) -> V
     }
     // Decimate so that the band's edges sit at a quarter of the new rate: every mode
     // in it is well inside the passband, and the boxcars' zeros fall on the
-    // neighbours' images.
-    let d = ((rate / (8.0 * band.half_width_hz)).floor() as usize).max(1);
+    // neighbours' images. But keep at least 8 samples per pole (plus the boxcars'
+    // transient): a short window decimates less.
     let start = (skip * rate) as usize;
     let end = ((skip + length) * rate).min(samples.len() as f64) as usize;
+    let enough = (end.saturating_sub(start) / (8 * (m + EXTRA_POLES) + 8)).max(1);
+    let d = ((rate / (8.0 * band.half_width_hz)).floor() as usize).clamp(1, enough);
     if end <= start + 4 * d {
         return Vec::new();
     }
