@@ -189,6 +189,9 @@ pub struct Voice {
     loudness_ramp: (f32, f32),
 
     frication_noise: Noise,
+    /// What the voice's noise (jitter, shimmer, breath, frication) was seeded with, so
+    /// `reset` can start it over.
+    seed: u32,
 }
 
 impl Voice {
@@ -230,6 +233,7 @@ impl Voice {
             loudness_ramp: (1.0, 0.0),
 
             frication_noise: Noise::new(seed.wrapping_mul(2_654_435_761).max(1)),
+            seed,
         }
     }
 
@@ -310,11 +314,11 @@ impl Voice {
         self.pitch_target = midi_to_hz(key as f32).log2();
     }
 
+    /// As new: a note after a reset must sound like the first note of a fresh
+    /// instance, so the noise starts its sequence over and nothing of the last note
+    /// (the period's jitter, the cached target, the loudness, the gesture) is left.
     pub fn reset(&mut self) {
-        self.envelope.reset();
-        self.tract.reset();
-        self.smoothed = None;
-        self.coefficients = Coefficients::Moving;
+        *self = Self::new(self.seed);
     }
 
     /// Control-rate update: articulation, smoothing, glide, wavetables.
