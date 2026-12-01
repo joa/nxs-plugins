@@ -46,7 +46,8 @@ pub struct Sine {
     envelope_view: EnvelopeView,
 }
 
-#[derive(Clone, Copy)]
+/// A voice. `Default` is one that has never played: silent, phase at zero.
+#[derive(Clone, Copy, Default)]
 struct Voice {
     key: u8,
     gain: f32,
@@ -59,18 +60,11 @@ impl Plugin for Sine {
     const NUM_PARAMS: i32 = (params::ENVELOPE + nxs::envelope::COUNT) as i32;
 
     fn new(sample_rate: f32, host: &Host) -> Self {
-        let voice = Voice {
-            key: 0,
-            gain: 0.0,
-            started: 0,
-            phasor: Phasor::default(),
-            envelope: Envelope::default(),
-        };
         let level = db_to_gain(host.param(params::LEVEL));
         let alias = host.param(params::ALIAS);
         Self {
             sample_rate,
-            voices: [voice; VOICES],
+            voices: [Voice::default(); VOICES],
             note_counter: 0,
             stepped: SteppedSine::new(),
             adsr: Adsr::new(ENVELOPE.read(host, sample_rate), sample_rate),
@@ -113,10 +107,16 @@ impl Plugin for Sine {
         }
     }
 
+    /// The transport stopped, or an offline render starts or ends: from here on it
+    /// must play exactly as a fresh instance would with these params.
     fn reset(&mut self) {
-        for voice in &mut self.voices {
-            voice.envelope.reset();
-        }
+        // Voices that never played, and the note count from zero, so the next notes
+        // take the same slots and phases as on a fresh instance.
+        self.voices = [Voice::default(); VOICES];
+        self.note_counter = 0;
+        // A glide still running at the stop would colour the next play's first notes.
+        self.level.settle();
+        self.alias.settle();
     }
 }
 
