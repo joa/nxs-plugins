@@ -31,8 +31,11 @@
 use std::f64::consts::TAU;
 
 /// Poles in each note's band filter and their time constant: four one-poles of
-/// 5 ms leave a note's neighbour a minor third away at 260 Hz (68 Hz off) about
-/// 30 dB down, at about 20 ms of delay.
+/// 5 ms, about 20 ms of delay. A steady tone 62 Hz away reads 27 dB down, 172 Hz
+/// away 59 dB down. A tone that starts suddenly leaks far more while it starts: 15 dB
+/// down at 62 Hz, 23 dB at 130 Hz and more (see the tests). So notes should be at
+/// least ~60 Hz apart, and a silent note beside a struck one will seem to rise at
+/// each hit; the struck note is still the one named.
 const POLES: usize = 4;
 pub const TAU_SECONDS: f64 = 0.005;
 /// Before a hit: the mean level from 15 to 2 ms before it.
@@ -111,14 +114,39 @@ pub fn pluck_contrast(samples: &[f32], rate: f64, hz: &[f64], onsets: &[f64]) ->
         }
         hits.push((best.1, best.2));
     }
-    let mut rises: Vec<f64> = hits.iter().map(|h| h.0).collect();
-    rises.sort_by(f64::total_cmp);
-    let median_db = if rises.is_empty() {
-        f64::NAN
-    } else {
-        rises[rises.len() / 2]
-    };
-    Contrast { median_db, hits }
+    Contrast {
+        median_db: median(hits.iter().map(|h| h.0).collect()).unwrap_or(f64::NAN),
+        hits,
+    }
+}
+
+fn median(mut v: Vec<f64>) -> Option<f64> {
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied()
+}
+
+/// Where the hits are in an input, seconds: a 1 ms frame whose energy is at least
+/// 9 dB above the mean of the 10 ms before it, within 50 dB of the loudest frame,
+/// at least 50 ms after the last hit. This only finds the hits of the input a loop
+/// is measured on; it is independent of the plugin's own detector.
+pub fn onsets(samples: &[f32], rate: f64) -> Vec<f64> {
+    let frame = (rate / 1000.0) as usize;
+    let e: Vec<f64> = samples
+        .chunks(frame)
+        .map(|c| c.iter().map(|&x| (x as f64).powi(2)).sum::<f64>() / c.len() as f64)
+        .collect();
+    let loudest = e.iter().fold(0.0f64, |m, &v| m.max(v));
+    let mut hits = Vec::new();
+    let mut last = -1000isize;
+    for i in 10..e.len() {
+        let before = e[i - 10..i].iter().sum::<f64>() / 10.0;
+        let rises = e[i] > 7.94 * before.max(loudest * 1e-7);
+        if rises && e[i] > loudest * 1e-5 && i as isize - last >= 50 {
+            hits.push(i as f64 / 1000.0);
+            last = i as isize;
+        }
+    }
+    hits
 }
 
 #[cfg(test)]
@@ -148,6 +176,46 @@ mod tests {
             x[i] = (0.3 * s) as f32;
         }
         x
+    }
+
+    #[test]
+    fn onsets_of_struck_tones_are_found_within_two_milliseconds() {
+        let x = struck(&[440.0, 660.0], &[0, 1], 0.125, 0.3, 3.0);
+        let found = onsets(&x, RATE);
+        // Every hit but the first, at t = 0, which has no 10 ms before it.
+        assert_eq!(found.len(), 23, "{found:?}");
+        for (k, t) in found.iter().enumerate() {
+            assert!((t - (k + 1) as f64 * 0.125).abs() <= 0.002, "hit {k}: {t}");
+        }
+    }
+
+    #[test]
+    fn a_struck_note_leaks_into_silent_neighbours_but_is_still_named() {
+        // The top three struck in turn, the bottom three never. A suddenly started
+        // tone leaks through its neighbours' band filters far more than a steady one
+        // (a steady 392 Hz reads 27 dB down at 330 Hz and 59 dB down at 220 Hz).
+        let hz = [220.0, 261.63, 329.63, 392.0, 440.0, 523.25];
+        let x = struck(&hz, &[3, 4, 5], 0.125, 1.2, 3.0);
+        let env: Vec<Vec<f64>> = hz.iter().map(|&f| note_envelope(&x, RATE, f)).collect();
+        let top = |e: &Vec<f64>| e[1000..].iter().fold(0.0f64, |m, &v| m.max(v));
+        let loudest = top(&env[4]);
+        let under = |k: usize| 10.0 * (loudest / top(&env[k])).log10();
+        assert!(
+            under(2) > 14.0,
+            "330 Hz, 62 Hz from a struck note: {:.1} dB",
+            under(2)
+        );
+        assert!(
+            under(1) > 22.0 && under(0) > 22.0,
+            "{:.1}, {:.1}",
+            under(1),
+            under(0)
+        );
+        let onsets: Vec<f64> = (1..22).map(|k| k as f64 * 0.125).collect();
+        let c = pluck_contrast(&x, RATE, &hz, &onsets);
+        for (k, &(_, note)) in c.hits.iter().enumerate() {
+            assert_eq!(note, [4, 5, 3][k % 3], "hit {k}");
+        }
     }
 
     #[test]
