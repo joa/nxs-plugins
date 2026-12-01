@@ -172,20 +172,68 @@ impl Settings {
 /// Makeup: the output is scaled by drive^(−this), measured to hold the loudness.
 const MAKEUP_POWER: f32 = 0.6;
 
+#[cfg(test)]
 fn saturate(x: f32, gain: f32) -> f32 {
-    let a = 1.0 - 1.0 / gain;
-    let u = gain * x;
-    let makeup = gain.powf(-MAKEUP_POWER);
-    if a <= 0.0 {
-        return x;
+    Curve::new(gain).apply(x)
+}
+
+/// The saturator's curve at one linear gain (1 = 0 dB = a wire). Building it costs a
+/// `powf` and a `sqrt`, so `render` keeps one and rebuilds it only while the
+/// Saturate smoother moves.
+#[derive(Clone, Copy)]
+struct Curve {
+    gain: f32,
+    a: f32,
+    knee: f32,
+    makeup: f32,
+}
+
+impl Curve {
+    fn new(gain: f32) -> Self {
+        let a = 1.0 - 1.0 / gain;
+        Self {
+            gain,
+            a,
+            knee: if a > 0.0 { 1.0 / a.sqrt() } else { 0.0 },
+            makeup: gain.powf(-MAKEUP_POWER),
+        }
     }
-    let knee = 1.0 / a.sqrt();
-    let shaped = if u.abs() <= knee {
-        u - a * u * u * u / 3.0
-    } else {
-        u.signum() * (2.0 / 3.0) * knee
-    };
-    shaped * makeup
+
+    #[inline]
+    fn apply(&self, x: f32) -> f32 {
+        // At 0 dB or below it is a wire (a ≤ 0 there).
+        if self.gain <= 1.0 || self.a <= 0.0 {
+            return x;
+        }
+        let u = self.gain * x;
+        let shaped = if u.abs() <= self.knee {
+            u - self.a * u * u * u / 3.0
+        } else {
+            u.signum() * (2.0 / 3.0) * self.knee
+        };
+        shaped * self.makeup
+    }
+}
+
+/// The kick's drive at one Drive amount: the gain into tanh, and its square root (half
+/// the gain made up again). Kept like [`Curve`], rebuilt only while Drive moves.
+#[derive(Clone, Copy)]
+struct DriveGain {
+    amount: f32,
+    gain: f32,
+    root: f32,
+}
+
+impl DriveGain {
+    fn new(amount: f32) -> Self {
+        // Up to +18 dB into tanh.
+        let gain = db_to_gain(18.0 * amount);
+        Self {
+            amount,
+            gain,
+            root: gain.sqrt(),
+        }
+    }
 }
 
 pub struct BootsAndCats {
@@ -200,6 +248,8 @@ pub struct BootsAndCats {
     pending: [Option<(Lane, f32, u8, bool)>; 8],
     drive: TanhAdaa,
     drive_amount: Smoothed,
+    /// The drive gain at `drive_amount`'s current value.
+    drive_gain: DriveGain,
     rumble: Fdn,
     rumble_send: Smoothed,
     rumble_low: [Svf; 2],
@@ -211,6 +261,8 @@ pub struct BootsAndCats {
     room: Fdn,
     room_send: Smoothed,
     saturate: Smoothed,
+    /// The saturator curve at `saturate`'s current value.
+    curve: Curve,
     level: Smoothed,
     // UI.
     shape_view: EnvelopeView,
@@ -238,6 +290,7 @@ impl Plugin for BootsAndCats {
             pending: [None; 8],
             drive: TanhAdaa::default(),
             drive_amount: smooth(host.param(params::BOOTS_DRIVE)),
+            drive_gain: DriveGain::new(host.param(params::BOOTS_DRIVE)),
             rumble: Fdn::new(RUMBLE, rate),
             rumble_send: smooth(host.param(params::BOOTS_RUMBLE)),
             rumble_low: [Svf::default(); 2],
@@ -253,6 +306,7 @@ impl Plugin for BootsAndCats {
             room: Fdn::new(ROOM, rate),
             room_send: smooth(host.param(params::CATS_ROOM)),
             saturate: smooth(db_to_gain(host.param(params::SATURATE))),
+            curve: Curve::new(db_to_gain(host.param(params::SATURATE))),
             level: smooth(db_to_gain(host.param(params::LEVEL))),
             shape_view: EnvelopeView::new(SHAPE, 3),
             club: SharedBuffer::expose("club", 6).0,
@@ -313,7 +367,19 @@ impl Plugin for BootsAndCats {
         self.update_ui(frames, &settings);
     }
 
+    /// The transport stopped, or an offline render starts or ends: from here on it
+    /// must play exactly as a fresh instance would with these params (contract §4).
     fn reset(&mut self) {
+        // A glide still running at the stop would colour the next play's first hits.
+        for smoothed in [
+            &mut self.drive_amount,
+            &mut self.rumble_send,
+            &mut self.room_send,
+            &mut self.saturate,
+            &mut self.level,
+        ] {
+            smoothed.settle();
+        }
         self.boots.reset();
         self.and.reset();
         self.cats.reset();
@@ -377,11 +443,14 @@ impl BootsAndCats {
     fn render(&mut self, left: &mut [f32], right: &mut [f32], from: usize, to: usize) {
         for i in from..to {
             let drive = self.drive_amount.tick();
+            if drive != self.drive_gain.amount {
+                self.drive_gain = DriveGain::new(drive);
+            }
             let mut kick = self.boots.tick(&self.adsr);
             if drive > 0.0 {
                 // Up to +18 dB into tanh, with half the gain made up again.
-                let gain = db_to_gain(18.0 * drive);
-                let driven = self.drive.tick(kick * gain) / gain.sqrt();
+                let DriveGain { gain, root, .. } = self.drive_gain;
+                let driven = self.drive.tick(kick * gain) / root;
                 kick += drive.min(1.0) * (driven - kick);
             } else {
                 self.drive.follow(kick);
@@ -411,10 +480,12 @@ impl BootsAndCats {
 
             let dry = kick + hat + snare;
             let saturate = self.saturate.tick();
+            if saturate != self.curve.gain {
+                self.curve = Curve::new(saturate);
+            }
             let level = self.level.tick();
-            left[i] = level * saturate_or_wire(dry + RUMBLE_RETURN * self.duck * rl + ml, saturate);
-            right[i] =
-                level * saturate_or_wire(dry + RUMBLE_RETURN * self.duck * rr + mr, saturate);
+            left[i] = level * self.curve.apply(dry + RUMBLE_RETURN * self.duck * rl + ml);
+            right[i] = level * self.curve.apply(dry + RUMBLE_RETURN * self.duck * rr + mr);
         }
     }
 
@@ -453,12 +524,6 @@ impl BootsAndCats {
     }
 }
 
-/// The saturator at a linear gain (1 = 0 dB = a wire).
-#[inline]
-fn saturate_or_wire(x: f32, gain: f32) -> f32 {
-    if gain <= 1.0 { x } else { saturate(x, gain) }
-}
-
 nxs::export_instrument!(BootsAndCats);
 
 #[cfg(test)]
@@ -468,7 +533,7 @@ mod tests {
     #[test]
     fn saturation_is_a_wire_at_0_db_and_bounded_above() {
         for x in [-1.5, -0.3, 0.0, 0.2, 1.0] {
-            assert_eq!(saturate_or_wire(x, 1.0), x);
+            assert_eq!(Curve::new(1.0).apply(x), x);
         }
         let g = db_to_gain(24.0);
         let mut previous = f32::NEG_INFINITY;
