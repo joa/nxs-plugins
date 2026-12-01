@@ -77,9 +77,8 @@ pub struct Astrocat {
     /// transport plays; stopped, samples counted since the last reset, and only while
     /// something sounds, so a silent, stopped sky stands still.
     stopped_samples: u64,
-    /// Quarter notes at the start of the next block, and whether the transport plays.
+    /// Quarter notes at the start of the next block (where the planets' view stands).
     next_quarters: f64,
-    playing: bool,
     /// Samples the last-resort guard had to silence (should stay 0; tests check).
     pub guarded: u64,
 }
@@ -138,7 +137,6 @@ impl Plugin for Astrocat {
             modulation: SharedBuffer::expose("modulation", 2).0,
             stopped_samples: 0,
             next_quarters: 0.0,
-            playing: false,
             guarded: 0,
         }
     }
@@ -164,6 +162,17 @@ impl Plugin for Astrocat {
         // Where the last voice to sound fell silent in this block (a voice only starts
         // at a block start, so the sky moved over [0, quiet)).
         let mut quiet = 0;
+
+        // Notes that arrived before this block take their Vary seed from this block's
+        // transport (note events carry none), so the first note after play or a seek
+        // seeds from its own bar, exactly as an offline render does.
+        let (seed, vary) = (self.settings.seed, self.settings.vary);
+        for voice in self.voices.iter_mut() {
+            if let Some(order) = voice.unseeded.take() {
+                let variation = variation(vary, transport.position_quarters, order);
+                voice.cloud.reseed(seed, voice.key, variation);
+            }
+        }
 
         let steal = ((STEAL_SECONDS * self.sample_rate) as usize).max(1);
         for v in 0..VOICES {
@@ -220,7 +229,11 @@ impl Plugin for Astrocat {
                 }
                 if voice.pending.is_some() && voice.fade == 0 {
                     if let Some(next) = voice.pending.take() {
-                        voice.begin(next.key, next.velocity, self.settings.seed, next.variation);
+                        let at = transport
+                            .position_quarters
+                            .map(|q| q + i as f64 / per_quarter);
+                        let variation = variation(vary, at, next.order);
+                        voice.begin(next.key, next.velocity, seed, variation);
                         if next.released {
                             voice.release();
                         }
@@ -254,7 +267,6 @@ impl Plugin for Astrocat {
         }
 
         self.lfo_samples += frames as u64;
-        self.playing = transport.position_quarters.is_some();
         self.next_quarters = match transport.position_quarters {
             Some(_) => song(frames),
             None => {
@@ -281,11 +293,23 @@ impl Plugin for Astrocat {
         self.lfo_samples = 0;
         self.stopped_samples = 0;
         self.next_quarters = 0.0;
-        self.playing = false;
         self.volume.settle();
         self.dc = [DcBlock::default(); 2];
         self.since_view = 0;
         self.show();
+    }
+}
+
+/// What Vary mixes into a new note's seed: nothing when it is off; the bar the note
+/// starts in while the transport plays (`at`, quarter notes), so a song renders as it
+/// plays live; stopped, the note's count since the last reset (`order`).
+fn variation(vary: bool, at: Option<f64>, order: u32) -> u32 {
+    match (vary, at) {
+        (false, _) => 0,
+        // Four quarters to the bar (the DSP has no time signature). The nudge keeps a
+        // note exactly on a bar line in that bar despite rounding.
+        (true, Some(q)) => 1 + (q / 4.0 + 1e-6).floor().max(0.0) as u32,
+        (true, None) => order,
     }
 }
 
@@ -300,7 +324,7 @@ impl Instrument for Astrocat {
         }
         let index = self.pick_voice();
         let seed = self.settings.seed;
-        let variation = self.variation();
+        let order = self.note_counter as u32;
         let steal = ((STEAL_SECONDS * self.sample_rate) as usize).max(1);
         let voice = &mut self.voices[index];
         voice.started = self.note_counter;
@@ -312,12 +336,14 @@ impl Instrument for Astrocat {
             voice.pending = Some(Pending {
                 key,
                 velocity,
-                variation,
+                order,
                 released: false,
             });
             voice.key = key;
         } else {
-            voice.begin(key, velocity, seed, variation);
+            // Seeded for now without Vary; the next block reseeds it from its bar.
+            voice.begin(key, velocity, seed, 0);
+            voice.unseeded = Some(order);
         }
     }
 
@@ -338,21 +364,6 @@ impl Instrument for Astrocat {
 }
 
 impl Astrocat {
-    /// What Vary mixes into a new note's seed: nothing when it is off; the bar the
-    /// note starts in while the transport plays (so a song renders as it plays live);
-    /// stopped, the note's count since the last reset.
-    fn variation(&self) -> u32 {
-        if !self.settings.vary {
-            0
-        } else if self.playing {
-            // Four quarters to the bar (the DSP has no time signature). The nudge keeps
-            // a note exactly on a bar line in that bar despite rounding.
-            1 + (self.next_quarters / 4.0 + 1e-6).floor().max(0.0) as u32
-        } else {
-            self.note_counter as u32
-        }
-    }
-
     /// Re-reads the settings when any param or the tempo moved (cheap to check, and
     /// at block size 1 we never pay for resolving the sky when nothing changed).
     fn read_params(&mut self, host: &Host) {

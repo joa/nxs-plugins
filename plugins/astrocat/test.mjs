@@ -55,6 +55,38 @@ test("in silence every buffer is all zeros and stays put", async () => {
   assert.ok(floats <= 2048, `${floats} floats exposed`)
 })
 
+// ── Vary and the orbits follow the song, live as in a render ─────────────────────
+
+test("a note at bar 3 sounds the same played through from bar 1 or started at bar 3", async () => {
+  // Vary on, planets orbiting: both depend on the song position. Quarter 8 is the start
+  // of bar 3 at 120 BPM, 4 s in.
+  const values = byId({ Vary: 1, Orbits: 3, Release: 0.2 })
+  const through = await loadPlugin(fmx, { sampleRate: RATE, values })
+  through.play(0)
+  through.render(RATE * 4)
+  through.noteOn(60, 100)
+  const [a] = through.render(RATE)
+
+  const started = await loadPlugin(fmx, { sampleRate: RATE, values })
+  started.play(8)
+  started.noteOn(60, 100) // on the very first block of playback
+  const [b] = started.render(RATE)
+
+  let worst = 0
+  for (let i = 0; i < a.length; i++) worst = Math.max(worst, Math.abs(a[i] - b[i]))
+  assert.ok(peak(a) > 0.01, "silent")
+  assert.ok(worst < 1e-4, `the two takes differ by ${worst}`)
+
+  // And Vary does vary: the same note in bar 4 is another cloud.
+  const later = await loadPlugin(fmx, { sampleRate: RATE, values })
+  later.play(12)
+  later.noteOn(60, 100)
+  const [c] = later.render(RATE)
+  let apart = 0
+  for (let i = 0; i < a.length; i++) apart = Math.max(apart, Math.abs(a[i] - c[i]))
+  assert.ok(apart > 0.01, "bar 4 plays the same cloud as bar 3")
+})
+
 // ── The UI draws a particle where the DSP pans it ────────────────────────────────
 
 test("the UI's camera (astrocat.js) pans a particle where the DSP is heard to", async () => {

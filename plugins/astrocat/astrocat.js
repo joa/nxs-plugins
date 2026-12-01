@@ -58,6 +58,23 @@
     return { x: width / 2 + cx * k, y: height / 2 - cy * k, k }
   }
 
+  /** `project` for the hot loop (particles and tails): no allocation. Writes the
+   *  screen position and scale into `out` and returns false behind the eye. */
+  function projectInto(x, y, z, width, height, out) {
+    const rx = x - EYE[0]
+    const ry = y - EYE[1]
+    const rz = z - EYE[2]
+    const cz = rx * FORWARD[0] + ry * FORWARD[1] + rz * FORWARD[2]
+    if (cz < 0.05) return false
+    const cx = rx * RIGHT[0] + ry * RIGHT[1] + rz * RIGHT[2]
+    const cy = rx * UP[0] + ry * UP[1] + rz * UP[2]
+    const k = width / 2 / Math.tan(HALF_VIEW) / cz
+    out.x = width / 2 + cx * k
+    out.y = height / 2 - cy * k
+    out.k = k
+    return true
+  }
+
   /** The world point under screen position (x, y) on the plane at `height`. */
   function unproject(x, y, width, height, planeHeight) {
     const focal = width / 2 / Math.tan(HALF_VIEW)
@@ -178,8 +195,10 @@
 
   const SPRITE_FLOATS = 8
   const LINE_FLOATS = 8
-  const MAX_SPRITES = 384 + 64
-  const MAX_LINES = 384 * 8 + 5 * 64 + 64
+  // Particles, planets and the emitter, plus two dots per tail step (tails are dots,
+  // not lines: a 1 px line nearly vanishes at Studio's half size).
+  const MAX_SPRITES = 384 + 64 + 384 * 2 * 8
+  const MAX_LINES = 5 * 64 + 64
 
   function makeScene() {
     return {
@@ -187,9 +206,18 @@
       lines: new Float32Array(MAX_LINES * LINE_FLOATS),
       nSprites: 0,
       nLines: 0,
-      sprite(x, y, size, [r, g, b], a, kind = 0) {
+      sprite(x, y, size, colour, a, kind = 0) {
         if (this.nSprites >= MAX_SPRITES) return
-        this.sprites.set([x, y, size, r, g, b, a, kind], this.nSprites++ * SPRITE_FLOATS)
+        const o = this.nSprites++ * SPRITE_FLOATS
+        const v = this.sprites
+        v[o] = x
+        v[o + 1] = y
+        v[o + 2] = size
+        v[o + 3] = colour[0]
+        v[o + 4] = colour[1]
+        v[o + 5] = colour[2]
+        v[o + 6] = a
+        v[o + 7] = kind
       },
       line(x0, y0, x1, y1, [r, g, b], a) {
         if (this.nLines >= MAX_LINES) return
@@ -422,6 +450,31 @@
 
   function canvas2d(canvas) {
     const ctx = canvas.getContext("2d")
+    // The soft star of the WebGL shader, as a small image per colour.
+    const glows = new Map()
+    function glowFor(r, g, b) {
+      const key = `${r},${g},${b}`
+      let image = glows.get(key)
+      if (image) return image
+      image = document.createElement("canvas")
+      image.width = image.height = 32
+      const c = image.getContext("2d")
+      const data = c.createImageData(32, 32)
+      for (let y = 0; y < 32; y++) {
+        for (let x = 0; x < 32; x++) {
+          const d = Math.hypot(x - 15.5, y - 15.5) / 16
+          const a = Math.min(1, Math.exp(-d * d * 7) + 0.6 * Math.exp(-d * d * 60))
+          const o = (y * 32 + x) * 4
+          data.data[o] = r * 255
+          data.data[o + 1] = g * 255
+          data.data[o + 2] = b * 255
+          data.data[o + 3] = a * 255
+        }
+      }
+      c.putImageData(data, 0, 0)
+      glows.set(key, image)
+      return image
+    }
     let size = { cssW: 1, cssH: 1, scale: 1 }
     function resize(cssW, cssH, scale) {
       canvas.width = Math.round(cssW * scale)
@@ -445,12 +498,28 @@
       for (let i = 0; i < scene.nSprites; i++) {
         const s = i * SPRITE_FLOATS
         const rad = p[s + 2] / 2
-        const rgb = `${p[s + 3] * 255} ${p[s + 4] * 255} ${p[s + 5] * 255}`
-        const g = ctx.createRadialGradient(p[s], p[s + 1], 0, p[s], p[s + 1], rad)
-        g.addColorStop(0, `rgb(${rgb} / ${p[s + 6]})`)
-        g.addColorStop(1, `rgb(${rgb} / 0)`)
-        ctx.fillStyle = g
-        ctx.fillRect(p[s] - rad, p[s + 1] - rad, rad * 2, rad * 2)
+        const rgb = () => `${p[s + 3] * 255} ${p[s + 4] * 255} ${p[s + 5] * 255}`
+        const a = Math.min(1, p[s + 6])
+        const kind = p[s + 7]
+        if (kind > 0.5 && kind < 1.5) {
+          // A ring (the black hole, the selected planet).
+          ctx.strokeStyle = `rgb(${rgb()} / ${a})`
+          ctx.lineWidth = Math.max(1.5, rad * 0.18)
+          ctx.beginPath()
+          ctx.arc(p[s], p[s + 1], rad * 0.78, 0, Math.PI * 2)
+          ctx.stroke()
+        } else if (kind > 1.5) {
+          // A planet's disc.
+          ctx.fillStyle = `rgb(${rgb()} / ${a})`
+          ctx.beginPath()
+          ctx.arc(p[s], p[s + 1], rad, 0, Math.PI * 2)
+          ctx.fill()
+        } else {
+          // A soft glow, stamped from a sprite drawn once per colour.
+          ctx.globalAlpha = a
+          ctx.drawImage(glowFor(p[s + 3], p[s + 4], p[s + 5]), p[s] - rad, p[s + 1] - rad, rad * 2, rad * 2)
+          ctx.globalAlpha = 1
+        }
       }
       ctx.globalCompositeOperation = "source-over"
     }
@@ -466,13 +535,17 @@
   function start() {
     const sky = document.getElementById("sky")
     const space = document.getElementById("space")
-    const live = document.getElementById("live")
     const count = document.getElementById("count")
     let renderer = null
+    let live = document.getElementById("live")
     try {
       renderer = webgl(live)
     } catch (error) {
       console.warn("astrocat: WebGL2 failed, drawing in 2D", error)
+      // A canvas that gave out a WebGL context can't give a 2D one: use a fresh one.
+      const fresh = live.cloneNode(false)
+      live.replaceWith(fresh)
+      live = fresh
     }
     if (!renderer) renderer = canvas2d(live)
     sky.dataset.renderer = renderer.kind
@@ -546,6 +619,8 @@
     const planetType = (i) => Math.round(planetParam(i, 0).plain)
 
     const scene = makeScene()
+    const here = { x: 0, y: 0, k: 1 }
+    const there = { x: 0, y: 0, k: 1 }
     let shownPlanets = []
     let shownCount = -1
     let selected = 0
@@ -608,26 +683,35 @@
 
       // Particles and their tails. A particle twinkles a little each time the DSP
       // moves it: shimmer only while voices sound.
+      // The 2D fallback stamps every dot itself: shorter tails, one dot per step.
+      const tailSteps = renderer.kind === "2d" ? 5 : TAIL
+      const firstDot = renderer.kind === "2d" ? 1 : 0.5
       let alive = 0
+      const s = here
+      const q = there
       for (let slot = 0; slot < 384; slot++) {
         const o = slot * 4
         const w = Math.abs(particles[o + 3])
         if (w === 0) continue
         alive++
         const colour = VOICE_COLOURS[(slot / 48) | 0]
-        const s = project([particles[o], particles[o + 1], particles[o + 2]], W, H)
-        if (!s) continue
+        if (!projectInto(particles[o], particles[o + 1], particles[o + 2], W, H, s)) continue
         const level = Math.min(1, w)
         const twinkle = 0.82 + 0.18 * Math.sin(slot * 12.9898 + frameNumber * 2.4)
         const size = Math.max(3, Math.min(26, (0.035 + 0.05 * level) * s.k))
         scene.sprite(s.x, s.y, size, colour, (0.35 + 0.65 * level) * twinkle)
+        // The tail: two shrinking, fading dots per step back along the path.
         const t = slot * TAIL * 3
-        let prev = s
-        for (let k = 1; k < tailLength[slot]; k++) {
-          const q = project([tails[t + k * 3], tails[t + k * 3 + 1], tails[t + k * 3 + 2]], W, H)
-          if (!q) break
-          scene.line(prev.x, prev.y, q.x, q.y, colour, 0.45 * level * (1 - k / TAIL))
-          prev = q
+        let px = s.x
+        let py = s.y
+        for (let k = 1; k < Math.min(tailLength[slot], tailSteps); k++) {
+          if (!projectInto(tails[t + k * 3], tails[t + k * 3 + 1], tails[t + k * 3 + 2], W, H, q)) break
+          for (let f = firstDot; f <= 1; f += 0.5) {
+            const age = (k - 1 + f) / TAIL
+            scene.sprite(px + (q.x - px) * f, py + (q.y - py) * f, size * (0.75 - 0.45 * age), colour, 0.5 * level * (1 - age))
+          }
+          px = q.x
+          py = q.y
         }
       }
       renderer.draw(scene)

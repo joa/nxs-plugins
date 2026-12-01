@@ -171,6 +171,13 @@ impl Cloud {
         self.gated = true;
     }
 
+    /// Gives a note that hasn't taken a step yet another seed (Vary, settled once the
+    /// block's transport is known).
+    pub fn reseed(&mut self, seed_param: u32, key: u8, variation: u32) {
+        self.seed = note_seed(seed_param, key, variation);
+        self.noise = Noise::new(self.seed | 1);
+    }
+
     /// Silence, as after `new`.
     pub fn clear(&mut self) {
         *self = Self::new();
