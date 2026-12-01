@@ -15,6 +15,9 @@
 //! - **Learn** integrates the input's mid/side spectrum (ltas-1, `nxs_dsp::spectrum`,
 //!   an exponential average over about 8 s). Off freezes it; the UI saves the frozen
 //!   spectrum in the custom state, so a reload or an offline render matches the same.
+//!   A stop (`reset`) goes back to that saved spectrum, or to nothing if there is
+//!   none, as a fresh instance would: what was learned since is forgotten, so the
+//!   next play sounds like the render.
 //! - **Correction** per 1/3-octave band: towards the genre's median, at most ±6 dB,
 //!   and nothing while the band already sits between the genre's 10th and 90th
 //!   percentile (`matching.rs`). Fitted to a low shelf, two bells and a high shelf
@@ -40,7 +43,7 @@ use nxs_dsp::biquad::{Biquad, Coefficients, Shape};
 use nxs_dsp::compressor::Compressor;
 use nxs_dsp::limiter::Limiter;
 use nxs_dsp::loudness::LoudnessMeter;
-use nxs_dsp::spectrum::{BANDS, BandAnalyzer, LongTermSpectrum, band_centre};
+use nxs_dsp::spectrum::{BANDS, BandAnalyzer, LongTermSpectrum, audible, band_centre};
 use nxs_dsp::{Smoothed, TruePeak, db_to_gain};
 
 use genres::GENRES;
@@ -158,9 +161,9 @@ impl Eq {
         }
     }
 
-    /// Glides the gains towards their targets over the next `samples`, and sets the
-    /// filters to move to the matching coefficients by then.
-    fn glide(&mut self, k: f32, samples: usize, sample_rate: f64) {
+    /// Glides the gains towards their targets over the next chunk, and sets the
+    /// filters to move to the matching coefficients by its end.
+    fn glide(&mut self, k: f32, sample_rate: f64) {
         self.moving = false;
         for i in 0..4 {
             let before = self.gains[i];
@@ -177,7 +180,7 @@ impl Eq {
                 now
             };
             for j in 0..5 {
-                self.deltas[i][j] = (next[j] - now[j]) / samples as f32;
+                self.deltas[i][j] = (next[j] - now[j]) / CHUNK as f32;
             }
             self.moving |= next != now;
         }
@@ -199,12 +202,6 @@ impl Eq {
         }
         y
     }
-
-    fn reset(&mut self) {
-        for f in &mut self.filters {
-            f.reset();
-        }
-    }
 }
 
 pub struct FinalCatPro {
@@ -216,8 +213,12 @@ pub struct FinalCatPro {
     display: LongTermSpectrum,
     learn_alpha: f64,
     learning: bool,
-    /// Set by a new frame or a param change: correction and fit need redoing.
+    /// Set by a newly learned frame or a param change: correction and fit need
+    /// redoing.
     dirty: bool,
+    /// The spectrum the custom state holds ("learned"), or None. A fresh instance
+    /// starts from it, and so does `reset`.
+    seed: Option<LongTermSpectrum>,
     genre: usize,
     /// The reference track Custom matches, from the custom state.
     reference: Option<Reference>,
@@ -227,6 +228,10 @@ pub struct FinalCatPro {
     mid: Eq,
     side: Eq,
     glide: f32,
+    /// Samples left in the current control chunk. Chunks run on one grid through the
+    /// whole stream, whatever the host's block size: restarting them every call made
+    /// the EQ glide up to 32 times faster at a block size of 1.
+    chunk_left: usize,
 
     compressor: Compressor,
     warmth: Warmth,
@@ -253,6 +258,12 @@ pub struct FinalCatPro {
     limiter_hold: f32,
     meter_fall: f32,
     playing: bool,
+    /// The loudness readings changed (a new 100 ms step) since the meters last showed
+    /// them; and the same for the display spectrum (a new analyser frame). Working
+    /// them out costs a pass over the 4000-bin loudness histogram and 110 logarithms
+    /// and powers, too much for every call at a block size of 1.
+    loudness_due: bool,
+    bars_due: bool,
 
     meters: SharedBuffer,
     spectrum: SharedBuffer,
@@ -281,6 +292,7 @@ impl Plugin for FinalCatPro {
             learn_alpha,
             learning: true,
             dirty: true,
+            seed: None,
             genre: 0,
             reference: None,
             depth: 1.0,
@@ -289,6 +301,7 @@ impl Plugin for FinalCatPro {
             mid: Eq::new(),
             side: Eq::new(),
             glide: 1.0 - (-(CHUNK as f32) / (EQ_GLIDE_SECONDS * sample_rate)).exp(),
+            chunk_left: 0,
             compressor: Compressor::new(sample_rate),
             warmth: Warmth::new(sample_rate, host.param(params::WARMTH)),
             width: Smoothed::new(host.param(params::WIDTH), 0.02, sample_rate),
@@ -324,6 +337,8 @@ impl Plugin for FinalCatPro {
             limiter_hold: 0.0,
             meter_fall: 0.0,
             playing: false,
+            loudness_due: true,
+            bars_due: true,
             meters: SharedBuffer::expose("meters", meters::LEN).0,
             spectrum: SharedBuffer::expose("spectrum", 16).0,
             learned_view: SharedBuffer::expose("learned", 2 * BANDS).0,
@@ -346,6 +361,7 @@ impl Plugin for FinalCatPro {
             // A new pass over the song: integrated loudness and max true peak restart.
             self.out_meter.reset_integrated();
             self.true_peak_max = 0.0;
+            self.loudness_due = true;
         }
         self.playing = playing;
 
@@ -354,13 +370,18 @@ impl Plugin for FinalCatPro {
         let mut block_in = [0.0_f32; 2];
         let mut start = 0;
         while start < frames {
-            let end = (start + CHUNK).min(frames);
-            if self.dirty {
-                self.rematch();
+            if self.chunk_left == 0 {
+                // A new chunk: the control work for the next CHUNK samples of the stream.
+                if self.dirty {
+                    self.rematch();
+                }
+                self.mid.glide(self.glide, sample_rate);
+                self.side.glide(self.glide, sample_rate);
+                self.update_side_high_pass(host.param(params::MONO_BELOW));
+                self.chunk_left = CHUNK;
             }
-            self.mid.glide(self.glide, end - start, sample_rate);
-            self.side.glide(self.glide, end - start, sample_rate);
-            self.update_side_high_pass(host.param(params::MONO_BELOW));
+            let end = (start + self.chunk_left).min(frames);
+            self.chunk_left -= end - start;
             for i in start..end {
                 let (raw_l, raw_r) = (finite(audio.in_left[i]), finite(audio.in_right[i]));
                 block_in = [block_in[0].max(raw_l.abs()), block_in[1].max(raw_r.abs())];
@@ -385,23 +406,59 @@ impl Plugin for FinalCatPro {
         self.update_meters(block_in, frames);
     }
 
+    /// Back to exactly what a fresh instance with the same params and custom state
+    /// would be. The host resets on every stop and around offline renders, so
+    /// anything kept here (a spectrum learned since the last save, a loudness
+    /// reading, a glide) would make the next play differ from the render.
     fn reset(&mut self) {
-        self.mid.reset();
-        self.side.reset();
+        // Learning starts over from the saved spectrum, or from nothing.
+        match &self.seed {
+            Some(seed) => self.learned = seed.clone(),
+            None => self.learned.clear(),
+        }
+        self.restored = self.seed.is_some();
+        self.display.clear();
+        self.analyzer.reset();
+        self.dirty = true;
+        self.correction_mid = [0.0; BANDS];
+        // A fresh EQ is flat with its gains at 0 dB, and glides to the match.
+        self.mid = Eq::new();
+        self.side = Eq::new();
+        self.chunk_left = 0;
+
+        self.trim.settle();
         self.compressor.reset();
         self.warmth.reset();
+        self.width.settle();
         for f in &mut self.side_high_pass {
             f.reset();
         }
+        // Designed again from the param at the next chunk, as `new` does.
+        self.mono_below = -1.0;
+        self.mono_engaged.settle();
         self.limiter.reset();
+
         for d in &mut self.dry {
             d.fill(0.0);
         }
+        self.dry_pos = 0;
+        self.bypass.settle();
+        self.match_gain.set_immediate(1.0);
+        self.out_meter.reset();
+        self.wet_meter.reset();
+        self.dry_meter.reset();
         for t in &mut self.out_true_peak {
             t.reset();
         }
-        // The learned spectrum and the loudness readings stay: stopping the
-        // transport shouldn't forget what was measured.
+        self.in_peak = [0.0; 2];
+        self.out_peak = [0.0; 2];
+        self.true_peak_hold = 0.0;
+        self.true_peak_max = 0.0;
+        self.compressor_hold = 0.0;
+        self.limiter_hold = 0.0;
+        self.playing = false;
+        self.loudness_due = true;
+        self.bars_due = true;
     }
 
     fn state_changed(&mut self, state: &State) {
@@ -417,19 +474,27 @@ impl Plugin for FinalCatPro {
             self.dirty = true;
         }
 
-        // The saved spectrum seeds a fresh instance (a reload, an offline render). Once
-        // running, it only replaces the learned one while Learn is off; with Learn on,
-        // what this instance hears wins over an older save.
+        // The saved spectrum, if there is a valid one: what a fresh instance (a
+        // reload, an offline render) and every reset start from.
+        self.seed = state
+            .string("learned", &mut self.state_text)
+            .and_then(|text| {
+                let (mut mid, mut side) = ([0.0_f32; BANDS], [0.0_f32; BANDS]);
+                parse_learned(text, &mut mid, &mut side).map(|confidence| {
+                    let mut seed = LongTermSpectrum::default();
+                    seed.restore(&mid, &side);
+                    seed.confidence = confidence as f64;
+                    seed
+                })
+            });
+
+        // Once running, it only replaces the learned one while Learn is off; with
+        // Learn on, what this instance hears wins over an older save.
         if self.restored && self.learning {
             return;
         }
-        let Some(text) = state.string("learned", &mut self.state_text) else {
-            return;
-        };
-        let (mut mid, mut side) = ([0.0_f32; BANDS], [0.0_f32; BANDS]);
-        if let Some(confidence) = parse_learned(text, &mut mid, &mut side) {
-            self.learned.restore(&mid, &side);
-            self.learned.confidence = confidence as f64;
+        if let Some(seed) = &self.seed {
+            self.learned = seed.clone();
             self.restored = true;
             self.dirty = true;
         }
@@ -588,11 +653,14 @@ impl FinalCatPro {
         let (l, r) = (raw_l * trim, raw_r * trim);
 
         if let Some(frame) = self.analyzer.push(l, r) {
-            if self.learning {
+            // Only a frame that changes the learned spectrum needs a new match (`add`
+            // skips silent ones).
+            if self.learning && audible(&frame) {
                 self.learned.add(&frame, self.learn_alpha);
+                self.dirty = true;
             }
             self.display.add(&frame, DISPLAY_ALPHA);
-            self.dirty = true;
+            self.bars_due = true;
         }
 
         // Matching EQ, in mid/side.
@@ -623,7 +691,7 @@ impl FinalCatPro {
         let out_l = wet_l + mix * (g * dry_l - wet_l);
         let out_r = wet_r + mix * (g * dry_r - wet_r);
 
-        self.out_meter.tick(out_l, out_r);
+        self.loudness_due |= self.out_meter.tick(out_l, out_r);
         let tp = self.out_true_peak[0]
             .tick(out_l)
             .max(self.out_true_peak[1].tick(out_r));
@@ -637,6 +705,14 @@ impl FinalCatPro {
     }
 
     fn update_meters(&mut self, block_in: [f32; 2], frames: usize) {
+        // The held peaks fall towards 0 in silence; stop them before they reach the
+        // slow denormal range (they are meters only, and 1e-15 is −300 dBFS).
+        let [out_l, out_r] = &mut self.out_peak;
+        for hold in [&mut self.true_peak_hold, out_l, out_r] {
+            if *hold < 1e-15 {
+                *hold = 0.0;
+            }
+        }
         let fall = self.meter_fall.powi(frames as i32);
         self.in_peak = [
             (self.in_peak[0] * fall).max(block_in[0]),
@@ -661,9 +737,12 @@ impl FinalCatPro {
         m[meters::OUT_PEAK + 1] = db(self.out_peak[1]);
         m[meters::TRUE_PEAK] = db(self.true_peak_hold);
         m[meters::TRUE_PEAK_MAX] = db(self.true_peak_max);
-        m[meters::MOMENTARY] = lufs(self.out_meter.momentary());
-        m[meters::SHORT_TERM] = lufs(self.out_meter.short_term());
-        m[meters::INTEGRATED] = lufs(self.out_meter.integrated());
+        if self.loudness_due {
+            self.loudness_due = false;
+            m[meters::MOMENTARY] = lufs(self.out_meter.momentary());
+            m[meters::SHORT_TERM] = lufs(self.out_meter.short_term());
+            m[meters::INTEGRATED] = lufs(self.out_meter.integrated());
+        }
         m[meters::COMPRESSOR] = self.compressor_hold;
         m[meters::LIMITER] = self.limiter_hold;
         m[meters::LATENCY] = (self.dry[0].len() - 1) as f32;
@@ -671,6 +750,10 @@ impl FinalCatPro {
         m[meters::BYPASS_MATCH] = db(self.match_gain.value());
         m[meters::TRACKS] = tracks;
 
+        if !self.bars_due {
+            return;
+        }
+        self.bars_due = false;
         // 16 bars from the 31 bands: pairs, power-summed; the last band alone.
         let (mut mid, mut side) = ([0.0_f32; BANDS], [0.0_f32; BANDS]);
         self.display.values(&mut mid, &mut side);

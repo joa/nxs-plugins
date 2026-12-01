@@ -13,7 +13,8 @@ that style tend to sound.
    works out where your mix has too much or too little bass, mids or treble compared to
    that style.
 4. Turn **Learn** off once you're happy. It remembers what it heard, so your export
-   sounds the same.
+   sounds the same. While Learn is still on, every play starts learning afresh, just
+   like the export does.
 
 The screen shows your mix next to the typical range for the genre, with the changes it
 makes underneath.

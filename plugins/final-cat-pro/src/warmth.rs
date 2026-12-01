@@ -20,6 +20,8 @@
 //!   bias point times the drive, so turning Warmth up adds colour, not level.
 //! - **Exactly off at 0**: at 0% the stage crossfades (50 ms) to a plain 40-sample
 //!   delay, so a neutral setting is bit-transparent rather than "flat to 0.1 dB".
+//!   Faded out, the stage sleeps (costs nothing); turned up again it restarts from
+//!   silence and fades in [`WARMUP`] samples (2.7 ms at 48 kHz) later, once filled.
 //!
 //! Latency: 38.5 samples (halfbands) + 1 (FIR) + 0.25 (ADAA) = 39.75 samples; the
 //! bypass delay is the nearest whole number, 40. During the crossfade the two
@@ -89,34 +91,101 @@ impl Channel {
             dc_y: 0.0,
         }
     }
+
+    fn reset(&mut self) {
+        self.up.reset();
+        self.down.reset();
+        self.fir = [0.0; 5];
+        self.adaa = TanhAdaa::default();
+        self.dc_x = 0.0;
+        self.dc_y = 0.0;
+    }
 }
+
+/// The curve for one amount: drive and bias in front of tanh, and what makes the
+/// stage unity-gain with no DC around the bias point.
+#[derive(Clone, Copy, Debug)]
+struct Shape {
+    drive: f32,
+    bias: f32,
+    /// tanh(bias), subtracted so silence stays silent.
+    offset: f32,
+    /// 1 / (drive · tanh'(bias)).
+    norm: f32,
+}
+
+impl Shape {
+    /// Drive (linear) and bias for an amount: −20 dB of drive at 0 (the curve is
+    /// then linear to within 0.01 dB at full scale) up to +12 dB at 1.
+    fn of(amount: f32) -> Self {
+        let drive = 10f32.powf((-20.0 + 32.0 * amount) / 20.0);
+        let bias = 0.2 * amount;
+        let offset = bias.tanh();
+        let slope = 1.0 - offset * offset; // tanh' at the bias point
+        Self {
+            drive,
+            bias,
+            offset,
+            norm: 1.0 / (drive * slope),
+        }
+    }
+}
+
+/// Samples a woken stage runs before it fades in. By then its halfbands and FIR
+/// have filled (about 80 samples) and it plays what a stage that never slept would,
+/// but for the 2 Hz DC blocker's state.
+pub const WARMUP: usize = 128;
 
 pub struct Warmth {
     channels: [Channel; 2],
     h: [f32; 3],
     amount: Smoothed,
+    /// The curve for the amount `shape_for`, worked out again only when the amount
+    /// moves: otherwise a powf and a tanh every sample.
+    shape: Shape,
+    shape_for: f32,
     dc_coefficient: f32,
     /// 1 while Warmth is above 0, gliding to 0 (the plain delay) when it reaches 0.
     engaged: Smoothed,
     delay: [[f32; LATENCY]; 2],
     delay_pos: usize,
+    /// Faded out and staying out: the oversampled stage doesn't run at all. At 0 %
+    /// it would cost most of the plugin's CPU for a signal nobody hears.
+    asleep: bool,
+    /// Samples left to warm up after waking ([`WARMUP`]).
+    warmup: usize,
+    /// For tests: never sleep, to compare against.
+    insomniac: bool,
 }
 
 impl Warmth {
     pub fn new(sample_rate: f32, amount: f32) -> Self {
         let top = (20000.0_f64).min(0.45 * sample_rate as f64);
+        let engaged = if amount > 0.0 { 1.0 } else { 0.0 };
         Self {
             channels: [Channel::new(), Channel::new()],
             h: pre_emphasis(sample_rate as f64, top),
             amount: Smoothed::new(amount, SMOOTHING_SECONDS, sample_rate),
+            shape: Shape::of(amount),
+            shape_for: f32::NAN,
             dc_coefficient: (-2.0 * std::f32::consts::PI * 2.0 / sample_rate).exp(),
-            engaged: Smoothed::new(
-                if amount > 0.0 { 1.0 } else { 0.0 },
-                SMOOTHING_SECONDS / 3.0,
-                sample_rate,
-            ),
+            engaged: Smoothed::new(engaged, SMOOTHING_SECONDS / 3.0, sample_rate),
             delay: [[0.0; LATENCY]; 2],
             delay_pos: 0,
+            asleep: engaged == 0.0,
+            warmup: 0,
+            insomniac: false,
+        }
+    }
+
+    /// A stage that keeps running at 0 %, as it did before it learned to sleep. For
+    /// tests that measure what sleeping changes.
+    #[doc(hidden)]
+    pub fn insomniac(sample_rate: f32, amount: f32) -> Self {
+        Self {
+            asleep: false,
+            insomniac: true,
+            ..Self::new(sample_rate, amount)
         }
     }
 
@@ -128,28 +197,59 @@ impl Warmth {
             .set_target(if amount > 0.0 { 1.0 } else { 0.0 });
     }
 
-    /// Drive (linear) and bias for an amount: −20 dB of drive at 0 (the curve is
-    /// then linear to within 0.01 dB at full scale) up to +12 dB at 1.
-    fn curve(amount: f32) -> (f32, f32) {
-        let drive = 10f32.powf((-20.0 + 32.0 * amount) / 20.0);
-        (drive, 0.2 * amount)
-    }
-
     #[inline]
     pub fn tick(&mut self, left: f32, right: f32) -> (f32, f32) {
-        let (drive, bias) = Self::curve(self.amount.tick());
-        let offset = bias.tanh();
-        let slope = 1.0 - offset * offset; // tanh' at the bias point
-        let norm = 1.0 / (drive * slope);
-        let h = self.h;
-        let dc = self.dc_coefficient;
         // The plain delay: the input LATENCY samples back.
         let delayed = [self.delay[0][self.delay_pos], self.delay[1][self.delay_pos]];
         self.delay[0][self.delay_pos] = left;
         self.delay[1][self.delay_pos] = right;
         self.delay_pos = (self.delay_pos + 1) % LATENCY;
-        let engaged = self.engaged.tick();
 
+        if self.asleep {
+            if self.engaged.target() == 0.0 {
+                self.amount.tick();
+                return (delayed[0], delayed[1]);
+            }
+            // Woken: start the stage from silence and hold both glides until it has
+            // filled, so it fades in as an awake stage would, a few ms later.
+            self.asleep = false;
+            self.warmup = WARMUP;
+            for c in &mut self.channels {
+                c.reset();
+            }
+        }
+        let (amount, engaged) = if self.warmup > 0 {
+            self.warmup -= 1;
+            (self.amount.value(), self.engaged.value())
+        } else {
+            (self.amount.tick(), self.engaged.tick())
+        };
+        let out = self.stage(left, right, amount);
+        if engaged == 0.0 {
+            if !self.insomniac && self.warmup == 0 && self.engaged.target() == 0.0 {
+                self.asleep = true;
+            }
+            return (delayed[0], delayed[1]);
+        }
+        let mix = |wet: f32, dry: f32| dry + engaged * (wet - dry);
+        (mix(out[0], delayed[0]), mix(out[1], delayed[1]))
+    }
+
+    /// The oversampled saturation of one stereo sample.
+    #[inline]
+    fn stage(&mut self, left: f32, right: f32, amount: f32) -> [f32; 2] {
+        if amount != self.shape_for {
+            self.shape_for = amount;
+            self.shape = Shape::of(amount);
+        }
+        let Shape {
+            drive,
+            bias,
+            offset,
+            norm,
+        } = self.shape;
+        let h = self.h;
+        let dc = self.dc_coefficient;
         let mut out = [left, right];
         for (channel, sample) in self.channels.iter_mut().zip(out.iter_mut()) {
             let (a, b) = channel.up.process(*sample);
@@ -163,24 +263,29 @@ impl Warmth {
                 *y = (channel.adaa.tick(drive * emphasised + bias) - offset) * norm;
             }
             let y = channel.down.process(high[0], high[1]);
-            // One-pole DC blocker: y[n] = x[n] − x[n−1] + R·y[n−1].
+            // One-pole DC blocker: y[n] = x[n] − x[n−1] + R·y[n−1]. In silence its
+            // state decays for ever; it stops at 1e-15 (−300 dBFS) instead of
+            // crawling through the slow denormal range.
             let blocked = y - channel.dc_x + dc * channel.dc_y;
             channel.dc_x = y;
-            channel.dc_y = blocked;
+            channel.dc_y = if blocked.abs() < 1e-15 { 0.0 } else { blocked };
             *sample = blocked;
         }
-        if engaged == 0.0 {
-            return (delayed[0], delayed[1]);
-        }
-        let mix = |wet: f32, dry: f32| dry + engaged * (wet - dry);
-        (mix(out[0], delayed[0]), mix(out[1], delayed[1]))
+        out
     }
 
+    /// As a fresh stage at the current amount.
     pub fn reset(&mut self) {
         for c in &mut self.channels {
-            *c = Channel::new();
+            c.reset();
         }
         self.delay = [[0.0; LATENCY]; 2];
+        self.delay_pos = 0;
+        self.amount.settle();
+        self.engaged.settle();
+        self.shape_for = f32::NAN;
+        self.asleep = !self.insomniac && self.engaged.value() == 0.0;
+        self.warmup = 0;
     }
 }
 
@@ -214,6 +319,40 @@ mod tests {
             let expected = if n >= LATENCY { x[n - LATENCY] } else { 0.0 };
             assert_eq!((l, r), (expected, -expected));
         }
+    }
+
+    #[test]
+    fn waking_from_sleep_fades_in_like_a_stage_that_never_slept() {
+        // Both sit at 0 % on a sine, then go to 50 %. The sleeper wakes, warms up
+        // and fades in WARMUP samples late; so the insomniac is turned up that much
+        // later, and the two fade-ins line up. What is left is the restarted DC
+        // blocker's state: a slow offset, faded in with the stage. A click would be
+        // a jump from one sample to the next in the difference.
+        let rate = 48000.0;
+        let x =
+            |n: usize| 0.5 * (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / rate).sin() as f32;
+        let turn_up = 72000; // 1.5 s: long asleep, the amount glide long over
+        let mut sleeper = Warmth::new(rate as f32, 0.0);
+        let mut insomniac = Warmth::insomniac(rate as f32, 0.0);
+        let (mut worst, mut worst_step, mut previous) = (0.0_f32, 0.0_f32, 0.0_f32);
+        for n in 0..turn_up + 48000 {
+            if n == turn_up {
+                sleeper.set_amount(0.5);
+            }
+            if n == turn_up + WARMUP {
+                insomniac.set_amount(0.5);
+            }
+            let (a, _) = sleeper.tick(x(n), x(n));
+            let (b, _) = insomniac.tick(x(n), x(n));
+            let d = a - b;
+            worst = worst.max(d.abs());
+            worst_step = worst_step.max((d - previous).abs());
+            previous = d;
+        }
+        println!("waking: difference up to {worst:e}, sample to sample {worst_step:e} (sine 0.5)");
+        // Measured 5.6e-4 (−59 dB re the sine) and 1.3e-6 (−112 dB); limits rounded up.
+        assert!(worst < 1e-3, "{worst}");
+        assert!(worst_step < 5e-6, "{worst_step}");
     }
 
     #[test]
