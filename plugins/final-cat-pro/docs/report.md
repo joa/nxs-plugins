@@ -165,3 +165,28 @@ The signal path is in `src/lib.rs`. The decisions that shape the numbers:
 - **Freezing only persists when the UI is open.** The UI saves the learned spectrum
   when Learn is switched off. An automated Learn change with the UI closed freezes
   this instance, but a reload or an offline render then starts learning again.
+  A stop forgets (below), so the UI keeps the last spectrum it saw learned with some
+  confidence and saves that when Learn goes off, before or after a stop.
+
+## Reset, block size and CPU
+
+- **A stop forgets.** `reset()` (every stop, and around offline renders) returns to
+  exactly what a fresh instance with the same state builds: the saved spectrum, or
+  nothing, and fresh meters and EQ glide. What was learned since the last save is
+  gone, so the next play matches the render bit for bit
+  (`scripts/determinism.test.mjs`, and `test.mjs` with a saved spectrum, Learn on and
+  off). Before, a stop kept the learned spectrum and the play differed from the
+  render by −35 to −43 dBFS.
+- **Block size.** The 32-sample control grid (EQ glide, rematch, Mono Below) now
+  runs through block boundaries. Before, it restarted every call, so at a block size
+  of 1 the EQ glided up to 32× faster; random blocks now play bit for bit like blocks
+  of 128 (`test.mjs`).
+- **Warmth at 0 sleeps.** Faded out, the oversampled stage stops running. Turned up
+  again it restarts from silence and fades in 128 samples later; against a stage that
+  never slept, the fade-in differs by −59 dB re the signal, and by −112 dB from one
+  sample to the next, so it can't click (`warmth.rs`, test "waking").
+- **Per-call work.** The loudness readings (a pass over the 4000-bin histogram) are
+  worked out only after a new 100 ms step, the display bars only after a new
+  analyser frame, and a rematch only when learning changed the spectrum. Bare wasm in
+  Node, defaults: block 1 went from 47 % to 8 % of real time; blocks of 128 and 4096
+  are unchanged (4.4–4.5 %), and Warmth at 0 costs 3.2 % instead of 4.2 %.

@@ -88,6 +88,74 @@ test("a saved spectrum comes back through the custom state", async () => {
   fresh.render(4800)
 })
 
+test("the block size doesn't change the sound, even while the EQ glides", async () => {
+  // The 32-sample control grid counts through block boundaries, so random blocks
+  // play bit for bit like blocks of 128. The script learns, changes genre and
+  // offsets (the EQ glides), and moves Mono Below and Warmth through 0.
+  const probe = await loadPlugin(fmx, { sampleRate: RATE })
+  const params = probe.params
+  const script = async (blockSize) => {
+    const plugin = await loadPlugin(fmx, { sampleRate: RATE, blockSize })
+    const [l, r] = mix(1.5, 11)
+    const out = []
+    const render = () => out.push(...plugin.render(l.length, l, r))
+    plugin.play(0)
+    render()
+    for (const [name, value] of [["Genre", 3], ["Sub", 6], ["Air", -4], ["Mono Below", 0], ["Warmth", 0]]) {
+      plugin.set(id(params, name), value)
+    }
+    render()
+    for (const p of params) plugin.set(p.id, p.default)
+    render()
+    return out
+  }
+  const fixed = await script(128)
+  for (const blockSize of [null, 1, 100]) {
+    const other = await script(blockSize)
+    let worst = 0
+    fixed.forEach((channel, c) => channel.forEach((v, i) => (worst = Math.max(worst, Math.abs(v - other[c][i])))))
+    assert.equal(worst, 0, `block size ${blockSize ?? "random"}: differs by up to ${worst}`)
+  }
+})
+
+test("a stop forgets what was learned since the save, and plays like a fresh load", async () => {
+  // reset() goes back to the saved spectrum (or to nothing), the meters and the EQ
+  // glide included: the next play is the offline render, sample for sample.
+  const learner = await loadPlugin(fmx, { sampleRate: RATE })
+  const [l, r] = mix(10, 13)
+  learner.render(l.length, l, r)
+  const learned = [...Array.from(learner.buffer("learned"), (v) => v.toFixed(2)), "0.7"].join(",")
+  const params = learner.params
+  const [a, b] = mix(2, 14)
+  const [other, otherR] = dark(mix(3, 15))
+  for (const state of [{ learned }, {}]) {
+    for (const learn of [0, 1]) {
+      const options = { sampleRate: RATE, blockSize: 128, values: { [id(params, "Learn")]: learn }, state }
+      const play = (plugin) => {
+        plugin.play(0)
+        const out = plugin.render(a.length, a, b)
+        plugin.stop()
+        return out
+      }
+      const fresh = await loadPlugin(fmx, options)
+      const expected = play(fresh)
+      const used = await loadPlugin(fmx, options)
+      // Another mix (learned while Learn is on), the meters running, then a stop.
+      used.play(4)
+      used.render(other.length, other, otherR)
+      used.stop()
+      const again = play(used)
+      let worst = 0
+      expected.forEach((channel, c) => channel.forEach((v, i) => (worst = Math.max(worst, Math.abs(v - again[c][i])))))
+      const what = `${state.learned ? "saved spectrum" : "nothing saved"}, Learn ${learn ? "on" : "off"}`
+      assert.equal(worst, 0, `${what}: differs from a fresh load by up to ${worst}`)
+      for (const name of ["meters", "eq", "learned"]) {
+        assert.deepEqual(Array.from(used.buffer(name)), Array.from(fresh.buffer(name)), `${what}: ${name}`)
+      }
+    }
+  }
+})
+
 test("the Genre param lists exactly the genres that ship with a table, then Custom", () => {
   const spec = JSON.parse(readFileSync(new URL("./plugin.json", import.meta.url), "utf8"))
   const choices = spec.params.find((p) => p.name === "Genre").choices
