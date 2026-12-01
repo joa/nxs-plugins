@@ -77,6 +77,18 @@
         box-shadow: 0 0 8px currentColor;
         background: currentColor;
       }
+      /* The panels that hold menus let their choice grids out: the grid is an overlay
+         below the picker and must not be clipped by the faceplate. */
+      .planets,
+      .bottom > .nxs-panel {
+        overflow: visible;
+      }
+      /* In the bottom row a grid below its picker would run off the page: it opens
+         upward instead. */
+      .bottom .nxs-menu-grid {
+        top: auto;
+        bottom: calc(100% + 8px);
+      }
       .planets.nxs-tabbed {
         padding: 8px 8px 10px;
       }
