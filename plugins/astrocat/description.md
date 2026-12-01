@@ -57,7 +57,8 @@ they sound as they fly past. You hear each one where you see it: left, right, ne
 
 - Play **First Orbit**, then drag the pink Wave planet into the ring of particles.
 - Play a bassline on **Wobble Moon**: the filter wobbles once a bar, in time.
-- Hold a chord on **Filter Moons** or **PWM Strings** and let the planets orbit.
+- Hold a chord on **Filter Moons**, **Aurora** or **Twin Suns** and let the planets orbit.
+- **Slow Tide** breathes with your song; **Super Nebula** blooms open over a long chord.
 - Load **Event Horizon** and hold one low note for a few seconds, then let go.
 - Turn **Pitch** up on **Arp Cloud** and set **Scale** to *Minor*.
 - On any pad, set **Planets orbit every** to *1 bar* and listen to it pulse with the song.
