@@ -242,6 +242,23 @@ pub fn param_specs() -> BTreeMap<u32, (String, f64, f64, f64)> {
             Json::Text(p) => p.clone(),
             _ => "LFO ".to_string(),
         };
+        // As scripts/lfo.mjs reads them.
+        let divisions = [
+            "8/1", "4/1", "2/1", "1/1", "1/2D", "1/2", "1/4D", "1/4", "1/4T", "1/8D", "1/8",
+            "1/8T", "1/16D", "1/16", "1/16T", "1/32",
+        ];
+        let rate_sync = match lfo.get("rateSync") {
+            Json::Text(t) => divisions.iter().position(|d| d == t).unwrap() as f64,
+            _ => 7.0,
+        };
+        let shapes = ["triangle", "sine", "square", "sawup", "sawdown", "s&h"];
+        let shape = match lfo.get("shape") {
+            Json::Text(t) => shapes
+                .iter()
+                .position(|n| *n == t.to_lowercase().replace(' ', ""))
+                .unwrap() as f64,
+            _ => 0.0,
+        };
         let entries = [
             (
                 "Rate",
@@ -250,9 +267,9 @@ pub fn param_specs() -> BTreeMap<u32, (String, f64, f64, f64)> {
                 lfo.get("rate").number(),
             ),
             ("Sync", 0.0, 1.0, 0.0),
-            ("Rate (sync)", 0.0, 15.0, 7.0),
+            ("Rate (sync)", 0.0, 15.0, rate_sync),
             ("Retrigger", 0.0, 1.0, 0.0),
-            ("Shape", 0.0, 5.0, 0.0),
+            ("Shape", 0.0, 5.0, shape),
             ("Delay", 0.0, 10.0, 0.0),
             ("Fade In", 0.0, 10.0, 0.0),
             ("Phase", 0.0, 360.0, 0.0),

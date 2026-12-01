@@ -47,7 +47,24 @@ pub const ORBITS: u32 = PLANET_BASE + PLANET_PARAMS * PLANETS as u32;
 /// Off: a note sounds the same every time. On: its cloud also depends on the bar it
 /// starts in (or, stopped, on how many notes came before it since the last reset).
 pub const VARY: u32 = ORBITS + 1;
-pub const NUM_PARAMS: u32 = VARY + 1;
+/// Each voice's filter (design §13): a low-pass after a tanh drive.
+pub const CUTOFF: u32 = 77;
+pub const RESONANCE: u32 = 78;
+pub const DRIVE: u32 = 79;
+/// Octaves the filter envelope moves the cutoff at its peak (±).
+pub const FILTER_ENV: u32 = 80;
+/// 0..1: how much the cutoff follows the key (1 = an octave per octave, from C4).
+pub const KEY_TRACK: u32 = 81;
+/// Octaves the LFO moves the cutoff (±).
+pub const LFO_CUTOFF: u32 = 82;
+/// The shared filter ADSR: ids 83..=90.
+pub const FILTER_ENVELOPE: u32 = 83;
+/// The shared LFO block: ids 91..=100.
+pub const LFO: u32 = 91;
+pub const NUM_PARAMS: u32 = LFO + nxs::lfo::COUNT;
+
+pub const FILTER: EnvelopeParams = EnvelopeParams::at(FILTER_ENVELOPE);
+pub const LFO_PARAMS: nxs::LfoParams = nxs::LfoParams::at(LFO);
 
 /// The Orbits choices, in bars; 0 is "Still".
 pub const ORBIT_BARS: [f32; 8] = [0.0, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0];
@@ -84,6 +101,41 @@ pub const SCALES: [&[f32]; 7] = [
     &[0.],                                               // Octaves
 ];
 
+/// The filter's params.
+#[derive(Clone, Copy, Debug)]
+pub struct Filter {
+    pub cutoff: f32,
+    pub resonance: f32,
+    pub drive: f32,
+    pub envelope_octaves: f32,
+    pub key_track: f32,
+    pub lfo_octaves: f32,
+}
+
+impl Filter {
+    /// Where the cutoff is, Hz, for a filter envelope level (0..1), an LFO output
+    /// (−1..1, after its polarity and fade-in) and a key. Within 20 Hz … 0.45 fs.
+    pub fn cutoff_hz(&self, envelope: f32, lfo: f32, key: u8, sample_rate: f32) -> f32 {
+        let octaves = self.envelope_octaves * envelope
+            + self.lfo_octaves * lfo
+            + self.key_track * (key as f32 - 60.0) / 12.0;
+        (self.cutoff * crate::fast::exp2(octaves.clamp(-20.0, 20.0)))
+            .clamp(20.0, 0.45 * sample_rate)
+    }
+
+    /// The SVF's damping: 2 (no peak) down to 0.04 (Q 25, close to ringing).
+    pub fn damping(&self) -> f32 {
+        2.0 * (1.0 - 0.98 * self.resonance)
+    }
+
+    /// Gain into the tanh (0 … +24 dB), and back out at half that in dB, so Drive
+    /// changes the colour more than the level.
+    pub fn drive_gains(&self) -> (f32, f32) {
+        let into = nxs_dsp::db_to_gain(24.0 * self.drive);
+        (into, 1.0 / into.sqrt())
+    }
+}
+
 /// Everything the params say, read once whenever a param or the tempo changes.
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
@@ -107,6 +159,7 @@ pub struct Settings {
     pub pitch_spread: f32,
     pub scale: usize,
     pub vary: bool,
+    pub filter: Filter,
     /// The sky with every planet at its song-position-0 place; [`Sky::at`] moves them.
     pub sky: Sky,
 }
@@ -170,6 +223,14 @@ impl Settings {
             pitch_spread: p(PITCH_SPREAD).clamp(0.0, 48.0),
             scale: index(SCALE, SCALES.len()),
             vary: p(VARY) >= 0.5,
+            filter: Filter {
+                cutoff: p(CUTOFF).clamp(20.0, 20000.0),
+                resonance: p(RESONANCE).clamp(0.0, 1.0),
+                drive: p(DRIVE).clamp(0.0, 1.0),
+                envelope_octaves: p(FILTER_ENV).clamp(-7.0, 7.0),
+                key_track: p(KEY_TRACK).clamp(0.0, 1.0),
+                lfo_octaves: p(LFO_CUTOFF).clamp(-4.0, 4.0),
+            },
             sky,
         }
     }
