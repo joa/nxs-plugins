@@ -121,7 +121,8 @@ impl LevelMatch {
         20.0 * self.gain.log10() as f32
     }
 
-    /// Weighs one chunk: `dry` and `wet` are [channel][sample] at the high rate.
+    /// Weighs some samples: `dry` and `wet` are [channel][sample] at the high rate.
+    /// The gain only follows at [`LevelMatch::update`].
     pub fn weigh(&mut self, dry: [&[f32]; 2], wet: [&[f32]; 2]) {
         let c = self.audible;
         for i in 0..dry[0].len() {
@@ -137,6 +138,17 @@ impl LevelMatch {
                 self.power_wet += self.k * (pw - self.power_wet);
             }
         }
+        // In silence both averages decay for ever; stop them at 1e-30 (−300 dB)
+        // before the slow denormal range. (The gate already holds the gain there.)
+        for power in [&mut self.power_dry, &mut self.power_wet] {
+            if *power < 1e-30 {
+                *power = 0.0;
+            }
+        }
+    }
+
+    /// Sets the gain from what was weighed so far: once per chunk of the stream.
+    pub fn update(&mut self) {
         if self.power_dry > GATE {
             let ratio = (self.power_dry / self.power_wet.max(1e-30)).sqrt();
             self.gain = ratio.clamp(MIN_GAIN, MAX_GAIN);

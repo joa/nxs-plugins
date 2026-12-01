@@ -40,7 +40,7 @@ use nxs_dsp::crossover::Crossover;
 use nxs_dsp::halfband::{Decimator, Interpolator};
 use nxs_dsp::{Smoothed, db_to_gain};
 
-use band::{Band, BandIo, BandParams};
+use band::{Band, BandIo, BandParams, LevelRamp};
 use display::Display;
 use level::LevelMatch;
 use types::{Curves, Kind, STAGE_DELAY};
@@ -96,8 +96,11 @@ pub struct CatAPult {
     /// The summed bands, dry and unmatched, for the level match: [channel][sample].
     sums: Box<[[[f32; 2 * CHUNK]; 2]; 2]>,
     level: LevelMatch,
-    /// The level match's gain the last chunk ended on.
+    /// The level match's gain the last chunk ended on, and its ramp over this one.
     level_applied: f64,
+    level_ramp: LevelRamp,
+    /// Host samples into the current chunk.
+    chunk_pos: usize,
     mix: Smoothed,
     output: Smoothed,
     /// 1 while bypassed, gliding over 20 ms; and the input delayed by the latency.
@@ -200,14 +203,16 @@ impl Plugin for CatAPult {
             sums: Box::new([[[0.0; 2 * CHUNK]; 2]; 2]),
             level: LevelMatch::new(high_rate as f64),
             level_applied: 1.0,
+            level_ramp: LevelRamp {
+                start: 1.0,
+                step: 0.0,
+                offset: 0,
+            },
+            chunk_pos: 0,
             mix: Smoothed::new(host.param(params::MIX).clamp(0.0, 1.0), 0.02, sample_rate),
             output: Smoothed::new(db_to_gain(host.param(params::OUTPUT)), 0.02, sample_rate),
             bypass: Smoothed::new(
-                if derived.raw[params::BYPASS as usize] >= 0.5 {
-                    1.0
-                } else {
-                    0.0
-                },
+                bypass_target(&derived),
                 BYPASS_FADE_SECONDS / 3.0,
                 sample_rate,
             ),
@@ -250,53 +255,67 @@ impl CatAPult {
         self.mix
             .set_target(d.raw[params::MIX as usize].clamp(0.0, 1.0));
         self.output.set_target(d.output);
-        self.bypass
-            .set_target(if d.raw[params::BYPASS as usize] >= 0.5 {
-                1.0
-            } else {
-                0.0
-            });
+        self.bypass.set_target(bypass_target(&d));
         let high_rate = 2.0 * self.rate;
 
         let frames = audio.frames();
         self.display.begin(&host.transport());
+        let mut faulted = false;
         let mut start = 0;
         while start < frames {
-            let n = CHUNK.min(frames - start);
-            // Band params with Tone's corners where the splits are now.
-            let now = (self.splits[0].value(), self.splits[1].value());
-            if now != self.corners_for {
-                self.corners_for = now;
-                self.corners = corners(now.0.exp(), now.1.exp());
+            // Chunks run on one grid through the whole stream, whatever the host's
+            // block size; a call may cover a piece of one. Their control work (Tone's
+            // corners, the level match's ramp) happens at a chunk's start.
+            let n = (CHUNK - self.chunk_pos).min(frames - start);
+            if self.chunk_pos == 0 {
+                // Tone's corners where the splits are now.
+                let now = (self.splits[0].value(), self.splits[1].value());
+                if now != self.corners_for {
+                    self.corners_for = now;
+                    self.corners = corners(now.0.exp(), now.1.exp());
+                }
+                // The level match's gain glides from where the last chunk ended to
+                // where the match is now.
+                let target = self.level.gain();
+                self.level_ramp = LevelRamp {
+                    start: self.level_applied,
+                    step: (target - self.level_applied) / (2 * CHUNK) as f64,
+                    offset: 0,
+                };
+                self.level_applied = target;
             }
             let c = self.corners;
             let p = [0, 1, 2].map(|b| d.band(b, c[b]));
+            let level = LevelRamp {
+                offset: 2 * self.chunk_pos,
+                ..self.level_ramp
+            };
 
-            // Up, and split into bands.
-            for ch in 0..2 {
-                let input = if ch == 0 {
-                    audio.in_left
-                } else {
-                    audio.in_right
-                };
-                for i in 0..n {
-                    let (a, b) = self.up[ch].process(input[start + i]);
-                    for (j, x) in [a, b].into_iter().enumerate() {
-                        let k = 2 * i + j;
-                        // The splits glide one step every SPLIT_STEP high-rate samples,
-                        // counted across blocks.
-                        if ch == 0 {
-                            self.split_count += 1;
+            // Up, and split into bands. Both channels sample by sample, so a gliding
+            // split moves both crossovers on the same sample. (Left first for a whole
+            // piece had the right one hear the left's later splits all piece long:
+            // −26 dB of difference between block sizes while the splits glided.)
+            for i in 0..n {
+                let left = self.up[0].process(finite(audio.in_left[start + i]));
+                let right = self.up[1].process(finite(audio.in_right[start + i]));
+                for (j, x) in [(left.0, right.0), (left.1, right.1)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let k = 2 * i + j;
+                    // The splits glide one step every SPLIT_STEP high-rate samples,
+                    // counted across blocks.
+                    self.split_count += 1;
+                    if self.split_count.is_multiple_of(SPLIT_STEP) {
+                        let before = (self.splits[0].value(), self.splits[1].value());
+                        let now = (self.splits[0].tick(), self.splits[1].tick());
+                        if now != before {
+                            let (l, h) = (now.0.exp(), now.1.exp());
+                            self.crossover[0].set(l, h, high_rate);
+                            self.crossover[1].set(l, h, high_rate);
                         }
-                        if ch == 0 && self.split_count.is_multiple_of(SPLIT_STEP) {
-                            let before = (self.splits[0].value(), self.splits[1].value());
-                            let now = (self.splits[0].tick(), self.splits[1].tick());
-                            if now != before {
-                                let (l, h) = (now.0.exp(), now.1.exp());
-                                self.crossover[0].set(l, h, high_rate);
-                                self.crossover[1].set(l, h, high_rate);
-                            }
-                        }
+                    }
+                    for (ch, x) in [x.0, x.1].into_iter().enumerate() {
                         let bands = self.crossover[ch].tick(x);
                         for b in 0..3 {
                             self.shaped[b][ch][k] = bands[b];
@@ -304,10 +323,7 @@ impl CatAPult {
                     }
                 }
             }
-            // Shape each band, all with the level match's gain, gliding from where the
-            // last chunk ended to where the match is now.
-            let level = (self.level_applied, self.level.gain());
-            self.level_applied = level.1;
+            // Shape each band, all with the level match's gain.
             for b in 0..3 {
                 let [shaped_l, shaped_r] = &mut self.shaped[b];
                 let [dry_l, dry_r] = &mut self.dry[b];
@@ -331,6 +347,11 @@ impl CatAPult {
                 [&dry_sum[0][..2 * n], &dry_sum[1][..2 * n]],
                 [&wet_sum[0][..2 * n], &wet_sum[1][..2 * n]],
             );
+            self.chunk_pos += n;
+            if self.chunk_pos == CHUNK {
+                self.chunk_pos = 0;
+                self.level.update();
+            }
             // Mix at the high rate, then down.
             for i in 0..n {
                 let mix = self.mix.tick();
@@ -349,16 +370,21 @@ impl CatAPult {
                     }
                     let y = self.down[ch].process(pair[0], pair[1]) * output;
                     // A last guard: the stages are bounded, but never hand the host a
-                    // non-finite sample.
+                    // non-finite sample (a fault disables the device). The state that
+                    // made it is cleared after the block.
                     *o = if y.is_finite() {
                         y.clamp(-64.0, 64.0)
                     } else {
+                        faulted = true;
                         0.0
                     };
                 }
                 // Bypass: the input, delayed by the latency, crossfaded in.
                 let bypass = self.bypass.tick();
-                let input = [audio.in_left[start + i], audio.in_right[start + i]];
+                let input = [
+                    finite(audio.in_left[start + i]),
+                    finite(audio.in_right[start + i]),
+                ];
                 for (ch, o) in out.iter_mut().enumerate() {
                     let delayed = self.bypass_delay[ch][self.bypass_pos];
                     self.bypass_delay[ch][self.bypass_pos] = input[ch];
@@ -389,22 +415,66 @@ impl CatAPult {
             start += n;
         }
         self.display.end(frames, self.level.gain_db());
+        if faulted {
+            // A broken state would only fault again; start over quietly.
+            self.clear();
+        }
     }
 
+    /// Back to exactly what `new` builds for the params last read: silent, and every
+    /// glide where they put it. The host resets on every stop and around offline
+    /// renders, so a filter tail or a glide kept here would make the next play
+    /// differ from the render.
     fn clear(&mut self) {
+        let d = self.derived;
+        let high_rate = 2.0 * self.rate;
+        // The splits as `new` sets them (through exp and ln, to the last bit).
+        let (lo, hi) = (d.splits[0].exp(), d.splits[1].exp());
+        self.splits[0].set_immediate(lo.ln());
+        self.splits[1].set_immediate(hi.ln());
+        self.split_count = 0;
+        self.corners_for = (lo.ln(), hi.ln());
+        self.corners = corners(lo, hi);
         for ch in 0..2 {
             self.up[ch].reset();
             self.down[ch].reset();
             self.crossover[ch].reset();
+            self.crossover[ch].set(lo, hi, high_rate);
         }
-        for b in &mut self.bands {
-            b.reset();
+        for (b, band) in self.bands.iter_mut().enumerate() {
+            band.reset(&d.band(b, self.corners[b]), &self.curves);
         }
         self.level.reset();
         self.level_applied = 1.0;
+        self.level_ramp = LevelRamp {
+            start: 1.0,
+            step: 0.0,
+            offset: 0,
+        };
+        self.chunk_pos = 0;
+        self.mix
+            .set_immediate(d.raw[params::MIX as usize].clamp(0.0, 1.0));
+        self.output.set_immediate(d.output);
+        self.bypass.set_immediate(bypass_target(&d));
         *self.bypass_delay = [[0.0; LATENCY]; 2];
+        self.bypass_pos = 0;
         self.display.reset();
     }
+}
+
+/// 1 while Bypass is on.
+fn bypass_target(d: &Derived) -> f32 {
+    if d.raw[params::BYPASS as usize] >= 0.5 {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// A non-finite input sample reads as silence.
+#[inline]
+fn finite(x: f32) -> f32 {
+    if x.is_finite() { x } else { 0.0 }
 }
 
 nxs::export_effect!(CatAPult);

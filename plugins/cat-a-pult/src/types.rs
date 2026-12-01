@@ -311,9 +311,19 @@ impl Stage {
             d.reset();
         }
         self.pads = [[0.0; PAD]; 5];
+        self.pad_pos = 0;
         self.mean_square = 0.0;
         self.phase = 0.0;
         self.held = 0.0;
+    }
+
+    /// Call now and then (once per chunk): in silence the envelope's mean square
+    /// decays for ever. It stops at 1e-30 (an envelope of −297 dBFS) instead of
+    /// crawling into the slow denormal range.
+    pub fn flush(&mut self) {
+        if self.mean_square < 1e-30 {
+            self.mean_square = 0.0;
+        }
     }
 
     /// Feeds one sample: the emphasis and the envelope at 2×, and with `quad` the 4×
