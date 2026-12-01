@@ -23,7 +23,7 @@
       }
       .face {
         position: relative;
-        height: 168px;
+        height: 150px;
         flex: none;
         border-radius: var(--nxs-radius);
       }
@@ -85,43 +85,55 @@
         margin-bottom: 6px;
       }
 
-      /* Two rows of two panels: Pitch | Material, Pluck | Output. */
+      /*
+       * Two rows of two panels: Pitch | Material, Pluck | Output. Every panel has the
+       * same three rows, so knobs side by side sit at the same height:
+       *   name       the section's name
+       *   controls   its choices (reserved even when a panel has none)
+       *   body       menus on the left, knobs on the right (or knobs spread evenly)
+       */
       .panels {
         flex: 1;
         display: grid;
-        grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
-        grid-template-rows: 1fr 1fr;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
         gap: 10px;
       }
       .panels > .nxs-panel {
-        padding: 8px 12px 6px;
+        padding: 8px 16px;
         display: grid;
-        grid-template-columns: 1fr auto;
-        grid-template-rows: auto 1fr;
-        column-gap: 10px;
-        overflow: visible;
+        grid-template-rows: 15px 34px minmax(0, 1fr);
+        row-gap: 6px;
+        min-width: 0;
       }
       .section-name {
-        grid-column: 1 / -1;
         font: 800 15px/1 var(--nxs-font-display);
         letter-spacing: 0.22em;
         text-transform: uppercase;
       }
-      .stack {
-        display: grid;
-        align-content: center;
-        justify-items: start;
-        gap: 8px;
-      }
-      .row {
+      .controls {
         display: flex;
-        gap: 8px;
+        gap: 10px;
         align-items: center;
+      }
+      .body {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 0;
+      }
+      .body.even {
+        justify-content: space-evenly;
+      }
+      .menus {
+        display: grid;
+        gap: 8px;
+        justify-items: start;
       }
       .knobs {
         display: flex;
-        align-items: end;
-        align-self: end;
+        gap: 12px;
       }
       /* Chord and Scale share one cell; the one not in use is hidden by visibility
          (all of it: the menu shows its current label itself), so nothing moves when
@@ -136,20 +148,15 @@
       .swap > .off * {
         visibility: hidden !important;
       }
-      .wide {
-        grid-column: 1 / -1;
-        justify-self: stretch;
-        justify-content: space-around;
-      }
       .dim {
         opacity: 0.4;
       }
       /* The menus show only their face (a click opens the grid): no room for arrows. */
-      .stack .nxs-menu-step {
+      .menus .nxs-menu-step {
         display: none;
       }
-      .stack .nxs-menu-face {
-        min-width: 112px;
+      .menus .nxs-menu-face {
+        min-width: 124px;
       }
     </style>
   </head>
@@ -180,48 +187,47 @@
       <section class="panels">
         <div class="nxs-panel">
           <span class="section-name">Pitch</span>
-          <div class="stack">
-            <div data-nxs-choice="2"></div>
-            <div class="row">
+          <div class="controls"><div data-nxs-choice="2"></div></div>
+          <div class="body">
+            <div class="menus">
               <div data-nxs-menu="3" class="needs-chord"></div>
               <div class="swap">
                 <div data-nxs-menu="4" id="chord-menu"></div>
                 <div data-nxs-menu="5" id="scale-menu"></div>
               </div>
             </div>
-          </div>
-          <div class="knobs">
-            <div data-nxs-knob="6" data-nxs-size="small" class="needs-chord"></div>
-            <div data-nxs-knob="7" data-nxs-size="small" class="needs-chord"></div>
+            <div class="knobs">
+              <div data-nxs-knob="6" data-nxs-size="small" class="needs-chord"></div>
+              <div data-nxs-knob="7" data-nxs-size="small" class="needs-chord"></div>
+            </div>
           </div>
         </div>
         <div class="nxs-panel">
           <span class="section-name">Material</span>
-          <div class="stack wide">
-            <div data-nxs-choice="10"></div>
-          </div>
-          <div class="knobs wide">
+          <div class="controls"><div data-nxs-choice="10"></div></div>
+          <div class="body even">
             <div data-nxs-knob="11" data-nxs-size="small"></div>
             <div data-nxs-knob="12" data-nxs-size="small"></div>
           </div>
         </div>
         <div class="nxs-panel">
           <span class="section-name">Pluck</span>
-          <div class="stack">
-            <div class="row">
-              <div data-nxs-menu="8"></div>
-              <div data-nxs-choice="9"></div>
-            </div>
+          <div class="controls">
+            <div data-nxs-choice="9"></div>
             <div data-nxs-choice="15" data-nxs-labels="Main in|Sidechain"></div>
           </div>
-          <div class="knobs">
-            <div data-nxs-knob="13" data-nxs-size="small" data-nxs-label="Sense"></div>
-            <div data-nxs-knob="14" data-nxs-size="small"></div>
+          <div class="body">
+            <div class="menus"><div data-nxs-menu="8"></div></div>
+            <div class="knobs">
+              <div data-nxs-knob="13" data-nxs-size="small" data-nxs-label="Sense"></div>
+              <div data-nxs-knob="14" data-nxs-size="small"></div>
+            </div>
           </div>
         </div>
         <div class="nxs-panel">
           <span class="section-name">Output</span>
-          <div class="knobs wide">
+          <div class="controls"></div>
+          <div class="body even">
             <div data-nxs-knob="16" data-nxs-size="small"></div>
             <div data-nxs-knob="0" data-nxs-size="small"></div>
             <div data-nxs-knob="1" data-nxs-size="small"></div>
