@@ -18,6 +18,7 @@ fn orbiting(count: f32) -> Vec<f32> {
     let mut v = with(&NO_PLANETS);
     for (name, value) in [
         ("Mode", 0.0),
+        ("Orbits", 0.0),
         ("Count", count),
         ("Life", 20.0),
         ("Contour", 0.0),
@@ -64,7 +65,7 @@ fn energy_drifts_less_than_a_thousandth_over_18_seconds() {
     let mut fastest = 0.0_f32;
     for _ in 0..(18.0 * RATE / 512.0) as usize {
         rig.render_frames(512);
-        let now = rig.plugin.cloud(0).energies(&settings);
+        let now = rig.plugin.cloud(0).energies(&settings.sky);
         assert_eq!(now.len(), 12, "a particle left the conservative system");
         for (t, (k, phi)) in track.iter_mut().zip(now) {
             t.push(((k + phi) as f64, (k + phi.abs()) as f64));
@@ -121,6 +122,11 @@ fn the_speed_clamp_holds_in_a_deep_well() {
 }
 
 // ── Faults ─────────────────────────────────────────────────────────────────────────
+
+/// A sanity bound on the output, not a clipping guard: eight voices at velocity 127
+/// with Volume +6 dB can legitimately pass full scale; anything wildly above this means
+/// gains blew up.
+const BOUND: f64 = 16.0;
 
 /// Plays a busy script (8 voices, a steal, the keyboard's ends) in random block sizes.
 fn hammer(values: Vec<f32>, rate: f32, seed: u32) -> f64 {
@@ -208,14 +214,14 @@ fn nothing_faults_at_the_edges_at_any_block_size_and_rate() {
     for (seed, (name, values)) in edge_cases().into_iter().enumerate() {
         for rate in [44100.0, 48000.0, 96000.0] {
             let p = hammer(values.clone(), rate, seed as u32 + 1);
-            assert!(p < 4.0, "{name} at {rate}: peak {p}");
+            assert!(p < BOUND, "{name} at {rate}: peak {p}");
             worst = worst.max(p);
         }
     }
     report(
         "faults",
         &[format!(
-            "Edge cases × 3 rates × random blocks 1..4096: finite, worst peak {:.2}",
+            "Edge cases × 3 rates × random blocks 1..4096: finite, worst peak {:.2} (bound 16)",
             worst
         )],
     );
@@ -248,7 +254,7 @@ fn nothing_faults_with_random_params() {
             [44100.0, 48000.0, 96000.0][trial % 3],
             trial as u32 + 100,
         );
-        assert!(p < 4.0, "trial {trial}: peak {p}");
+        assert!(p < BOUND, "trial {trial}: peak {p}");
     }
 }
 
@@ -526,14 +532,53 @@ fn reset_plays_exactly_like_a_fresh_instance() {
 
 #[test]
 fn the_same_note_and_seed_repeat_and_another_seed_differs() {
+    // Vary off, and planets still (orbiting planets are elsewhere the second time).
     let mut v = preset("Arp Cloud");
     v[id_of("Release") as usize] = 0.1;
+    v[id_of("Vary") as usize] = 0.0;
+    v[id_of("Orbits") as usize] = 0.0;
     let (l, _) = play(v.clone(), &[(0.0, 60, 100, 1.0), (2.0, 60, 100, 1.0)], 4.0);
     let n = RATE as usize;
     assert!(l[..2 * n] == l[2 * n..], "a repeated note sounds different");
     v[id_of("Seed") as usize] = 2.0;
     let (other, _) = play(v, &[(0.0, 60, 100, 1.0)], 2.0);
     assert!(other != l[..2 * n], "Seed changes nothing");
+}
+
+#[test]
+fn vary_gives_a_repeated_note_a_new_cloud_and_still_resets_to_the_same_take() {
+    let mut v = preset("Arp Cloud");
+    v[id_of("Release") as usize] = 0.1;
+    v[id_of("Orbits") as usize] = 0.0;
+    v[id_of("Vary") as usize] = 1.0;
+    let notes = [(0.0, 60, 100, 1.0), (2.0, 60, 100, 1.0)];
+    let (l, _) = play(v.clone(), &notes, 4.0);
+    let n = RATE as usize;
+    assert!(
+        l[..2 * n] != l[2 * n..],
+        "Vary on, but the note repeats exactly"
+    );
+    let mut rig = Rig::new(v.clone());
+    play_on(&mut rig, &notes, 4.0);
+    rig.reset();
+    assert!(
+        play_on(&mut rig, &notes, 4.0).0 == l,
+        "after reset() the take differs"
+    );
+}
+
+#[test]
+fn a_black_hole_holds_its_particles_while_the_key_is_down() {
+    // The riser: its shell falls in within about 4 s, then hangs until note-off.
+    let mut rig = Rig::new(preset("Event Horizon"));
+    rig.on(57, 110);
+    rig.render(7.0);
+    let held = rig.plugin.live()[0];
+    rig.off(57);
+    rig.render(0.1);
+    let after = rig.plugin.live()[0];
+    assert_eq!(held, 48, "particles were swallowed while the key was down");
+    assert_eq!(after, 0, "the hole let them go at note-off");
 }
 
 // ── The listener ───────────────────────────────────────────────────────────────────

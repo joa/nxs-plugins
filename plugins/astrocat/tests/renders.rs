@@ -141,7 +141,8 @@ fn every_role_renders_and_the_roles_differ() {
         );
         lines.push(line(&role, &m));
         assert!(m.rms_db > -45.0, "{role} is nearly silent");
-        assert!(m.peak_db < 0.0, "{role} clips");
+        assert!(m.peak_db <= -1.0, "{role} peaks at {:.1} dBFS", m.peak_db);
+        assert!(m.rms_db >= -27.0, "{role} is quiet: {:.1} dB RMS", m.rms_db);
         by_role.push((role, l, m));
     }
 

@@ -199,7 +199,7 @@ where it is seen.
   gains     = L √((1 − pan)/2),  R √((1 + pan)/2)         equal power
   level     = 1 + Space · (min(D_ref / d, 3) − 1)         D_ref = 2.75, the emitter's distance
   air       = wave − Space · 0.6 · clamp(d / D_ref − 0.5, 0, 1)   far particles are rounder
-  Doppler   = f · c / (c + Doppler · v_r),  c = 4 units/s, |Doppler · v_r| ≤ c/2  (×2/3 … ×2)
+  Doppler   = f · c / (c + Doppler · v_r),  c = 30 units/s, |Doppler · v_r| ≤ c/2
 ```
 
 Air is not a filter: it moves the particle's own wave toward the sine (§10), which
@@ -413,7 +413,7 @@ known answers first: `position` (reads an equal-power pan p exactly) and
 | Star Scatter | 988 Hz | −18.6 dB | 0.20 | 24.0 | −38.1 dB | −15.0 dBFS |
 
 \* three voices (a chord). The riser's centroid climbs from 256 Hz in its first second
-to 342 Hz in its fourth; it then ends when the black hole swallows the shell.
+to 342 Hz in its fourth (numbers in this table predate the review in §12).
 "Motion" is the standard deviation of the stereo position over 50 ms windows. For
 scale, an equal-power cloud spread evenly over the whole stereo field reads −9 dB
 side/mid.
@@ -440,42 +440,64 @@ value; `target/budgets/astrocat-sweeps.txt` has every number):
 
 ---
 
-## 12. Decisions I made, and questions for you
+## 12. Decisions, and your answers (review of 2026-12-01)
 
-**Decided (tell me if you disagree):**
+**Decided by me:**
 - Planets are params (§8).
-- Planets stand still (they are placed sound design).
 - Particles don't attract each other.
 - One aim angle.
 - Radius and Contour added.
 - Black Hole, Detune and Grit added; Width dropped.
 - Air is the wave, not a filter.
-- 8 voices × 48 particles.
 - A stolen voice fades over 5 ms before the new note starts.
 - A repeated key layers a new cloud over the old one's release.
 
-**Questions only you can answer** (each has a default already built in, and each
-answer is a small change):
+**Your answers, and what they became:**
 
-1. **Should planets orbit** the emitter while voices sound (slow, tempo-synced), or
-   stand still? Default: still.
-2. **Repeated notes:** identical every time (default: the literal reading of "same
-   note + seed = same render"), or an opt-in "Vary" that also seeds from the bar
-   number of the song position (still identical between live and render, since it
-   comes from the song, not the clock)?
-3. **The camera:** fixed (default), or a "View" param that turns the listener round
-   the system (a stereo-image macro: the whole cloud swings across the speakers)?
-4. **Voices vs particles:** 8 × 48 (default), or 4 × 96 (bigger clouds, fewer
-   notes), or 16 × 24?
-5. **Spin, Tilt, Space, Doppler:** keep them after listening to their sweeps, or cut
-   the ones that don't earn their place?
-6. **The riser:** a burst that is swallowed at the top (default: it ends hard, like a
-   drop), or should it hang on the edge of the horizon until the note ends?
-7. **Loudness:** the roles sit at −23 to −38 dB RMS at the default Volume (−6 dB).
-   Hotter by default?
-8. **Look:** the cat in the space suit. Is it the pilot of the emitter (the emitter is
-   its ship or its helmet's light), or does it sit beside the galaxy? And what palette:
-   deep navy and white stars with one warm accent, or something else?
+1. **Planets orbit.** A new param, **Orbits** (Still, 1 … 64 bars), sets how long
+   one turn takes at orbit 1. Each planet's period grows as orbit^1.5 (Kepler), so
+   inner planets overtake outer ones.
+   - Angle is the planet's place at song position 0.
+   - While the transport plays, planets follow the song position, so live and render
+     agree.
+   - Stopped, they move only while a voice sounds, so a silent, stopped sky stands
+     still and the UI draws nothing. Like the shared LFO, a reset (the transport
+     stopping) puts them back at their song-position-0 places.
+   - A `planets` buffer (5 × 4 floats: where each planet is, and a glow for later)
+     lets the UI draw them exactly where the DSP has them. Buffers: 1636 floats in 6.
+2. **Vary** (default On). While the transport plays, a note's seed also takes the
+   bar it starts in (live = render). Stopped, it takes the note's count since the
+   last reset. With Vary off and Orbits Still, the same note and Seed repeat exactly
+   (tested both ways, and reset parity still holds).
+3. **The camera stays fixed.**
+4. **8 voices × 48 particles.**
+5. **Spin, Tilt, Space and Doppler stay.**
+6. **The riser hangs.** While the key is down, a black hole holds the particles that
+   reach its horizon: they are put back on it, lose their inward speed, and slide
+   round the edge at the pitch the horizon gives them. At note-off it swallows them
+   (tested: 48 held after 7 s, 0 within 0.1 s of note-off).
+7. **Hotter.** The cloud is +6 dB, default Volume 0 dB, and each role has its own
+   Volume.
+
+   | Role | RMS | Peak |
+   | --- | --- | --- |
+   | Nebula Pad | −19.3 dB | −4.5 dBFS |
+   | Arp Cloud | −19.8 dB | −7.7 dBFS |
+   | Event Horizon | −14.6 dB | −4.2 dBFS |
+   | Star Scatter | −26.2 dB (sparse hits) | −1.9 dBFS |
+
+   The role test now requires peak ≤ −1 dBFS and RMS ≥ −27 dB.
+8. **The cat sits beside the galaxy.** The palette is mine to choose: something
+   cosmic, a nebula (Caticom already has lavender).
+
+**The sweeps sounded bad. Cause, measured:** Doppler. The speed of sound was
+4 units/s and default particles pass the core at about 5 units/s, so even Doppler
+30 % swung pitch by up to 3–11 semitones in the sweeps (Star Scatter: 12). It is
+now 30 units/s:
+- Doppler 100 % bends at most about −4 … +5 semitones at top speed.
+- The pad, arp and riser swing at most 0.1–0.2 semitones.
+- The sweeps swing at most 0.5–1 semitone.
+- The default Detune planet is halved (Near 30 %).
 
 ---
 

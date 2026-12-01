@@ -41,9 +41,10 @@ test("in silence every buffer is all zeros and stays put", async () => {
   plugin.reset()
   plugin.render(4096)
   const names = [...plugin.exposed.keys()]
-  assert.deepEqual(names.sort(), ["env-22", "particles"])
+  assert.deepEqual(names.sort(), ["env-22", "particles", "planets"])
   const before = names.map((n) => [...plugin.buffer(n)])
-  for (const b of before) assert.ok(b.every((x) => x === 0), "not zero in silence")
+  // Particles and envelopes are empty; the planets keep their places, standing still.
+  for (const [i, n] of names.entries()) if (n !== "planets") assert.ok(before[i].every((x) => x === 0), `${n} not zero in silence`)
   plugin.render(RATE)
   assert.deepEqual(names.map((n) => [...plugin.buffer(n)]), before)
   const floats = names.reduce((sum, n) => sum + plugin.exposed.get(n).floatCount, 0)

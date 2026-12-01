@@ -25,6 +25,7 @@ use cloud::{Cloud, Context};
 use nxs::{Audio, EnvelopeView, Host, Instrument, Plugin, SharedBuffer};
 use nxs_dsp::{Adsr, Envelope, Smoothed};
 use params::{AMP, NUM_PARAMS as PARAM_COUNT, Settings};
+use sky::PLANETS;
 
 pub use cloud::PARTICLES;
 
@@ -38,6 +39,9 @@ const STEAL_SECONDS: f32 = 0.005;
 const VIEW_INTERVAL: usize = 1024;
 /// Floats per particle in the `particles` buffer: x, y, z, ±level.
 pub const PARTICLE_FLOATS: usize = 4;
+/// Floats per planet in the `planets` buffer: x, y, z where it is now, and a fourth
+/// kept for its glow (Phase 2).
+pub const PLANET_FLOATS: usize = 4;
 /// The DC blocker's corner, Hz (Pulse planets give single particles a DC offset).
 const DC_CORNER: f32 = 5.0;
 
@@ -58,7 +62,15 @@ pub struct Astrocat {
     noise: [f32; CONTROL],
     since_view: usize,
     particles_view: SharedBuffer,
+    planets_view: SharedBuffer,
     envelope_view: EnvelopeView,
+    /// The song clock the planets orbit by (design §6): the song position while the
+    /// transport plays; stopped, samples counted since the last reset, and only while
+    /// something sounds, so a silent, stopped sky stands still.
+    stopped_samples: u64,
+    /// Quarter notes at the start of the next block, and whether the transport plays.
+    next_quarters: f64,
+    playing: bool,
     /// Samples the last-resort guard had to silence (should stay 0; tests check).
     pub guarded: u64,
 }
@@ -71,10 +83,9 @@ struct Voice {
     started: u64,
     /// Samples into the current control chunk.
     at: usize,
-    /// A stolen voice: samples of fade left, and the note waiting for it (key,
-    /// velocity, and whether it was already released).
+    /// A stolen voice: samples of fade left, and the note waiting for it.
     fade: usize,
-    pending: Option<(u8, u8, bool)>,
+    pending: Option<Pending>,
 }
 
 impl Voice {
@@ -94,6 +105,16 @@ impl Voice {
     fn busy(&self) -> bool {
         self.envelope.is_active() || self.pending.is_some()
     }
+}
+
+/// A note waiting for its stolen voice to fade out.
+#[derive(Clone, Copy)]
+struct Pending {
+    key: u8,
+    velocity: u8,
+    variation: u32,
+    /// Released while it waited: it starts, then goes straight into its release.
+    released: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -138,7 +159,11 @@ impl Plugin for Astrocat {
             noise: [0.0; CONTROL],
             since_view: 0,
             particles_view: SharedBuffer::expose("particles", TOTAL_PARTICLES * PARTICLE_FLOATS).0,
+            planets_view: SharedBuffer::expose("planets", PLANETS * PLANET_FLOATS).0,
             envelope_view: EnvelopeView::new(AMP, VOICES),
+            stopped_samples: 0,
+            next_quarters: 0.0,
+            playing: false,
             guarded: 0,
         }
     }
@@ -153,13 +178,27 @@ impl Plugin for Astrocat {
         out_l.fill(0.0);
         out_r.fill(0.0);
 
+        let transport = host.transport();
+        let per_quarter = transport.samples_per_quarter.max(1.0);
+        // Song time at sample i of this block. Stopped, it is built from whole sample
+        // counts, so every block size lands on exactly the same value.
+        let song = |i: usize| match transport.position_quarters {
+            Some(q) => q + i as f64 / per_quarter,
+            None => (self.stopped_samples + i as u64) as f64 / per_quarter,
+        };
+        // Where the last voice to sound fell silent in this block (a voice only starts
+        // at a block start, so the sky moved over [0, quiet)).
+        let mut quiet = 0;
+
         let steal = ((STEAL_SECONDS * self.sample_rate) as usize).max(1);
         for v in 0..VOICES {
             let mut i = 0;
+            let was_busy = self.voices[v].busy();
             while i < frames && self.voices[v].busy() {
                 let voice = &mut self.voices[v];
                 if voice.at == 0 {
-                    voice.cloud.step(&self.settings, &self.context);
+                    let sky = self.settings.sky.at(song(i));
+                    voice.cloud.step(&self.settings, &sky, &self.context);
                 }
                 let mut n = (CONTROL - voice.at).min(frames - i);
                 if voice.pending.is_some() {
@@ -189,9 +228,9 @@ impl Plugin for Astrocat {
                     voice.bank_end();
                 }
                 if voice.pending.is_some() && voice.fade == 0 {
-                    if let Some((key, velocity, released)) = voice.pending.take() {
-                        voice.begin(key, velocity, self.settings.seed);
-                        if released {
+                    if let Some(next) = voice.pending.take() {
+                        voice.begin(next.key, next.velocity, self.settings.seed, next.variation);
+                        if next.released {
                             voice.release();
                         }
                     }
@@ -200,6 +239,9 @@ impl Plugin for Astrocat {
                     voice.cloud.clear();
                     voice.at = 0;
                 }
+            }
+            if was_busy {
+                quiet = quiet.max(i);
             }
         }
 
@@ -221,6 +263,16 @@ impl Plugin for Astrocat {
             }
         }
 
+        self.playing = transport.position_quarters.is_some();
+        self.next_quarters = match transport.position_quarters {
+            Some(_) => song(frames),
+            None => {
+                // Stopped, the sky moved only while something sounded.
+                self.stopped_samples += quiet as u64;
+                self.stopped_samples as f64 / per_quarter
+            }
+        };
+
         self.since_view += frames;
         if self.since_view >= VIEW_INTERVAL {
             self.since_view = 0;
@@ -235,6 +287,9 @@ impl Plugin for Astrocat {
             *voice = Voice::new();
         }
         self.note_counter = 0;
+        self.stopped_samples = 0;
+        self.next_quarters = 0.0;
+        self.playing = false;
         self.volume.settle();
         self.dc = [DcBlock::default(); 2];
         self.since_view = 0;
@@ -253,8 +308,8 @@ impl Voice {
         self.cloud.gated = false;
     }
 
-    fn begin(&mut self, key: u8, velocity: u8, seed: u32) {
-        self.cloud.start(seed, key);
+    fn begin(&mut self, key: u8, velocity: u8, seed: u32, variation: u32) {
+        self.cloud.start(seed, key, variation);
         self.envelope = Envelope::default();
         self.envelope.gate_on();
         self.key = key;
@@ -275,6 +330,7 @@ impl Instrument for Astrocat {
         }
         let index = self.pick_voice();
         let seed = self.settings.seed;
+        let variation = self.variation();
         let steal = ((STEAL_SECONDS * self.sample_rate) as usize).max(1);
         let voice = &mut self.voices[index];
         voice.started = self.note_counter;
@@ -283,10 +339,15 @@ impl Instrument for Astrocat {
             if voice.pending.is_none() {
                 voice.fade = steal;
             }
-            voice.pending = Some((key, velocity, false));
+            voice.pending = Some(Pending {
+                key,
+                velocity,
+                variation,
+                released: false,
+            });
             voice.key = key;
         } else {
-            voice.begin(key, velocity, seed);
+            voice.begin(key, velocity, seed, variation);
         }
     }
 
@@ -298,7 +359,7 @@ impl Instrument for Astrocat {
             match &mut voice.pending {
                 // Released while it waits for the stolen voice to fade: it starts,
                 // then goes straight into its release.
-                Some((_, _, released)) => *released = true,
+                Some(next) => next.released = true,
                 None if voice.envelope.is_gated() => voice.release(),
                 None => {}
             }
@@ -307,6 +368,21 @@ impl Instrument for Astrocat {
 }
 
 impl Astrocat {
+    /// What Vary mixes into a new note's seed: nothing when it is off; the bar the
+    /// note starts in while the transport plays (so a song renders as it plays live);
+    /// stopped, the note's count since the last reset.
+    fn variation(&self) -> u32 {
+        if !self.settings.vary {
+            0
+        } else if self.playing {
+            // Four quarters to the bar (the DSP has no time signature). The nudge keeps
+            // a note exactly on a bar line in that bar despite rounding.
+            1 + (self.next_quarters / 4.0 + 1e-6).floor().max(0.0) as u32
+        } else {
+            self.note_counter as u32
+        }
+    }
+
     /// Re-reads the settings when any param or the tempo moved (cheap to check, and
     /// at block size 1 we never pay for resolving the sky when nothing changed).
     fn read_params(&mut self, host: &Host) {
@@ -367,6 +443,12 @@ impl Astrocat {
         }
         for (slot, voice) in self.voices.iter().enumerate() {
             self.envelope_view.show(slot, &voice.envelope, &self.adsr);
+        }
+        let sky = self.settings.sky.at(self.next_quarters);
+        let view = self.planets_view.as_mut_slice();
+        for (planet, out) in sky.planets.iter().zip(view.chunks_mut(PLANET_FLOATS)) {
+            let p = planet.position;
+            out.copy_from_slice(&[p.x, p.y, p.z, 0.0]);
         }
     }
 
