@@ -172,6 +172,19 @@ pub struct Drum<V: Voice> {
 
 impl<V: Voice + Default> Drum<V> {
     pub fn new(sample_rate: f32) -> Self {
+        Self::silent(1.0 / (FADE_SECONDS * sample_rate))
+    }
+
+    /// Back to the drum `new` built (the transport stopped, or an offline render
+    /// starts or ends). Stopping the hits is not enough: a voice also carries state
+    /// between hits (noise generators, the hat's free-running oscillators, filters),
+    /// and the next play must start where a fresh instance does.
+    pub fn reset(&mut self) {
+        *self = Self::silent(self.fade_step);
+    }
+
+    /// A drum that has never been hit.
+    fn silent(fade_step: f32) -> Self {
         Self {
             voices: [V::default(); SLOTS],
             shapes: [Envelope::default(); SLOTS],
@@ -180,7 +193,7 @@ impl<V: Voice + Default> Drum<V> {
             gains: [0.0; SLOTS],
             latest: 0,
             key: None,
-            fade_step: 1.0 / (FADE_SECONDS * sample_rate),
+            fade_step,
         }
     }
 }
@@ -263,16 +276,6 @@ impl<V: Voice> Drum<V> {
             }
         }
         sum
-    }
-
-    /// Silences every hit at once (the transport stopped).
-    pub fn reset(&mut self) {
-        for i in 0..SLOTS {
-            self.voices[i].stop();
-            self.shapes[i].reset();
-            self.fades[i] = 0.0;
-        }
-        self.key = None;
     }
 }
 

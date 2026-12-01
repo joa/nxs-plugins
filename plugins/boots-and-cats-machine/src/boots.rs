@@ -126,6 +126,18 @@ impl Boots {
     pub fn machine_share(&self) -> f32 {
         self.machine_gain
     }
+
+    /// One sample of the pitch sweep. It falls 20× per 20 ms, so a long Boom would
+    /// carry it into denormal numbers (slow on some CPUs) after about 0.6 s; it ends
+    /// at zero instead. Far below 1e-6 Hz it no longer changes `pitch + excess` (at
+    /// least 30 Hz) in f32, so the snap is inaudible down to the last bit.
+    #[inline]
+    fn glide(&mut self) {
+        self.excess *= self.sweep;
+        if self.excess < 1e-15 {
+            self.excess = 0.0;
+        }
+    }
 }
 
 impl Voice for Boots {
@@ -183,7 +195,7 @@ impl Voice for Boots {
             if self.phase >= 1.0 {
                 self.phase -= 1.0;
             }
-            self.excess *= self.sweep;
+            self.glide();
             let body = sine(self.phase) * self.body.tick();
             // The click: a raised half-sine 1 ms long, then a short tick of noise.
             let mut click = 0.0;
@@ -196,7 +208,7 @@ impl Voice for Boots {
             let tick = self.tick_filter.band(noise, self.tick_coefficients) * self.tick.tick();
             out += self.machine_gain * (body + self.punch * (0.6 * click + 0.5 * tick));
         } else if self.machine_gain > 0.0 {
-            self.excess *= self.sweep;
+            self.glide();
         }
 
         if self.mouth_gain > 0.0 && self.puff.is_active() {

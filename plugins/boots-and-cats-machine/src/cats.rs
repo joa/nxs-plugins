@@ -158,6 +158,11 @@ impl Voice for Cats {
         if self.machine_gain > 0.0 && (self.body.is_active() || self.wires.is_active()) {
             let bend = 1.0 + self.bend;
             self.bend *= self.bend_coefficient;
+            // The bend is over long before a long Decay ends: stop it at zero rather
+            // than let it fall into denormals (it no longer changes `1 + bend` anyway).
+            if self.bend < 1e-15 {
+                self.bend = 0.0;
+            }
             let mut body = 0.0;
             for (i, level) in [1.0, UPPER_LEVEL].into_iter().enumerate() {
                 self.phases[i] += self.body_hz[i] * bend / self.rate;
