@@ -186,6 +186,17 @@ impl Eq {
         }
     }
 
+    /// Straight to the targets, no glide: for the first chunk after `new` or `reset`,
+    /// when there is no sound yet for a jump to be heard in.
+    fn snap(&mut self, sample_rate: f64) {
+        self.gains = self.targets;
+        for (i, f) in self.filters.iter_mut().enumerate() {
+            f.coefficients = Coefficients::matched(matching::shape(i, self.gains[i]), sample_rate);
+        }
+        self.deltas = [[0.0; 5]; 4];
+        self.moving = false;
+    }
+
     #[inline]
     fn tick(&mut self, x: f32) -> f32 {
         let mut y = x;
@@ -232,6 +243,9 @@ pub struct FinalCatPro {
     /// whole stream, whatever the host's block size: restarting them every call made
     /// the EQ glide up to 32 times faster at a block size of 1.
     chunk_left: usize,
+    /// Set by `new` and `reset`: the first chunk sets the EQ to the match at once.
+    /// Gliding there from flat faded every play after a stop in.
+    snap: bool,
 
     compressor: Compressor,
     warmth: Warmth,
@@ -302,6 +316,7 @@ impl Plugin for FinalCatPro {
             side: Eq::new(),
             glide: 1.0 - (-(CHUNK as f32) / (EQ_GLIDE_SECONDS * sample_rate)).exp(),
             chunk_left: 0,
+            snap: true,
             compressor: Compressor::new(sample_rate),
             warmth: Warmth::new(sample_rate, host.param(params::WARMTH)),
             width: Smoothed::new(host.param(params::WIDTH), 0.02, sample_rate),
@@ -375,8 +390,14 @@ impl Plugin for FinalCatPro {
                 if self.dirty {
                     self.rematch();
                 }
-                self.mid.glide(self.glide, sample_rate);
-                self.side.glide(self.glide, sample_rate);
+                if self.snap {
+                    self.snap = false;
+                    self.mid.snap(sample_rate);
+                    self.side.snap(sample_rate);
+                } else {
+                    self.mid.glide(self.glide, sample_rate);
+                    self.side.glide(self.glide, sample_rate);
+                }
                 self.update_side_high_pass(host.param(params::MONO_BELOW));
                 self.chunk_left = CHUNK;
             }
@@ -421,10 +442,11 @@ impl Plugin for FinalCatPro {
         self.analyzer.reset();
         self.dirty = true;
         self.correction_mid = [0.0; BANDS];
-        // A fresh EQ is flat with its gains at 0 dB, and glides to the match.
+        // A fresh EQ, set straight to the match at the first chunk.
         self.mid = Eq::new();
         self.side = Eq::new();
         self.chunk_left = 0;
+        self.snap = true;
 
         self.trim.settle();
         self.compressor.reset();

@@ -17,6 +17,12 @@
 //!   same level, so "Glue" means the same amount of compression whatever the mix
 //!   level. The make-up gain is the slow average of the gain reduction, so the
 //!   loudness stays where it was; the limiter after it takes care of peaks.
+//! - **Warm start**: both slow averages begin as plain running means of what has
+//!   been heard, and turn into the 2 s average once that much has been heard (and
+//!   the level follower jumps to peaks for its first 10 ms). An
+//!   average that started from silence (−120 dB) put the threshold 100 dB under
+//!   the music: every play after a stop came in 37 dB down and faded up over two
+//!   seconds, then overshot while the make-up caught up.
 
 use crate::biquad::{Biquad, Coefficients, Shape};
 
@@ -31,6 +37,9 @@ pub struct Compressor {
     attack: f32,
     release: f32,
     average_coefficient: f32,
+    /// Audible samples heard since a reset, up to 1 / `average_coefficient`: while
+    /// fewer, the slow averages are running means (see "Warm start").
+    heard: f32,
     level_db: f32,
     average_db: f32,
     makeup_db: f32,
@@ -58,6 +67,7 @@ impl Compressor {
             attack: coefficient(ATTACK_SECONDS, sample_rate),
             release: coefficient(RELEASE_SECONDS, sample_rate),
             average_coefficient: coefficient(AVERAGE_SECONDS, sample_rate),
+            heard: 0.0,
             level_db: -120.0,
             average_db: -120.0,
             makeup_db: 0.0,
@@ -95,18 +105,31 @@ impl Compressor {
         let sr = self.sidechain[1].tick(right);
         let peak = sl.abs().max(sr.abs());
         let db = 20.0 * peak.max(1e-6).log10();
-        let k = if db > self.level_db {
-            self.attack
-        } else {
+        // Fresh, the follower would climb from −120 dB for tens of ms, and the climb
+        // would drag the new average down: for the first attack time it heard, it
+        // jumps to each new peak instead.
+        let k = if db <= self.level_db {
             self.release
+        } else if self.heard * self.attack < 1.0 {
+            1.0
+        } else {
+            self.attack
         };
         self.level_db += k * (db - self.level_db);
-        // The slow average follows the level, ignoring near-silence.
+        // The slow average follows the level, ignoring near-silence. Until it has
+        // heard enough for the 2 s average, it is the mean of everything heard.
         if self.level_db > -70.0 {
-            self.average_db += self.average_coefficient * (self.level_db - self.average_db);
+            self.heard = (self.heard + 1.0).min(1.0 / self.average_coefficient);
+            self.average_db += (self.level_db - self.average_db) / self.heard;
         }
-        let reduction = self.curve(self.level_db, self.average_db + self.headroom_db);
-        self.makeup_db += self.average_coefficient * (-reduction - self.makeup_db);
+        // Nothing heard yet: no average to set a threshold from, so no compression.
+        let reduction = if self.heard > 0.0 {
+            self.curve(self.level_db, self.average_db + self.headroom_db)
+        } else {
+            0.0
+        };
+        let k = 1.0 / self.heard.max(1.0);
+        self.makeup_db += k * (-reduction - self.makeup_db);
         // Without reduction the make-up decays towards 0 dB: land there instead of
         // idling on denormals.
         if self.makeup_db.abs() < 1e-15 {
@@ -129,6 +152,7 @@ impl Compressor {
         for s in &mut self.sidechain {
             s.reset();
         }
+        self.heard = 0.0;
         self.level_db = -120.0;
         self.average_db = -120.0;
         self.makeup_db = 0.0;
@@ -139,6 +163,29 @@ impl Compressor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fresh_or_reset_compressor_starts_at_its_settled_gain() {
+        // A steady tone at −12 dBFS: compression from the auto threshold is constant,
+        // and so is the make-up, so the gain should be the same from the first 50 ms.
+        let tone = |n: usize| 0.25 * (n as f32 * 0.05).sin();
+        let mut c = Compressor::new(48000.0);
+        c.set_amount(1.0);
+        let gain_over = |c: &mut Compressor, from: usize, to: usize| {
+            let (mut out, mut inp) = (0.0_f32, 0.0_f32);
+            for n in from..to {
+                out += c.tick(tone(n), tone(n)).0.powi(2);
+                inp += tone(n).powi(2);
+            }
+            10.0 * (out / inp).log10()
+        };
+        let fresh = gain_over(&mut c, 0, 2400);
+        let settled = gain_over(&mut c, 2400, 10 * 48000);
+        c.reset();
+        let again = gain_over(&mut c, 0, 2400);
+        assert!((fresh - settled).abs() < 0.5, "{fresh} vs {settled}");
+        assert!((again - settled).abs() < 0.5, "{again} vs {settled}");
+    }
 
     #[test]
     fn amount_zero_leaves_the_signal_alone() {

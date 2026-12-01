@@ -10,6 +10,7 @@
 //! | Clicks        | genre changes and Learn toggles: transient excess < 3 dB over the neighbours (or −90 dBFS high band), on a tonal mix, Warmth and Glue off |
 //! | Bypass        | bypassed, the output's short-term loudness within 0.3 LU of the processed output |
 //! | Neutral       | everything at rest: the output is the input delayed by the latency, sample for sample |
+//! | Restart       | after a stop, every 50 ms of the next play within 0.5 dB of the play before it (frozen match, Glue on) |
 //!
 //! v22 (the plugin this replaces) measured: true-peak overs up to +6.3 dB, folded
 //! partials −23.6 dB at 15 kHz, bypass 1.15 LU off (tools/final-cat-pro/baseline.py).
@@ -450,4 +451,58 @@ fn a_saved_spectrum_restores_the_match_without_learning() {
         )],
     );
     assert!(worst < 0.05, "{before:?} vs {after:?}");
+}
+
+#[test]
+fn after_a_stop_the_next_play_starts_at_full_level() {
+    // A mix far from the Pop target, so the frozen EQ moves a lot, and Glue on.
+    let (l, r) = genre_mix(&GENRES[genre("Techno") as usize], 10.0, 21);
+    let mut rig = Rig::new(defaults());
+    rig.run(&l, &r);
+    // Freeze it, as the UI does: Learn off, the spectrum saved in the state.
+    let mut learned: Vec<String> = rig
+        .plugin
+        .view("learned")
+        .iter()
+        .map(|v| format!("{v:.2}"))
+        .collect();
+    learned.push(format!(
+        "{:.4}",
+        rig.plugin.view("meters")[meters::CONFIDENCE]
+    ));
+    rig.plugin
+        .state_changed(&nxs::State::from_values(&[("learned", &learned.join(","))]));
+    rig.set("Learn", 0.0);
+    let (first_l, first_r) = rig.run(&l, &r);
+    // Stop (the host resets) and play the same loop again.
+    rig.plugin.reset();
+    let (again_l, again_r) = rig.run(&l, &r);
+
+    // Level of each 50 ms window, the second play against the first. The first
+    // play ran on from a settled state, so it is the reference for "full level".
+    let w = (0.05 * RATE) as usize;
+    let d = latency(RATE);
+    let energy = |a: &[f32], b: &[f32], s: usize| {
+        a[s..s + w]
+            .iter()
+            .chain(&b[s..s + w])
+            .map(|v| (v * v) as f64)
+            .sum::<f64>()
+    };
+    let mut worst = (0.0_f64, 0.0_f32);
+    for k in 0..(3.0 * RATE) as usize / w {
+        let s = d + k * w;
+        let db = 10.0 * (energy(&again_l, &again_r, s) / energy(&first_l, &first_r, s)).log10();
+        if db.abs() > worst.0.abs() {
+            worst = (db, (s - d) as f32 / RATE);
+        }
+    }
+    report(
+        "restart",
+        &[format!(
+            "restart: after a stop, 50 ms levels within {:.2} dB of the first play (worst at {:.2} s, limit 0.5)",
+            worst.0, worst.1
+        )],
+    );
+    assert!(worst.0.abs() < 0.5, "{worst:?}");
 }
