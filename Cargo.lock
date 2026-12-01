@@ -17,6 +17,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nxs-astrocat"
+version = "0.1.0"
+dependencies = [
+ "nxs",
+ "nxs-analysis",
+ "nxs-dsp",
+]
+
+[[package]]
 name = "nxs-boots-and-cats-machine"
 version = "0.1.0"
 dependencies = [

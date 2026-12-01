@@ -1,0 +1,18 @@
+[package]
+name = "nxs-astrocat"
+description = "Astrocat: a particle synth in a small 3D solar system; planets bend the sound of particles that pass near them."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# rlib too, so native tests can drive the engine directly.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true
