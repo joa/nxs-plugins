@@ -275,6 +275,35 @@ fn changing_a_life_does_not_click() {
 }
 
 #[test]
+fn feedback_mix_and_bypass_jumps_do_not_click() {
+    // Each param jumps end to end and back, at 2 and 4 s, under a steady 1 kHz sine
+    // with every echo clean (so the only high band can come from the jump).
+    for (name, id, low, high) in [
+        ("Feedback", params::FEEDBACK, 0.0, 0.95),
+        ("Mix", params::MIX, 0.0, 1.0),
+        ("Bypass", params::BYPASS, 0.0, 1.0),
+    ] {
+        let mut values = defaults();
+        for n in 0..ECHOES {
+            values[(params::ECHO + n as u32) as usize] = 0.0;
+        }
+        values[params::MIX as usize] = 0.5;
+        values[id as usize] = low;
+        let x = sine(6.0, 1000.0);
+        let mut plugin = fresh(&values);
+        let (a, b) = (2 * RATE as usize, 4 * RATE as usize);
+        let (l, _) = render(&mut plugin, &mut values, &x, 128, |i, v, _| {
+            v[id as usize] = if (a..b).contains(&i) { high } else { low };
+        });
+        for at in [2.0, 4.0] {
+            let excess = click_db(&l, (at - 0.005, at + 0.1));
+            println!("{name} jump at {at} s: {excess:+.1} dB");
+            assert!(excess < 3.0, "{name} at {at} s: {excess:+.1} dB");
+        }
+    }
+}
+
+#[test]
 fn restart_plays_dense_loops_clean_and_lone_hits_through_the_lives() {
     let render_with = |x: &[f32], restart: f32, path: Option<f32>| {
         let mut values = defaults();
@@ -364,4 +393,88 @@ fn random_automation_at_random_block_sizes_stays_finite_and_bounded() {
     println!("random automation: peak {:.1} dBFS", 20.0 * peak.log10());
     // Output +12 dB on a full mix of nine echoes: bounded, if loud.
     assert!(peak < 64.0, "{peak}");
+}
+
+#[test]
+fn the_default_journey_survives_a_mono_sum() {
+    use nxs_analysis::stereo::{band_mono_loss, mono_loss_db};
+    let mut values = defaults();
+    values[params::MIX as usize] = 1.0;
+    values[params::REBIRTH as usize] = 1.0;
+    let mut plugin = fresh(&values);
+    let (l, r) = render(&mut plugin, &mut values, &drums(), 128, |_, _, _| {});
+    let broadband = mono_loss_db(&l, &r);
+    let worst_band = band_mono_loss(&l, &r, RATE as f64, 40.0, 16_000.0)
+        .iter()
+        .fold(0.0f64, |w, b| w.max(b.1));
+    println!("mono loss: broadband {broadband:.2} dB, worst band {worst_band:.2} dB");
+    assert!(broadband < 3.0 && worst_band < 6.0);
+}
+
+#[test]
+fn random_automation_at_every_rate_stays_finite_and_under_6_dbfs() {
+    // 2 seeds × 4 rates × 20 s (2 s in debug). Output stays at 0 dB, so the bound is the plugin's
+    // own: input peaks under 0 dBFS, output under +6 dBFS.
+    let x0 = drums();
+    let peak_in = x0.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    for seed in [1u64, 2] {
+        for rate in [44_100.0f32, 48_000.0, 96_000.0, 192_000.0] {
+            // 20 s each in release (the figures in the doc); a debug build (make check)
+            // runs 2 s, or it takes minutes.
+            let seconds = if cfg!(debug_assertions) { 2.0 } else { 20.0 };
+            let n = (seconds * rate) as usize;
+            let x: Vec<f32> = (0..n).map(|i| x0[i % x0.len()] / peak_in * 0.99).collect();
+            let mut values = defaults();
+            let host = Host::from_values(&values, transport(120.0));
+            let mut plugin = NineLives::new(rate, &host);
+            let mut rand = Rand(seed);
+            let mut peak = 0.0f32;
+            let mut at = 0;
+            while at < n {
+                let len = (1 + (rand.next() * 4095.0) as usize).min(n - at);
+                for (id, v) in values.iter_mut().enumerate() {
+                    if id as u32 != params::OUTPUT && rand.next() < 0.2 {
+                        let r = rand.next();
+                        *v = match id as u32 {
+                            params::TIME => 0.05 + 1.95 * r,
+                            params::TIME_SYNC => (r * 12.0).round(),
+                            params::FEEDBACK => 0.95 * r,
+                            id if (params::ECHO..params::ECHO + 9).contains(&id) => {
+                                (r * 8.0).round()
+                            }
+                            params::VOWEL => (r * 4.0).round(),
+                            params::WHISKER_NOTE => (r * 11.0).round(),
+                            params::PRESET => (r * 6.0).round(),
+                            _ => r.round(),
+                        };
+                    }
+                }
+                let tempo = 60.0 + 140.0 * rand.next() as f64;
+                let t = Transport {
+                    tempo_bpm: tempo,
+                    samples_per_quarter: rate as f64 * 60.0 / tempo,
+                    position_quarters: Some(0.0),
+                };
+                let host = Host::from_values(&values, t);
+                let (mut l, mut r) = (vec![0.0; len], vec![0.0; len]);
+                plugin.process(
+                    &host,
+                    Audio {
+                        in_left: &x[at..at + len],
+                        in_right: &x[at..at + len],
+                        out_left: &mut l,
+                        out_right: &mut r,
+                    },
+                );
+                for v in l.iter().chain(&r) {
+                    assert!(v.is_finite(), "seed {seed}, {rate} Hz");
+                    peak = peak.max(v.abs());
+                }
+                at += len;
+            }
+            let db = 20.0 * peak.log10();
+            println!("seed {seed}, {rate} Hz: peak {db:+.1} dBFS");
+            assert!(db < 6.0, "seed {seed}, {rate} Hz: {db:+.1} dBFS");
+        }
+    }
 }
