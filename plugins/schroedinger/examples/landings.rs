@@ -27,11 +27,11 @@ fn main() {
     let left: Vec<f32> = (0..frames).map(|i| samples[2 * i]).collect();
     let right: Vec<f32> = (0..frames).map(|i| samples[2 * i + 1]).collect();
 
-    let mut values = vec![0.0f32; params::BYPASS as usize + 1];
+    let mut values = vec![0.0f32; params::CHORUS_DEPTH as usize + 1];
     values[params::APPETITE as usize] = args.get(5).map_or(4.0, |a| a.parse().unwrap());
     values[params::MEMORY as usize] = args.get(6).map_or(1.0, |a| a.parse().unwrap());
     values[params::BEATS_PER_BAR as usize] = 4.0;
-    values[params::TREATS as usize] = 1.0;
+    values[params::SIDECHAIN as usize] = 1.0;
     values[params::STUTTER as usize] = 1.0;
     values[params::TAPE as usize] = 1.0;
     values[params::SPRINT as usize] = 1.0;

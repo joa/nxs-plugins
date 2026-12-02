@@ -1,5 +1,5 @@
 {
-  "name": "Schroedinger",
+  "name": "Schrödinger",
   "type": "vst_effect",
   "theme": "schroedinger",
   "params": [
@@ -7,7 +7,7 @@
     {"id": 1, "name": "Memory", "min": 0, "max": 2, "default": 1, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["4 bars", "8 bars", "16 bars"]},
     {"id": 2, "name": "On Jump", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Keep", "Restart"]},
     {"id": 3, "name": "Beats per Bar", "min": 2, "max": 8, "default": 4, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": ""},
-    {"id": 4, "name": "Treats", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
+    {"id": 4, "name": "Sidechain", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
     {"id": 5, "name": "Seed", "min": 0, "max": 99, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": ""},
     {"id": 6, "name": "Stutter", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
     {"id": 7, "name": "Tape", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
@@ -19,7 +19,21 @@
     {"id": 13, "name": "Crush", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
     {"id": 14, "name": "Flanger", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
     {"id": 15, "name": "Chorus", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
-    {"id": 16, "name": "Gate", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]}
+    {"id": 16, "name": "Gate", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
+    {"id": 17, "name": "Uncertainty", "min": 0, "max": 1, "default": 0.5, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 18, "name": "Stutter Slice", "min": 0, "max": 4, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1/4", "1/8", "1/16", "1/32"]},
+    {"id": 19, "name": "Tape Mode", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Both", "Stop", "Spin-up"]},
+    {"id": 20, "name": "Tape Length", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1/2 beat", "1 beat", "2 beats"]},
+    {"id": 21, "name": "Sprint Rate", "min": 0, "max": 4, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1/4", "1/8", "1/16", "1/32"]},
+    {"id": 22, "name": "Gate Rate", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1/8", "1/16", "1/32"]},
+    {"id": 23, "name": "Gate Density", "min": 0.1, "max": 1, "default": 0.6, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 24, "name": "Gate Edge", "min": 2, "max": 20, "default": 3, "step": 0.1, "curve": "exponential", "unit": "none", "label": "ms"},
+    {"id": 25, "name": "Crush Bits", "min": 2, "max": 12, "default": 6, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "bit"},
+    {"id": 26, "name": "Crush Downsample", "min": 1, "max": 16, "default": 6, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "x"},
+    {"id": 27, "name": "Flanger Rate", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1 beat", "2 beats", "1 bar"]},
+    {"id": 28, "name": "Flanger Depth", "min": 0, "max": 1, "default": 1, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 29, "name": "Chorus Rate", "min": 0.1, "max": 5, "default": 0.8, "step": 0.01, "curve": "exponential", "unit": "hz", "label": "Hz"},
+    {"id": 30, "name": "Chorus Depth", "min": 0, "max": 1, "default": 0.75, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"}
   ],
   "presets": [
     {"name": "Schrödinger", "about": "The cat as measured: wakes on a real drop, naps between. Every kind of burst.", "values": {}},
