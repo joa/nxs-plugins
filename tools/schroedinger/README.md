@@ -53,6 +53,16 @@ python tools/schroedinger/resolve.py                 # <data>/labels-resolved.js
   not fitting, with no marks, is a no-drop track, and the reverse. The tune and
   held-out roles stay as the seeded split fixed them.
 
+### Feature study and detector
+
+```sh
+<data>/venv/python tools/schroedinger/features.py   # per-track AUCs, tune set only
+<data>/venv/python tools/schroedinger/detect.py     # delay vs false alarms, baselines
+```
+
+Held-out tracks are refused until the thresholds in `docs/schroedinger.md` are agreed.
+The results are in `docs/schroedinger.md`.
+
 ### Labelling (about 3 minutes a track)
 
 Open `~/data/schroedinger/sheet.html` in Chrome.
