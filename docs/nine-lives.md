@@ -225,3 +225,40 @@ This is planned now and built after agreement:
 ## Results
 
 Measured values go here in later commits, row for row against the thresholds above.
+
+### Analysers (step 2)
+
+The existing analysers' known-answer tests all pass: 51 tests, covering `clicks`,
+`aliasing`, `formants` (on pulse vowels), `modes`, `stereo`, `loudness` (EBU Tech
+3341/3342 cases), `distortion`, `pluck`, `key` and `wav`.
+
+The new analysers are in `crates/analysis/src/{sweep,echoes}.rs` and `synth::pink`.
+
+| New analyser | Known answer | Tolerance | Result |
+| --- | --- | --- | --- |
+| Sweep magnitude | 37-sample delay | ±0.1 dB, 30 Hz–21.6 kHz | pass |
+| Sweep magnitude | matched bell (1 kHz, Q 4, +12 dB) against its exact digital response | ±0.1 dB | pass |
+| Peak \|H\| | TPT SVF low-pass, Q 10 (peak Q/√(1−1/4Q²) = 20.011 dB) | ±0.1 dB | pass |
+| Sweep harmonics | x + c·x² and x + c·x³, c = 0.01 and 0.3, at −30, −12 and 0 dBFS, at 100 Hz, 1 kHz and 5 kHz | ±0.5 dB down to −80 dB | pass |
+| Echo loudness | pink bursts at −3 dB per echo | ±0.1 LU | pass |
+| Echo loudness | one channel against both | 3.01 ± 0.01 dB | pass |
+| Null depth | equal renders; a planted −140 dB perturbation | −∞; ±1 dB | pass |
+| **Formants on broadband input** | pink noise through a known 5-formant Klatt cascade | 3 % | **missed** |
+
+The formant miss is a bias, not noise: it is the same across four seeds
+(`examples/formants_on_noise.rs`).
+
+| Input | F1 | F2 | F3 | F4 | F5 |
+| --- | --- | --- | --- | --- | --- |
+| Pink noise | +3.3 to +3.8 % | +1.1 to +1.4 % | −1.7 to −2.2 % | −2.9 to −3.5 % | −12.9 to −13.7 % |
+| White noise | +4.3 to +4.9 % | +1.7 to +2.0 % | −1.6 to −2.0 % | −3.0 to −3.3 % | −10.2 to −10.9 % |
+
+As pre-registered, LPC formants on broadband input are now **report-only**.
+
+- **M:** the Vowel life is a linear filter, so its formants are judged from its sweep
+  response, which is validated to 0.1 dB.
+  - Each formant is the local peak of |H| nearest the target.
+  - The threshold stays the pre-registered one: F1 and F2 within 5 %, F3 within 8 %.
+  - LPC on the vowel echo of pink noise and of the drum stem is reported beside it.
+- The unit test pins the measured bias (F1–F4 within 5 %, F5 within 15 %), so a
+  change in the analyser shows up.

@@ -11,6 +11,8 @@
 //! - [`spectral`]: where a noise's energy sits (centre of gravity, spectral peak).
 //! - [`distortion`]: a waveshaper's fingerprint: harmonic levels, slope, even/odd,
 //!   intermodulation, crest factor and DC.
+//! - [`sweep`]: frequency response and harmonic distortion from one exponential sweep.
+//! - [`echoes`]: the loudness of each echo of a delay, and the depth of a null.
 //! - [`clicks`]: how far broadband transients rise above the steady sound (dB).
 //! - [`loudness`]: loudness (LUFS), loudness range and true peak (dBTP), validated
 //!   against EBU Tech 3341 and 3342.
@@ -22,6 +24,7 @@
 pub mod aliasing;
 pub mod clicks;
 pub mod distortion;
+pub mod echoes;
 pub use nxs_dsp::fft;
 pub mod formants;
 pub mod harmonics;
@@ -34,6 +37,7 @@ pub mod pluck;
 pub mod resample;
 pub mod spectral;
 pub mod stereo;
+pub mod sweep;
 pub mod synth;
 pub mod wav;
 
