@@ -612,3 +612,44 @@ that turns the moved code on. Threshold: bit-exact.
 | Nyan Vocalist | every phoneme, 0–10 | 11/11 bit-exact |
 | Whiskers | every material | 4/4 bit-exact |
 | Sedere di Gatto | Chorus I, II, I+II | 3/3 bit-exact |
+
+### The loudness match (Q7), prototyped
+
+`examples/loudness_match.rs`, multi-tap, on the protocol's journey. Each tap's life is
+trimmed so its output is as loud as its input:
+
+- **What is matched:** K-weighted power, summed over both channels, averaged over τ
+  with tails and gaps included.
+  - The first try matched the mono sum. That read the Ghost's decorrelated stereo
+    3 dB low, and Ghost's echo came out +3.1 LU loud on drums.
+- **Where it starts:** the trim starts at the life's static (pink) trim.
+- **How it moves:** fast down and slow up, and only while the input is above
+  −60 dB.
+- **Limits:** at most 18 dB above the start and 48 dB below it.
+
+| τ | Down / up, dB/s | Range below start | Burst, worst | Drums, worst | Vocal, worst | Trim spread, drums / vocal | Sine on the whisker's mode |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 s | 60 / 6 | 18 dB | −0.4 | **+3.1** (mono sum) | +1.3 | 2.3 / 5.2 dB | +16.8 dB |
+| 1 s | 120 / 12 | 18 dB | +0.5 | +0.5 | −1.2 | 2.4 / 5.2 dB | +12.5 dB |
+| 1 s | 240 / 6 | 48 dB | −0.4 | −0.4 | −1.4 | 2.3 / 5.2 dB | +7.5 dB |
+| **2 s** | **240 / 6** | **48 dB** | **−0.4** | **−0.4** | **−1.4** | **1.3 / 2.9 dB** | **+7.7 dB** |
+| 3 s | 240 / 6 | 48 dB | −0.4 | −0.5 | −1.4 | 1.0 / 2.2 dB | +7.8 dB |
+| 3 s | 480 / 3 | 48 dB | −0.7 | −1.0 | **−2.2** | 0.9 / 2.2 dB | +7.4 dB |
+
+- Errors are per-echo loudness against the target curve, in LU. The first four rows
+  use stereo power, except the one marked "mono sum".
+- **Trim spread** is the trim's 5th-to-95th percentile after 3 s of signal, a measure
+  of pumping.
+- **The sine** is a 220 Hz sine switched on at the whisker's first mode. The figure is
+  the whisker tap's peak over the sine's peak, after the first 50 ms.
+
+**Chosen: τ 2 s, 240 dB/s down, 6 dB/s up, +18/−48 dB around the start.**
+
+- It passes ±1.5 LU with a median ≤ 1 on the burst, the drum loop and the vocal.
+- It pumps less than 3 dB.
+- **M: on a single impulse it can't match.** The gate opens for one 64-sample chunk,
+  so the static start trims decide, and they miss by up to 8.6 LU (life sheets). An
+  isolated click is the one input where the echoes don't sit on the curve.
+- **M, reported:** a steady sine exactly on a whisker mode peaks 7.7 dB over its
+  input once matched (+41 dB unmatched). At echo 4 and the default Feedback, that is
+  still 4 dB under the dry. Peaks are reported, not limited (no limiter was agreed).
