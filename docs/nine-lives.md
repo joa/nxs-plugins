@@ -595,6 +595,7 @@ time changes use a 50 ms equal-power crossfade; Rebirth (0–100 %, default abou
 | Vocal tract | `plugins/nyan-vocalist/src/tract.rs` | `nxs_dsp::vocal::tract` |
 | Phoneme table and its data | `plugins/nyan-vocalist/src/phonemes.rs`, `data/` | `nxs_dsp::vocal::phonemes`, `crates/dsp/data/vocal/` |
 | Materials | `plugins/whiskers/src/materials.rs` | `nxs_dsp::materials` |
+| Hit detector | `plugins/whiskers/src/excite.rs` | `nxs_dsp::excite` |
 | BBD chorus | `plugins/sedere-di-gatto/src/chorus.rs` | `nxs_dsp::chorus` |
 
 - Every plugin re-exports what it lost under the old path, so its own code is
@@ -610,7 +611,7 @@ that turns the moved code on. Threshold: bit-exact.
 | --- | --- | --- |
 | Caticom | Crush 3, 4, 8, 12 bits × Downsample 1, 3, 16 (2 bits silences the test notes, so it proves nothing) | 12/12 bit-exact |
 | Nyan Vocalist | every phoneme, 0–10 | 11/11 bit-exact |
-| Whiskers | every material | 4/4 bit-exact |
+| Whiskers (materials and the hit detector) | every material | 4/4 bit-exact |
 | Sedere di Gatto | Chorus I, II, I+II | 3/3 bit-exact |
 
 ### The loudness match (Q7), prototyped
