@@ -30,6 +30,29 @@ node tools/schroedinger/sheet.mjs                           # writes <data>/shee
 - Labels are times on the decoded copies in `<data>/audio/`, which is the timeline the
   feature study must read (not the originals, whose decoders may pad differently).
 
+### After labelling: downbeat grids and resolved labels
+
+The producer labelled once and reported that most of the sheet's grids were wrong (the
+"one" on the wrong beat, clicks on the off-beat). Labels keep their times, so:
+
+```sh
+# madmom from its GitHub master (the PyPI release predates Python 3.12), in a venv
+# in the data folder: python -m venv <data>/venv; pip install "numpy<2" scipy cython
+# mido "setuptools<81"; pip install --no-build-isolation "madmom @ git+https://github.com/CPJKU/madmom"
+<data>/venv/python tools/schroedinger/downbeats.py   # <data>/grid-madmom.json
+python tools/schroedinger/resolve.py                 # <data>/labels-resolved.json
+```
+
+- `downbeats.py` fits a constant grid to madmom's beats and takes the downbeat from
+  its bar positions. On t01, the one grid the producer corrected by hand, it lands
+  within 1 ms of that correction.
+- `resolve.py` moves every mark to the nearest downbeat of that grid and records
+  its uncertainty (half a sheet bar). `labels.json` stays as the producer saved
+  it; deletions they asked for are in `corrections.json`.
+- Classes come from the labels, not the tags: a tagged "drop" track labelled as
+  not fitting, with no marks, is a no-drop track, and the reverse. The tune and
+  held-out roles stay as the seeded split fixed them.
+
 ### Labelling (about 3 minutes a track)
 
 Open `~/data/schroedinger/sheet.html` in Chrome.
