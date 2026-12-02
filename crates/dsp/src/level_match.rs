@@ -110,6 +110,13 @@ impl LevelMatch {
         let k = self.coefficient;
         self.avg_in += k * (input - self.avg_in);
         self.avg_out += k * (output - self.avg_out);
+        // A long silence would take the averages into the slow subnormal range (and
+        // a one-pole there can stick at the smallest subnormal): snap them to zero.
+        for avg in [&mut self.avg_in, &mut self.avg_out] {
+            if *avg < 1e-30 {
+                *avg = 0.0;
+            }
+        }
         // Channels are summed, so the gate compares with twice a channel's power.
         if input > 2.0 * GATE && self.avg_out > 1e-15 {
             let target = (10.0 * (self.avg_in / self.avg_out).log10()) as f32;
