@@ -14,15 +14,22 @@
     {"id": 8, "name": "Sprint", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
     {"id": 9, "name": "Mix", "min": 0, "max": 1, "default": 1, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
     {"id": 10, "name": "Output", "min": -24, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB"},
-    {"id": 11, "name": "Preset", "min": 0, "max": 5, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "choices": ["Schrödinger", "Nervous Cat", "Old Cat", "Tape Cat", "Stutter Cat", "Sprinter"]},
-    {"id": 12, "name": "Bypass", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]}
+    {"id": 11, "name": "Preset", "min": 0, "max": 8, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "choices": ["Schrödinger", "Nervous Cat", "Old Cat", "Tape Cat", "Stutter Cat", "Sprinter", "Crushed Cat", "Gate Cat", "Wobbly Cat"]},
+    {"id": 12, "name": "Bypass", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
+    {"id": 13, "name": "Crush", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
+    {"id": 14, "name": "Flanger", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
+    {"id": 15, "name": "Chorus", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
+    {"id": 16, "name": "Gate", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]}
   ],
   "presets": [
-    {"name": "Schrödinger", "about": "The cat as measured: wakes on a real drop, naps between.", "values": {}},
+    {"name": "Schrödinger", "about": "The cat as measured: wakes on a real drop, naps between. Every kind of burst.", "values": {}},
     {"name": "Nervous Cat", "about": "Smaller jumps wake it and it remembers less: more bursts.", "values": {"Appetite": 2.5, "Memory": 0}},
     {"name": "Old Cat", "about": "Only the big drops after long calm stretches.", "values": {"Appetite": 6, "Memory": 2}},
-    {"name": "Tape Cat", "about": "Every burst is a tape stop or a spin-up.", "values": {"Stutter": 0, "Tape": 1, "Sprint": 0}},
-    {"name": "Stutter Cat", "about": "Every burst is a stutter.", "values": {"Stutter": 1, "Tape": 0, "Sprint": 0}},
-    {"name": "Sprinter", "about": "Every burst runs across the stereo field.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 1}}
+    {"name": "Tape Cat", "about": "Every burst is a tape stop or a spin-up.", "values": {"Stutter": 0, "Tape": 1, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 0}},
+    {"name": "Stutter Cat", "about": "Every burst is a stutter.", "values": {"Stutter": 1, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 0}},
+    {"name": "Sprinter", "about": "Every burst runs across the stereo field.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 1, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 0}},
+    {"name": "Crushed Cat", "about": "Bitcrushed bursts, and a crushed flanger when both line up.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 0, "Crush": 1, "Flanger": 1, "Chorus": 0, "Gate": 0}},
+    {"name": "Gate Cat", "about": "A chopped trance gate, now and then a stutter.", "values": {"Stutter": 1, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 1}},
+    {"name": "Wobbly Cat", "about": "Flanger and chorus sweeps: movement without chopping.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 1, "Chorus": 1, "Gate": 0}}
   ]
 }

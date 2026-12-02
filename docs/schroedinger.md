@@ -222,8 +222,19 @@ are marked **assumed** until real edits replace them.
   - Tape stop, 2: over 1–2 beats, on the fitted curve of §7.
   - Tape spin-up, 1: into the next downbeat.
   - Sprint, 2: an auto-pan run across the field, 1/8 or 1/16 steps.
-  - A burst chains 1–3 of these.
-- **Seams.** Each repeat crossfades for 2 ms:
+  - Crush, 2: sample and hold over 4, 6 or 8 samples, then 5, 6 or 8 bits.
+  - Flanger, 2: the input plus itself 0.3–4 ms later, swept over 1 or 2 beats, the right
+    channel a quarter turn ahead.
+  - Chorus, 1: two copies at 12 and 15 ms, each swinging ±3 ms at 0.7 and 0.9 Hz.
+  - Gate, 3: 1/16 steps from a 16-bit pattern; the first step of every beat stays open.
+  - Crushed flanger, 1: the flanger, then the crusher; drawn only with both on.
+  - Each kind has its own switch (the producer asked for crusher, flanger, chorus, gate
+    and the crushed flanger on 2026-12-02). A burst chains 1–3 of the switched-on kinds.
+  - None keeps state: the flanger and chorus are reads behind the write head, swept by
+    the time since the segment began. No feedback, since feedback would be state.
+- **Seams.** Each repeat crossfades for 2 ms on a smoothstep, `x²(3 − 2x)` (quarter-sine
+  and linear fades left corners the click analyser read at 24 dB). Gate steps glide over
+  the same 2 ms. A spin-up runs on at 1× after it reaches speed, so its head never freezes.
   - equal gain where the repeats are correlated (the same slice repeated: correlation
     > 0.7 over the fade);
   - equal power otherwise.
@@ -240,14 +251,14 @@ are marked **assumed** until real edits replace them.
 - **Above 1×.** A run can only replay what was captured. A spin-up that reaches 1× at the
   downbeat has fallen behind by ∫(1 − v) dt, so it is bounded by the capture length: no
   read may pass the write head.
-- **Capture buffer.** 2 bars at the slowest supported tempo, 60 BPM: 8 s.
-  - Stereo f32 at 48 kHz, that is 3.1 MB.
-  - At 96 kHz, 6.1 MB.
-  - Below 60 BPM, bursts shorten to what fits.
+- **Capture buffer.** 4 s: 2 bars of 4/4 at 120 BPM, and every segment's reach at the
+  tempos the corpus uses (a segment reads at most 2 beats behind its start).
+  - Stereo f32 at 48 kHz, that is 1.5 MB; under 24 MiB in all at 192 kHz (tested).
+  - Reads before the recorded range are silence, so a slow song can't read stale audio.
 - **Latency.** Zero: the detector only looks back, and bursts land on the next downbeat.
   Bypass therefore delays by 0 and crossfades for 20 ms (AGENTS.md).
-- **Sprint.** An equal-power pan law (−3 dB at centre), and a mono-sum level within 1 dB of
-  the input, measured with `stereo.rs`.
+- **Sprint.** A pan of width 0.55 on an equal-power law: the mono sum loses 0.84 dB at
+  worst, within the 1 dB asked.
 - **Display.** Behind glass, drawn through `NXS.frame`, still while idle and never jumping:
   the cat in its box, an energy ring, and a beat-strip of the last W + R bars.
 
@@ -271,7 +282,39 @@ are marked **assumed** until real edits replace them.
 
 A miss is recorded in §9. No threshold is loosened to pass.
 
+**Results** (2026-12-02).
+
+| # | Measured | Verdict |
+|---|---|---|
+| 1a | 1 trample: one held-out track, a burst 16 bars into a 16-bar build | **miss** |
+| 1b | 1 of 3 drops within 8 beats (delay 4); a random rule at the same rate: 0.046 | pass |
+| 1c | 0.25 false alarms per minute | pass |
+| 2 | Against its own curve: 0.0 cents over 30 stops. Against real takes: not measured | pending |
+| 3 | Analysers checked first: a chord alone reads below 0 dB, a 2 ms hole above 40 dB | pass |
+| 4 | Harness: bit-exact 8 bars after a live start at bar 17, any block size | pass (Studio pending) |
+| 5 | Not run | pending |
+| 6a | `reset()` against a fresh instance: bit-exact | pass |
+| 6b | Bypass mid-burst: −5.53 dB on the click analyser, threshold 3 dB | pass |
+| 6c | Timed over whole bursts, worst kind (chorus): 0.78 % of real time at block 4096, 3.94 % at block 1; budgets 3 % and 6 % | pass |
+| 6d | A hit on every beat shrinks the nap from 4 bars to 1: a second jump 2 bars after a burst bursts too (detector test) | pass |
+
+- **Seams** (proof 3's use): the worst excess over the sound's own reading, over every
+  kind, 8 seeds and 4 landings on a sustained chord, is 0.44 dB against 3 dB.
+- The crusher's quantisation noise reads 5.5 dB on the click analyser with no seam at all,
+  so for palettes that crush, a seam is judged by what it adds to that baseline. Clean
+  palettes are judged alone.
+- **Parity.** The plugin's detector and the study's agree on the tune set: hit 0.43,
+  delay 4, no tramples, 0.79 false alarms a minute without drops.
+
 ## 9. Open items
+
+- **Proof 1a missed.** One burst landed inside a labelled build on a held-out track,
+  16 bars into it: the build's loudness jumped by at least the Appetite against the bars
+  before. The threshold stands. Other Appetite settings were not measured on held-out
+  tracks, since proof 1 runs once.
+- Proof 2 against real takes, proof 4 in Studio and proof 5 (3 short pairs with the
+  producer) are still to run.
+- The new kinds (crusher, flanger, chorus, gate) are assumed vocabulary, like the rest.
 
 - The probe in Studio (A–F) and the tape recordings: both outstanding. Until then, host
   facts are *contract* or *assumed*, and §7's curves are pending.

@@ -44,6 +44,10 @@ pub mod params {
     pub const PRESET: u32 = 11;
     /// On: the input (AGENTS.md, "Effects have a bypass").
     pub const BYPASS: u32 = 12;
+    pub const CRUSH: u32 = 13;
+    pub const FLANGER: u32 = 14;
+    pub const CHORUS: u32 = 15;
+    pub const GATE: u32 = 16;
 }
 
 /// Memory's choices, bars.
@@ -117,6 +121,10 @@ fn palette(host: &Host) -> Palette {
         stutter: host.param(params::STUTTER) >= 0.5,
         tape: host.param(params::TAPE) >= 0.5,
         sprint: host.param(params::SPRINT) >= 0.5,
+        crush: host.param(params::CRUSH) >= 0.5,
+        flanger: host.param(params::FLANGER) >= 0.5,
+        chorus: host.param(params::CHORUS) >= 0.5,
+        gate: host.param(params::GATE) >= 0.5,
     }
 }
 
@@ -125,7 +133,7 @@ fn on(x: f32) -> f32 {
 }
 
 impl Plugin for Schroedinger {
-    const NUM_PARAMS: i32 = params::BYPASS as i32 + 1;
+    const NUM_PARAMS: i32 = params::GATE as i32 + 1;
 
     fn new(sample_rate: f32, host: &Host) -> Self {
         Self {

@@ -225,44 +225,79 @@ async function bareInstance(values, rate = RATE) {
   return { dsp, write, initMs, buffers: [0, 1, 2, 3].map((i) => page + i * 16384) }
 }
 
-function cpuPercent({ dsp, write, buffers }, block, seconds, input, at) {
-  const blocks = Math.ceil((seconds * RATE) / block)
+/** Plays `frames` of the looped input from `at.pos` in blocks of `block`; returns % of real time. */
+function play({ dsp, write, buffers }, block, frames, input, at, onBlock) {
+  const blocks = Math.ceil(frames / block)
   const start = performance.now()
   for (let i = 0; i < blocks; i++) {
     write(block)
     const mem = new Float32Array(dsp.memory.buffer)
+    // The input's length is a multiple of every block size used here, so it loops cleanly.
     if (at.pos + block > input.length) at.pos = 0
     const x = input.subarray(at.pos, at.pos + block)
     at.pos += block
     mem.set(x, buffers[0] / 4)
     mem.set(x, buffers[1] / 4)
     dsp.process(...buffers, block)
+    onBlock?.(x, new Float32Array(dsp.memory.buffer, buffers[2], block), at.played)
+    at.played += block
   }
   return ((performance.now() - start) / 1000 / ((blocks * block) / RATE)) * 100
 }
 
+/**
+ * Where a case bursts: the spans (in samples since start) where its output differs
+ * from its input, gaps under a beat closed, found on a probe instance in steps of PROBE samples. The plugin is
+ * deterministic, so a fresh instance bursts in the same spans.
+ */
+const PROBE = 512
+async function burstSpans(values, input, seconds) {
+  const plugin = await bareInstance(values)
+  const spans = []
+  play(plugin, PROBE, seconds * RATE, input, { pos: 0, played: 0 }, (x, y, at) => {
+    const differs = y.some((v, j) => v !== x[j])
+    const last = spans.at(-1)
+    if (!differs) return
+    // Open gate steps and a stutter's first slice equal the input, so stretches less
+    // than a beat apart belong to one burst.
+    if (last && at - last[1] < SPQ) last[1] = at + PROBE
+    else spans.push([at, at + PROBE])
+  })
+  return spans
+}
+
 test("CPU and init time stay within budget, with bursts on every path", async () => {
-  const only = (kind) => ({ ...FAST, [idOf("Appetite")]: 2, [idOf("Stutter")]: kind === "Stutter" ? 1 : 0, [idOf("Tape")]: kind === "Tape" ? 1 : 0, [idOf("Sprint")]: kind === "Sprint" ? 1 : 0 })
-  const cases = [["defaults", {}], ["stutter", only("Stutter")], ["tape", only("Tape")], ["sprint", only("Sprint")]]
-  // Calm and loud in turns of 8 bars: with Memory 4 the cat bursts on every loud turn.
+  const KINDS = ["Stutter", "Tape", "Sprint", "Crush", "Flanger", "Chorus", "Gate"]
+  const only = (...on) => ({ ...FAST, [idOf("Appetite")]: 2, ...Object.fromEntries(KINDS.map((k) => [idOf(k), on.includes(k) ? 1 : 0])) })
+  const cases = [["defaults", {}], ...KINDS.map((k) => [k.toLowerCase(), only(k)]), ["crushed flanger", only("Crush", "Flanger")]]
+  // Calm and loud in turns of 8 bars: the cat bursts after the loud turns.
   const input = song(bars([[8, 0.05], [8, 0.4], [8, 0.05], [8, 0.4]]))
   const lines = []
   const failures = []
   let slowestInit = 0
   const worst = { 4096: 0, 1: 0 }
   for (const [name, values] of cases) {
-    const plugin = await bareInstance(values)
-    slowestInit = Math.max(slowestInit, plugin.initMs)
-    const at = { pos: 0 }
+    // Time the bursts themselves: the first two, each on a fresh instance played
+    // (untimed) up to the burst's start, then timed across it. Live passthrough costs
+    // far less, so a window of mostly calm would hide a slow kind.
+    const spans = (await burstSpans(values, input, 64)).slice(0, 2)
+    if (spans.length === 0) failures.push(`${name}: no burst to time`)
     const row = []
-    cpuPercent(plugin, 4096, 8, input, at) // through warm-up
     for (const block of [4096, 1]) {
-      const measured = Math.min(...[0, 1].map(() => cpuPercent(plugin, block, 4.0, input, at)))
+      let measured = Infinity
+      for (const [from, to] of spans) {
+        const plugin = await bareInstance(values)
+        slowestInit = Math.max(slowestInit, plugin.initMs)
+        const at = { pos: 0, played: 0 }
+        play(plugin, PROBE, from, input, at)
+        measured = Math.min(measured, play(plugin, block, to - from, input, at))
+      }
       worst[block] = Math.max(worst[block], measured)
       row.push(`block ${block}: ${measured.toFixed(2)} %`)
       if (!(measured < cpuLimit(BUDGET[block]))) failures.push(`${name}, block ${block}: ${measured.toFixed(2)} %`)
     }
-    lines.push(`  ${name}: ${row.join(", ")}`)
+    const burst = spans.map(([from, to]) => ((to - from) / RATE).toFixed(1) + " s").join(" + ")
+    lines.push(`  ${name}: ${row.join(", ")} (timed over bursts of ${burst})`)
   }
   for (const block of [4096, 1]) lines.push(`  worst at block ${block}: ${worst[block].toFixed(2)} % (budget ${BUDGET[block]} %, limit here ${cpuLimit(BUDGET[block])} %)`)
   lines.push(`  init: ${slowestInit.toFixed(1)} ms at the slowest (budget ${INIT_BUDGET_MS} ms, limit here ${cpuLimit(INIT_BUDGET_MS)} ms)`)
