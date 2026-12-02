@@ -1,0 +1,278 @@
+# Schrödinger: where a burst belongs
+
+> **Status: plan, for agreement.** No plugin code exists yet. This page holds what was
+> measured, what is still open, and the choices to agree before building (marked
+> **To agree**). Every threshold in "Proof" is set here, before it is measured.
+
+Most glitch effects roll dice. Schrödinger runs on a cat's energy. While the music is
+calm, the cat charges up. When the music jumps, a charged cat gets the zoomies, locked to
+the beat: tape-speed runs, stutters and a sprint across the stereo field. Then it naps and
+charges again. Treats (the sidechain) charge it faster. The same project glitches the same
+way every time it plays or renders. The icon is the cat in its box, edge to edge.
+
+The real question is a detection problem. Producers place stutters and tape stops after
+builds and on drops. Schrödinger must find those places from audio, causally (zero latency,
+no look-ahead), and land on the grid. It is measured with a miss rate, a false-alarm rate
+and a detection delay in beats, against human labels.
+
+## 1. Corpus and labels
+
+Tools and data: `tools/schroedinger/` (README). The audio, names and labels stay in the
+data folder; this page has only counts and derived numbers.
+
+- **Choice and split before any audio.** Twelve tracks were chosen from tags and durations
+  alone: 8 tagged as dance styles with builds and drops, 4 with a steady beat and rarely a
+  drop. A seeded shuffle fixed which are tuned on and which are held out. Spares replaced a
+  track only for a measured reason (one track's live tempo drifted 75 ms from any constant
+  grid).
+- **Labels.** The producer marked build starts, drops and build ends without a drop, once,
+  on a sheet with a preset grid. They will not label again. Afterwards they reported that
+  most of the sheet's grids were wrong: the "one" on the wrong beat, and clicks on the
+  off-beat. The sheet's grid came from an onset comb that locked onto hi-hats.
+- **Grids redone.** madmom's joint beat and downbeat tracker (Böck, Krebs & Widmer, ISMIR
+  2016) supplies the new grids. Its beats are fitted with one constant grid, by a consensus
+  of two starts. The one grid the producer corrected by hand (t01) agrees with madmom's
+  within 1 ms, at the same tempo. All 11 tracks in use have a unanimous downbeat vote;
+  58–100 % of tracked beats lie within 70 ms of the constant grid (p90 residual 2–22 ms).
+- **Marks re-snapped.** Each mark keeps its time and moves to the nearest new downbeat. A
+  mark is known only to half a sheet bar: ±2 beats, or ±3 on t08, which the sheet showed at
+  2/3 tempo. Every measurement below leaves out the bar on either side of a mark.
+- **Classes come from the labels, not the tags.** Two tagged-drop tracks were labelled as
+  not fitting, with no marks: they count as no-drop (*by inference*). One tagged no-drop
+  track has a labelled drop: it counts as a drop track. One track was excluded: it has
+  drops, but none are marked. The tune and held-out roles are those fixed before any
+  feature.
+- **No hand-made edits.** The producer marked no glitch edit in any track. The brief takes
+  the landing rule and the burst vocabulary from those edits. With none, both are
+  **assumed** (the producer chose this over a separate edit corpus): see §5.
+
+| | tracks | drop tracks | drops | builds (usable) | minutes | no-drop minutes |
+|---|---:|---:|---:|---:|---:|---:|
+| tune | 7 | 5 | 7 | 5 (2 long enough) | 29.7 | 8.9 |
+| held out | 4 | 2 | 3 | 2 | 17.5 | 8.0 |
+
+This is a small corpus. With 3 held-out drops, a hit rate moves in steps of a third, and
+no delay finer than the label uncertainty (±2 beats) can be claimed.
+
+## 2. Host facts
+
+Each fact is marked *contract* (the text of `contract.md`), *measured* (by the probe, in
+Studio) or *assumed*. The probe (`tools/schroedinger/probe`, steps A–F in its README) has
+not been run in Studio yet, so nothing is *measured* so far.
+
+| Fact | Status | Source or plan |
+|---|---|---|
+| Song position (quarters) at block start, valid while playing; holds while stopped | contract | §3, §4 |
+| No time signature in the DSP: bar length must come from a param | contract | §4 |
+| Block size 1–4096, may change every call | contract | §4 |
+| `reset()` on stop and at the start and end of an offline render; never on play | contract | §4 |
+| While bypassed, `process` isn't called and time doesn't advance | contract | §4 |
+| Sidechain samples share the main input's frame index | contract; **to measure** | §3; probe A (impulses and cross-correlation) |
+| `process` runs while the transport is stopped | **assumed** | probe B |
+| Where a server render starts (project start, or a range) | **assumed**: the project start | probe F (records decoded from the bounce) |
+| Block sizes Studio actually uses | **assumed**: 128 | probe D |
+| A loop jump lands on a block boundary | **assumed** (the harness models it) | probe C |
+| A plugin loaded in dev mode renders on the server | **assumed** | probe F |
+
+## 3. Features: what separates calm, build and drop
+
+`tools/schroedinger/features.py`, on the 7 tune tracks only. The held-out tracks are refused
+until X, N and Y are agreed.
+
+Everything is computed as the plugin would compute it:
+
+- **Per beat, from that beat's samples only.** No filter state crosses a beat line.
+- **Level-invariant.** Loudness enters only as a difference to the mean of the last W
+  bars; the rest are ratios.
+- **Below 12 kHz.** The decoded copies are MP3s, and the codec's low-pass would otherwise
+  be measured.
+
+The features per beat are K-weighted loudness, spectral centroid, spectral flux, onset
+share, the 4–12 kHz share and the 30–150 Hz share. The last one is not in the brief: it is
+the kick and bass that leave during a build. Bars are the mean of their four beats.
+
+The unit is the track. The table gives the median (min–max) AUC over tracks. 0.5 is
+chance; below 0.5 the feature separates with the opposite sign.
+
+| Question | Best features (median AUC, min–max, tracks) |
+|---|---|
+| Is this bar inside a build? | bass share 0.05 (0.00–0.10, 2); loudness 0.08 (0.06–0.11, 2); centroid 0.88 (0.79–0.97, 2) |
+| Did a drop just happen? Seen at the end of its first **bar** | high share vs last 8 bars 0.96 (0.78–1.00, 5); loudness vs last 8 bars 0.89 (0.00–1.00, 5) |
+| Did a drop just happen? Seen at the end of its first **beat** | high share vs last 4–16 bars 0.98 (0.42–1.00, 5); loudness vs last 8 bars 0.94 (0.00–1.00, 5) |
+
+- **Builds** take the bass out, get quieter and brighter, in both tracks with builds long
+  enough to measure. The other three builds are 1–3 bars and vanish inside the ±1 bar
+  exclusion. That is too little to tune a build detector on, so builds act only as an
+  inhibitor and as a measure (bursts inside them are counted as "tramples").
+- **Drops** are visible after their first beat. A per-bar summary adds a bar of delay for
+  nothing, so the detector works per beat.
+
+## 4. The detector: delay against false alarms
+
+`tools/schroedinger/detect.py`, tune set.
+
+- **Score.** At beat i, a feature minus its mean over the last W = 8 bars.
+- **Fire.** When the score reaches θ, and the cat isn't napping.
+- **Land.** On the next downbeat.
+
+A landing counts as a **hit** within −2 to +16 beats of a drop label, and as a **trample**
+inside a labelled build. Anything else is a **false alarm**, counted per minute,
+separately on drop tracks and on no-drop tracks.
+
+Baselines and candidates (7 drops):
+
+| Rule | hit | median delay (beats) | tramples | false/min, no-drop | bursts/min |
+|---|---:|---:|---:|---:|---:|
+| random downbeats, 0.5/min (500 draws) | 0.08 | – | 0.4 | 0.49 | 0.50 |
+| random downbeats, 1/min | 0.14 | – | 0.9 | 1.01 | 1.00 |
+| every 16 bars from bar 1 | 0.43 | 0 | 1 | 1.81 | 2.00 |
+| every 8 bars from bar 1 | 0.86 | 6 | 2 | 3.62 | 3.89 |
+| high share, θ 3 dB, nap 8 bars after a burst | 0.71 | 4 | 2 | 2.37 | 2.78 |
+| loudness, θ 4 dB, nap 8 bars after a burst | 0.43 | 4 | 0 | 1.13 | 0.81 |
+| loudness, θ 3 dB, nap 32 bars after a burst | 0.43 | 0 | 0 | 0.56 | 0.58 |
+| **loudness, θ 4 dB, nap 4 bars after any trigger (stateless)** | **0.43** | **4** | **0** | **0.79** | **0.64** |
+| loudness, θ 4 dB, nap 8 bars after any trigger (stateless) | 0.29 | 8 | 0 | 0.11 | 0.37 |
+
+What this says:
+
+- **Every detector beats dice.** At the same burst rate, they find three to five times as
+  many drops as random positions.
+- **A fixed grid is a serious rival.** Labelled drops sit on 8- and 16-bar boundaries, so
+  "every 8 bars" catches most of them, at 3.9 bursts a minute.
+- **The high-band jump finds more drops but tramples builds.** A build's rising hats and
+  snare rolls raise it too.
+- **The loudness jump never landed inside a build here.**
+- **A longer nap after a burst can miss the drop.** A false alarm just before a drop
+  starts a nap that sleeps through it.
+- **The stateless nap** (no trigger in the last R bars, whether or not it fired) performs
+  like the stateful one. Unlike it, it forgets, which §5 needs.
+
+The chance of any of these rates being off is large: 7 drops, 5 tracks. A single drop
+moves the hit rate by 0.14.
+
+**To agree (operating point).**
+
+- *Proposed*: the loudness jump, W = 8 bars, θ = 4 dB, a stateless nap of R = 4 bars.
+- This is the point with no tramples and the most drops found at under 1 burst a minute.
+- θ becomes the **Appetite** knob (2–8 dB), so a producer can trade drops found against
+  calm passages left alone.
+
+## 5. The energy model and why it is deterministic
+
+**The cat's state is a function of the song position and the last W + R bars of input,
+and of nothing else.**
+
+1. **Beat features.** Beat lines come from the host's song position and samples per
+   quarter (*contract*). Each beat's features use only that beat's samples. Every
+   accumulator and filter restarts at each beat line, so beat k's features are a function
+   of beat k's audio alone.
+2. **Score.** S_k depends on the features of beats k − 4W … k.
+3. **Trigger and nap.** T_k = [S_k ≥ θ]. The cat bursts at beat k iff T_k and no T_j for
+   j in k − 4R … k − 1. That is a function of beats k − 4(W + R) … k.
+4. **Energy, for the display and the treats.** E_k = (beats since the last trigger, capped
+   at 4R) / 4R: full means "charged". Treats are sidechain onsets in the same window. Each
+   one shortens the nap by one beat, down to one bar; the effect is to be measured
+   (proof 6).
+5. **Choices.** Every random choice (burst kind, slice, repeats, sprint direction) comes
+   from a stateless hash of (Seed, beat index in the song). There is no generator state to
+   carry.
+6. **Burst audio.** A burst reads only the capture buffer, which holds the last few bars
+   of input (§7).
+
+So two runs fed the same input from a common point on agree, bit for bit, once both have
+played W + R bars plus the capture length past it. Block sizes don't matter, because
+everything counts samples and beats, never blocks.
+
+- **Warm-up.** For the first W + R bars after load, a reset or a jump, the window is
+  incomplete. Missing beats count as triggers, so **the cat sleeps** through warm-up. With
+  the proposal that is 12 bars (about 23 s at 125 BPM). The display shows it asleep in
+  its box.
+- **Loops.** The window holds beats in the order they were played, so a looped section
+  feeds itself back. Live play of a loop then matches a render of the same loop, not a
+  render of the unlooped song. A jump (a loop or a seek) starts a new warm-up only if it
+  leaves the window without a beat.
+
+  *Alternative, to agree*: restart warm-up on every jump. That is simpler and stricter,
+  but a loop shorter than 12 bars would never wake the cat.
+- **Why not one long-memory energy integral.** A cat that charged up over minutes would
+  never agree between a live play started at bar 17 and a render from bar 1. The brief's
+  null test (proof 4) would fail by design.
+
+**To agree.**
+
+- The window form above (W = 8, R = 4).
+- The cat sleeps through warm-up.
+- Loops keep the window rather than restarting.
+
+## 6. Bursts (assumed vocabulary)
+
+No hand-made edits were labelled (§1), so these come from common production practice and
+are marked **assumed** until real edits replace them.
+
+- **Landing.** On the next downbeat after the trigger (measured delay: median 4 beats,
+  0 at best).
+- **Length.** 1 bar (weight 3) or 2 bars (weight 1), never past the next 8-bar boundary.
+- **Kinds and weights.**
+  - Stutter, 4: slices of 1/4, 1/8 or 1/16 note, repeated to fill.
+  - Tape stop, 2: over 1–2 beats, on the fitted curve of §7.
+  - Tape spin-up, 1: into the next downbeat.
+  - Sprint, 2: an auto-pan run across the field, 1/8 or 1/16 steps.
+  - A burst chains 1–3 of these.
+- **Seams.** Each repeat crossfades for 2 ms:
+  - equal gain where the repeats are correlated (the same slice repeated: correlation
+    > 0.7 over the fade);
+  - equal power otherwise.
+  - Both are measured with `clicks.rs` against a threshold in §8.
+
+## 7. Tape physics, buffers, latency
+
+- **Fitted curves: pending.** No recordings of real stops or spin-ups exist locally. The
+  producer is asked for turntable and tape takes (README, "Tape physics"). Each take's
+  pitch is tracked and a speed curve v(t) fitted per kind. The DSP uses those curves, not
+  invented ones.
+- **Reading.** A polyphase windowed sinc, built in `new`. Above 1× speed its cutoff
+  scales by 1/speed. Hermite only where it measures under the aliasing budget.
+- **Above 1×.** A run can only replay what was captured. A spin-up that reaches 1× at the
+  downbeat has fallen behind by ∫(1 − v) dt, so it is bounded by the capture length: no
+  read may pass the write head.
+- **Capture buffer.** 2 bars at the slowest supported tempo, 60 BPM: 8 s.
+  - Stereo f32 at 48 kHz, that is 3.1 MB.
+  - At 96 kHz, 6.1 MB.
+  - Below 60 BPM, bursts shorten to what fits.
+- **Latency.** Zero: the detector only looks back, and bursts land on the next downbeat.
+  Bypass therefore delays by 0 and crossfades for 20 ms (AGENTS.md).
+- **Sprint.** An equal-power pan law (−3 dB at centre), and a mono-sum level within 1 dB of
+  the input, measured with `stereo.rs`.
+- **Display.** Behind glass, drawn through `NXS.frame`, still while idle and never jumping:
+  the cat in its box, an energy ring, and a beat-strip of the last W + R bars.
+
+## 8. Proof: thresholds, set before measuring
+
+**To agree: X, N, Y.** The proposals follow from §4 and from what 3 held-out drops can
+resolve.
+
+| # | Claim | Threshold (proposed) |
+|---|---|---|
+| 1a | No burst starts inside a labelled build (held out) | 0 tramples |
+| 1b | Drops get a burst within N beats (held out, 3 drops) | X ≥ 1/3 within N = 8 beats, and at least 3× a random rule at the same burst rate |
+| 1c | False alarms on held-out no-drop tracks (8.0 min) | Y ≤ 1.0 per minute |
+| 2 | A rendered tape stop follows the fitted real curve | within Z = 20 cents (once recordings exist) |
+| 3 | `clicks`, `aliasing`, `stereo` judged on signals with known answers first | as their own tests state |
+| 4 | Live play from bar 17 and a render cancel after bar 17 + W + R (Studio); the same in the harness with random blocks, seeks, loops and tempo changes | bit-exact in the harness; residual ≤ −90 dBFS in Studio |
+| 5 | Blind test: 3 short pairs (the detector against random positions, and against a hand-placed edit) | the producer picks the detector as "punctuates the drop" in at least 2 of 3 |
+| 6a | `reset()` equals a fresh instance | bit-exact (determinism test) |
+| 6b | Bypass aligned and click-free | latency 0; crossfade under the click threshold |
+| 6c | CPU in the worst burst | to set when the DSP exists, in `cpuLimit` |
+| 6d | Treats shorten the time to full charge | at least 25 % shorter with a sidechain hit on every beat |
+
+A miss is recorded in §9. No threshold is loosened to pass.
+
+## 9. Open items
+
+- The probe in Studio (A–F) and the tape recordings: both outstanding. Until then, host
+  facts are *contract* or *assumed*, and §7's curves are pending.
+- The corpus is small, and its classes for two tracks are inferred. One track's labels
+  may be incomplete (one drop, no build). One no-drop track has a weak grid (58 % inliers).
+- No hand-made edits: the landing rule and vocabulary are assumed.
+- The corpus is full mixes. The plugin will often sit on a bus or a single track, where
+  "loudness jumps" mean something else. Not measured.
