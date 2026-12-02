@@ -654,3 +654,82 @@ trimmed so its output is as loud as its input:
 - **M, reported:** a steady sine exactly on a whisker mode peaks 7.7 dB over its
   input once matched (+41 dB unmatched). At echo 4 and the default Feedback, that is
   still 4 dB under the dry. Peaks are reported, not limited (no limiter was agreed).
+
+### The questions, answered
+
+| # | Answer | Evidence |
+| --- | --- | --- |
+| Q1 | **A, multi-tap**, with Restart on hit as an option (C's behaviour on A) | ABX results, D above |
+| Q2 | Longest time 2 s (0.05–2 s); synced times follow the tempo inside that clamp. 33.6 MiB of linear memory at 192 kHz (budget 48, cap 64). | `test.mjs`, memory |
+| Q3 | Nine stepped params, "Echo 1" … "Echo 9"; journeys are param sets | `plugin.json`, `test.mjs` (journeys) |
+| Q4 | A 50 ms equal-power crossfade between the old and the new time; a change during a crossfade waits for it to end | `proof.rs`: tempo 120 → 140, +0.4 dB transient excess |
+| Q5 | **As measured, mono-linked:** every life but Wobble and Ghost plays both channels alike; those two are stereo from a mono source. No ping-pong. | `proof.rs`: mono loss < 0.01 dB broadband and per band, default journey, full Rebirth |
+| Q6 | **Moot:** there is no loop. Each echo is a tap on the dry line, and nothing follows echo 9. | Architecture A, D above |
+| Q7 | An adaptive K-weighted match per tap and life, starting at a static trim | `proof.rs`: worst 1.2 LU (drums), 1.4 LU (voice), medians 0.7 |
+| Q8 | **Silence.** Nothing is fed back, so there is no tail to stop. | D above |
+| Q9 | No latency: the dry is never delayed. Lives with latency (Ghost 29.7 ms, Saturate 13 samples) are read that much earlier, so their echoes stay on the beat. | `test.mjs`: echoes within ±1 sample |
+| Q10 | `reset()` (transport stop) clears every tap and the line, and plays like a fresh instance; so stopping the song silences the echoes | `determinism.test.mjs` |
+| Q11 | Crush, the vocal tract and phonemes, materials, the hit detector and the chorus, every move null-tested bit-exact | the null table above |
+
+**Restart, as built.** A hit (the Whiskers detector, on the mono input) is dated to
+its start, `now − hit delay`, because the detector reports it a peak window late. A
+tap whose read point lies before the newest hit's start (by more than twice the duck
+time) plays clean: its life fades out over a 5 ms linear ramp and back in when the
+tap reads past the hit. So in a dense loop every echo stays clean (it nulls against
+all Clean), and a lone hit plays the whole journey, exactly as with Restart off.
+
+### Results against the thresholds
+
+Release builds, 48 kHz unless stated. **M** marks a miss or a gap.
+
+| Claim | Threshold | Measured | Where |
+| --- | --- | --- | --- |
+| Clicks, tempo change | < 3 dB excess | +0.4 dB | `proof.rs` |
+| Clicks, life change | < 3 dB excess | +0.0 and +0.3 dB | `proof.rs` |
+| Clicks, Feedback, Mix, Bypass jumps (end to end and back) | < 3 dB excess | Feedback +0.2, Mix +1.0, Bypass +0.4 dB (worst of each pair) | `proof.rs` |
+| Aliasing, Saturate | ≤ −55 / −55 / −50 dB at 2.5 / 5 / 10 kHz | −76.3 / −68.7 / −54.9 dB | `lives.rs` |
+| Aliasing, Crush | exempt, reported | **M, not measured** | – |
+| Formants, Vowel | F1, F2 within 5 %, F3 within 8 % | not re-measured: the tract moved bit-exact, and Nyan Vocalist's formant tests run in `make check` | null table |
+| Mode pitch, Whisker | 0.5 cent | likewise, from Whiskers | null table |
+| Thin's band | corners ±5 %, ≥ 12 dB down an octave beyond | 501 and 2495 Hz; −12.3 and −12.7 dB | `lives.rs` |
+| Loop gain, long feedback run, quantiser tail | – | moot: no loop | Q6 |
+| Per-echo loudness | ±1.5 LU, median ≤ 1 | drums: worst 1.2, median 0.7. Voice: worst 1.4, median 0.7. | `proof.rs` |
+| Mono loss | broadband < 3 dB, bands < 6 dB | < 0.01 dB, both | `proof.rs` |
+| DC | ≤ −80 dBFS | worst life −86 dBFS (Wobble), then Crush −91 | `lives.rs` |
+| Echo timing | n·T ± 1 sample | holds, free and synced | `test.mjs` |
+| Dry latency | 0 | 0 | `test.mjs` (Bypass) |
+| Bypass | bit-exact once faded | bit-exact | `test.mjs` |
+| Null after each move | bit-exact | bit-exact, every plugin and setting | null table |
+| Scalar reference | ≤ −80 dB (linear) | −145.3 dB, the core against an f64 multi-tap delay (all Clean). **M: no per-life f64 references.** | `proof.rs` |
+| Random automation | finite, ≤ +6 dBFS out for ≤ 0 dBFS in; 8 seeds × 60 s at 44.1–192 kHz | finite; worst peak +3.6 dBFS (48 kHz, random blocks, 60 s); 2 seeds × 20 s at 44.1, 48, 96, 192 kHz: worst +3.4 dBFS. **M: fewer seeds and shorter runs than registered.** | `proof.rs` |
+| Finite at extremes | always finite | every param at min and max, every life; silence, DC, impulses, loud noise | `test.mjs` |
+| Determinism | bit-exact across block sizes; reset ≡ fresh | holds | `test.mjs`, `determinism.test.mjs` |
+| CPU, total | ≤ 7 % at block 4096, ≤ 12 % at block 1 | worst 4.0–5.0 % (all Saturate) and 8.7–10.3 % (all Whisker) over two runs; defaults 3.0–3.6 % and 7.5–9.1 % | `test.mjs` (wasm in Node) |
+| CPU, per life | ≤ 0.6 % at block 4096 | from "all X" minus "all Clean", over nine taps: Saturate 0.44 %, Wobble 0.27 %, Vowel and Whisker 0.26 %, the rest ≤ 0.17 % | `test.mjs` |
+| CPU in silence | flat within 10 % at 10, 30 and 90 s into the tail | 30 s and 90 s: within 10 % on the defaults and on all Ghost, Whisker, Vowel, Wobble and Dark (worst +9.5 %, Whisker at 30 s; Ghost +3 % and +7 %). The 10 s window (4–10 s after the input) still holds sounding echoes, so it isn't silence (Ghost +18 %). Min of three 2 s windows, block 128, wasm. | scratch script, not in `make check` |
+| Memory | ≤ 48 MiB at 192 kHz | 33.6 MiB | `test.mjs` |
+| Init | ≤ 400 ms | 2.3 ms | `test.mjs` |
+| UI | no console errors; layout check `{ ok: true }` | no errors from the plugin; `{ ok: true }` at every extreme and Sync state | test host |
+
+**What the build changed on the way:**
+
+- **Saturate** is the cubic soft clip with ADAA at 2×, not tanh. Tanh with ADAA at 1×
+  aliased at −37 dB (5 kHz) and −19 dB (10 kHz). At 2× it passed, but nine echoes of
+  it in stereo cost 8.3 % at block 4096. The cubic passes at the same 24 dB of drive
+  for 5.0 % (lab: `saturate_aliasing.rs`, `saturate_cost.rs`). Its short halfband
+  pair is −1.6 dB at 20 kHz.
+- **The CPU test** warms up for 4 s before measuring. With 0.5 s, most taps still
+  read silence, which flattered every life and Saturate most (4.9 % against a steady
+  8.3 %).
+- Taps live on the heap, built one at a time: nine taps of nine lives overflowed the
+  64 KiB stack in `new`.
+
+**Misses, all in one place:**
+
+- The match can't fix a single isolated impulse (up to 8.6 LU off the curve), and a
+  sine held on a whisker's mode peaks 7.7 dB over its input (above).
+- Not measured: Crush's aliasing (exempt), per-life f64 references. CPU in
+  silence is measured by a script outside `make check`.
+- Random automation ran fewer seeds and shorter runs than registered.
+- One listener so far. The final check (three pairs, a journey against Plain
+  Delay, 6 s each, blind order) is with the listener.
