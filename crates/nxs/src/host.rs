@@ -39,6 +39,7 @@ enum Source<'a> {
     Values {
         params: &'a [f32],
         transport: Transport,
+        sidechain: Option<(&'a [f32], &'a [f32])>,
     },
 }
 
@@ -63,7 +64,29 @@ impl<'a> Host<'a> {
     /// A host for tests: `params[id]` is the plain value of param `id`.
     pub fn from_values(params: &'a [f32], transport: Transport) -> Self {
         Host {
-            source: Source::Values { params, transport },
+            source: Source::Values {
+                params,
+                transport,
+                sidechain: None,
+            },
+        }
+    }
+
+    /// The same test host with a sidechain connected: `sidechain(frames)` then returns
+    /// the first `frames` samples of `left` and `right`, as the host's region would
+    /// hold them for this block.
+    pub fn with_sidechain(self, left: &'a [f32], right: &'a [f32]) -> Self {
+        match self.source {
+            Source::Values {
+                params, transport, ..
+            } => Host {
+                source: Source::Values {
+                    params,
+                    transport,
+                    sidechain: Some((left, right)),
+                },
+            },
+            Source::Memory => self,
         }
     }
 
@@ -100,7 +123,8 @@ impl<'a> Host<'a> {
         }
     }
 
-    /// The sidechain input for this block, or `None` if nothing is connected.
+    /// The sidechain input for this block, or `None` if nothing is connected. In a test
+    /// host it is `None` unless [`Host::with_sidechain`] connected one.
     pub fn sidechain(&self, frames: usize) -> Option<(&[f32], &[f32])> {
         match &self.source {
             Source::Memory => {
@@ -118,7 +142,10 @@ impl<'a> Host<'a> {
                     ))
                 }
             }
-            Source::Values { .. } => None,
+            Source::Values { sidechain, .. } => sidechain.map(|(left, right)| {
+                let frames = frames.min(left.len()).min(right.len());
+                (&left[..frames], &right[..frames])
+            }),
         }
     }
 }
@@ -140,5 +167,31 @@ impl Audio<'_> {
     /// Samples in this block (1..=4096).
     pub fn frames(&self) -> usize {
         self.out_left.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STOPPED: Transport = Transport {
+        tempo_bpm: 120.0,
+        samples_per_quarter: 24000.0,
+        position_quarters: None,
+    };
+
+    #[test]
+    fn a_test_host_has_no_sidechain_unless_one_is_connected() {
+        let params = [0.0; 4];
+        assert!(Host::from_values(&params, STOPPED).sidechain(64).is_none());
+
+        let left = [0.25; 128];
+        let right = [-0.5; 128];
+        let host = Host::from_values(&params, STOPPED).with_sidechain(&left, &right);
+        let (l, r) = host.sidechain(64).expect("connected");
+        assert_eq!((l.len(), r.len()), (64, 64));
+        assert_eq!((l[0], r[63]), (0.25, -0.5));
+        // A block longer than the test signal gets what there is.
+        assert_eq!(host.sidechain(4096).unwrap().0.len(), 128);
     }
 }
