@@ -65,6 +65,7 @@ pub mod params {
     pub const FLANGER_DEPTH: u32 = 28;
     pub const CHORUS_RATE: u32 = 29;
     pub const CHORUS_DEPTH: u32 = 30;
+    pub const BURST_LENGTH: u32 = 31;
 }
 
 /// Memory's choices, bars.
@@ -175,6 +176,10 @@ fn controls(host: &Host) -> Controls {
         flanger_depth: host.param(params::FLANGER_DEPTH).clamp(0.0, 1.0),
         chorus_rate: host.param(params::CHORUS_RATE).clamp(0.1, 5.0),
         chorus_depth: host.param(params::CHORUS_DEPTH).clamp(0.0, 1.0),
+        length: match host.param(params::BURST_LENGTH).round().max(0.0) as usize {
+            0 => burst::Length::Auto,
+            i => burst::LENGTHS[(i - 1).min(burst::LENGTHS.len() - 1)],
+        },
     }
 }
 
@@ -197,7 +202,7 @@ fn on(x: f32) -> f32 {
 }
 
 impl Plugin for Schroedinger {
-    const NUM_PARAMS: i32 = params::CHORUS_DEPTH as i32 + 1;
+    const NUM_PARAMS: i32 = params::BURST_LENGTH as i32 + 1;
 
     fn new(sample_rate: f32, host: &Host) -> Self {
         Self {

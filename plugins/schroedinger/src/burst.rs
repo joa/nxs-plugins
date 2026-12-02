@@ -110,7 +110,29 @@ pub struct Controls {
     pub chorus_rate: f32,
     /// 0–1.
     pub chorus_depth: f32,
+    /// How long a burst lasts.
+    pub length: Length,
 }
+
+/// A burst's length: the cat's pick, a note length, or whole bars.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Length {
+    /// 1 bar (weight 3) or 2 bars (weight 1).
+    Auto,
+    /// Quarters; under a beat, the burst ends inside its first beat.
+    Notes(f64),
+    Bars(i64),
+}
+
+/// The Burst Length choices after Auto: 1/16, 1/8, 1/4, 1/2, 1 bar, 2 bars.
+pub const LENGTHS: [Length; 6] = [
+    Length::Notes(0.25),
+    Length::Notes(0.5),
+    Length::Notes(1.0),
+    Length::Notes(2.0),
+    Length::Bars(1),
+    Length::Bars(2),
+];
 
 impl Controls {
     /// The plugin's defaults.
@@ -130,6 +152,7 @@ impl Controls {
         flanger_depth: 1.0,
         chorus_rate: 0.8,
         chorus_depth: 0.75,
+        length: Length::Auto,
     };
 
     pub fn with(palette: Palette) -> Controls {
@@ -447,8 +470,14 @@ fn plan(
     let bpb = beats_per_bar as i64;
     let bar = beat.div_euclid(bpb);
     let phrase_left = 8 - bar.rem_euclid(8);
-    let bars = (if draw.pick(&[3, 1]) == 0 { 1 } else { 2 }).min(phrase_left);
-    let end = beat + bars * bpb;
+    // Drawn whatever the setting, so Auto's plans don't depend on it.
+    let auto_bars = if draw.pick(&[3, 1]) == 0 { 1 } else { 2 };
+    let end = match c.length {
+        Length::Auto => beat + auto_bars.min(phrase_left) * bpb,
+        Length::Bars(n) => beat + n.min(phrase_left) * bpb,
+        // A note length takes whole beats here; the engine ends one under a beat.
+        Length::Notes(q) => beat + (q.ceil() as i64).max(1),
+    };
     let mut turn = (draw.next() % turns.len() as u64) as usize;
     let mut from = beat;
     let mut count = 0;
@@ -607,6 +636,8 @@ pub struct Engine {
     changed: bool,
     /// The sample the running burst landed on.
     landed_at: u64,
+    /// Where a burst shorter than a beat ends (`u64::MAX`: at a beat line).
+    stop_at: u64,
 }
 
 impl Engine {
@@ -627,6 +658,7 @@ impl Engine {
             seam,
             changed: false,
             landed_at: 0,
+            stop_at: u64::MAX,
         }
     }
 
@@ -661,6 +693,10 @@ impl Engine {
         self.count = count;
         self.spq = spq;
         self.landed_at = now;
+        self.stop_at = match controls.length {
+            Length::Notes(q) if q < 1.0 => now + (q * spq).round().max(1.0) as u64,
+            _ => u64::MAX,
+        };
         self.start_segment(0, now);
     }
 
@@ -693,6 +729,7 @@ impl Engine {
 
     /// The song jumped: back to the input.
     pub fn cut(&mut self) {
+        self.stop_at = u64::MAX;
         if self.current.take().is_some() {
             self.switch(Voice::Live);
         }
@@ -778,6 +815,9 @@ impl Engine {
     #[inline]
     pub fn tick(&mut self, dry: [f32; 2], now: u64) -> [f32; 2] {
         self.capture.push(now, dry);
+        if now >= self.stop_at {
+            self.cut();
+        }
         if self.voice == Voice::Live && self.fade >= self.seam {
             return dry;
         }
@@ -917,8 +957,8 @@ impl Engine {
                         // The right channel's sweeps run a quarter turn ahead: width.
                         let r = if k == 0 { rate } else { rate * CHORUS_SPREAD };
                         let phase = r * s + 0.25 * c as f32 + 0.5 * k as f32;
-                        let d = centre
-                            + CHORUS_SWING * depth * (core::f32::consts::TAU * phase).sin();
+                        let d =
+                            centre + CHORUS_SWING * depth * (core::f32::consts::TAU * phase).sin();
                         wet += self
                             .sinc
                             .read(&self.capture, t as f64 - (d * self.rate) as f64)[c];
@@ -995,6 +1035,7 @@ impl Engine {
         self.equal_gain = false;
         self.fade = self.seam;
         self.changed = false;
+        self.stop_at = u64::MAX;
         let _ = self.rate;
     }
 }
@@ -1018,6 +1059,62 @@ mod tests {
             .iter()
             .map(|s| (s.kind, s.from, s.to, s.size))
             .collect()
+    }
+
+    #[test]
+    fn burst_length_sets_how_long_a_burst_plays() {
+        let with = |length| Controls {
+            length,
+            ..Controls::DEFAULT
+        };
+        for seed in 0..20 {
+            // Whole bars (4/4), and note lengths in whole beats, at least one.
+            for (length, beats) in [
+                (Length::Bars(1), 4),
+                (Length::Bars(2), 8),
+                (Length::Notes(2.0), 2),
+                (Length::Notes(1.0), 1),
+                (Length::Notes(0.25), 1),
+            ] {
+                let p = plan_with(seed, 0, &with(length));
+                assert_eq!(p.last().unwrap().to, beats, "{length:?}");
+            }
+            // Auto plans are the same as before the setting existed.
+            let kinds = |c: &Controls| {
+                plan_with(seed, 64, c)
+                    .iter()
+                    .map(|s| (s.kind, s.from, s.to, s.size))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(kinds(&with(Length::Auto)), kinds(&Controls::DEFAULT));
+        }
+        // A 1/16 burst returns to the input a sixteenth (and one seam) after landing.
+        let spq = 24_000.0;
+        let mut e = Engine::new(48_000.0);
+        let palette = Palette {
+            stutter: true,
+            ..Palette::NONE
+        };
+        let c = Controls {
+            length: Length::Notes(0.25),
+            uncertainty: 0.0,
+            ..Controls::with(palette)
+        };
+        e.land(0, 0, spq, 4, 0, &c);
+        let input = |t: u64| [((t as f32) * 0.01).sin(), 0.0];
+        let mut last_wet = 0;
+        for t in 0..spq as u64 {
+            let y = e.tick(input(t), t);
+            if y != input(t) {
+                last_wet = t;
+            }
+        }
+        let sixteenth = (0.25 * spq) as u64;
+        assert!(e.kind().is_none());
+        assert!(
+            last_wet >= sixteenth - 1 && last_wet < sixteenth + 200,
+            "{last_wet}"
+        );
     }
 
     #[test]
