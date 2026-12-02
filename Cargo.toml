@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 # Every folder in plugins/ is a plugin crate, so `make new NAME=...` needs no edit here.
-members = ["crates/*", "plugins/*"]
+members = ["crates/*", "plugins/*", "tools/nine-lives-lab"]
 
 [workspace.package]
 version = "0.1.0"
