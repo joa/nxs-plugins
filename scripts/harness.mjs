@@ -21,17 +21,26 @@
 // does (the block that crosses the end is cut there, so the jump lands on a block
 // boundary); `setTempo` and `seek` change it between blocks; `stop()` stops it and
 // calls reset(), as the host does.
+//
+// The sidechain is unconnected unless a render passes one (`render(frames, input,
+// inputRight, { left, right })`): then the host's region and flag are written each
+// block (contract §3). While it is unconnected the region holds NaN, so a plugin that
+// reads it without checking the flag faults here.
 
 import { appendFileSync, readFileSync } from "node:fs"
 import { gunzipSync } from "node:zlib"
 
 const PAGE = 65536
-// Host ranges [start, end) from the NXS memory map, minus the sidechain (not used here).
+// Host ranges [start, end) from the NXS memory map.
 const HOST_RANGES = [
   [65536, 65792], // params 0..63
   [66048, 66108], // transport + reserved
   [69632, 73472], // params 64..1023
+  [98304, 131076], // sidechain left, right and the connected flag
 ]
+const SIDECHAIN_LEFT = 98304
+const SIDECHAIN_RIGHT = 114688
+const SIDECHAIN_CONNECTED = 131072
 
 export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values = {}, state = undefined, blockSize = null } = {}) {
   const fmx = JSON.parse(readFileSync(path, "utf8"))
@@ -87,8 +96,23 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
   const transport = { playing: false, position: 0, loop: null }
   const samplesPerQuarter = () => (sampleRate * 60) / tempo
 
+  // The sidechain for the next block: [left, right] slices, or null for unconnected.
+  // Plugins whose memory doesn't cover the region never get one (contract §3).
+  let sidechainBlock = null
+  const coversSidechain = () => dsp.memory.buffer.byteLength >= 131076
+
   function writeHostMemory() {
     const view = new DataView(dsp.memory.buffer)
+    if (coversSidechain()) {
+      const mem = new Float32Array(dsp.memory.buffer)
+      view.setInt32(SIDECHAIN_CONNECTED, sidechainBlock ? 1 : 0, true)
+      if (sidechainBlock) {
+        mem.set(sidechainBlock[0], SIDECHAIN_LEFT / 4)
+        mem.set(sidechainBlock[1], SIDECHAIN_RIGHT / 4)
+      } else {
+        mem.fill(NaN, SIDECHAIN_LEFT / 4, SIDECHAIN_CONNECTED / 4)
+      }
+    }
     for (const p of params) {
       const address = p.id < 64 ? 65536 + 4 * p.id : 69632 + 4 * (p.id - 64)
       view.setFloat32(address, plainValues[p.id] ?? p.default, true)
@@ -98,14 +122,17 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
     view.setFloat64(66072, samplesPerQuarter(), true)
     view.setInt32(66104, transport.playing ? 1 : 0, true)
     // Remember every host byte so we can tell whether the plugin wrote any.
-    const bytes = new Uint8Array(dsp.memory.buffer)
-    for (const [start, end] of HOST_RANGES) snapshot.set(start, bytes.slice(start, end))
+    const bytes = Buffer.from(dsp.memory.buffer)
+    for (const [start, end] of HOST_RANGES) {
+      if (end <= bytes.length) snapshot.set(start, Buffer.from(bytes.subarray(start, end)))
+    }
   }
 
   function checkHostMemory(when) {
-    const bytes = new Uint8Array(dsp.memory.buffer)
+    const bytes = Buffer.from(dsp.memory.buffer)
     for (const [start, end] of HOST_RANGES) {
       const before = snapshot.get(start)
+      if (!before || before.equals(bytes.subarray(start, end))) continue
       for (let i = 0; i < end - start; i++) {
         if (bytes[start + i] !== before[i]) {
           throw new Error(`${when} wrote host memory at ${start + i} (NXS memory map)`)
@@ -204,9 +231,13 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
 
     /**
      * Renders `frames` samples in random block sizes: silence in, or `input` in both
-     * channels, or `input` left and `inputRight` right.
+     * channels, or `input` left and `inputRight` right. `sidechain` connects the
+     * sidechain for these frames: `{ left, right }` (right defaults to left), each at
+     * least `frames` long and aligned with the input.
      */
-    render(frames, input = null, inputRight = input) {
+    render(frames, input = null, inputRight = input, sidechain = null) {
+      const scLeft = sidechain?.left ?? null
+      const scRight = sidechain?.right ?? scLeft
       const left = new Float32Array(frames)
       const right = new Float32Array(frames)
       for (let pos = 0; pos < frames; ) {
@@ -216,6 +247,7 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
           // A host loop ends a block where the loop ends; the next starts at its start.
           n = Math.max(1, Math.min(n, Math.ceil((loop.end - transport.position) * samplesPerQuarter())))
         }
+        sidechainBlock = scLeft ? [scLeft.subarray(pos, pos + n), scRight.subarray(pos, pos + n)] : null
         writeHostMemory()
         const mem = new Float32Array(dsp.memory.buffer) // views go stale when memory grows
         if (input) {
