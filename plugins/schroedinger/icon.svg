@@ -1,51 +1,77 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260">
+  <!-- The lab's cat (ui.html), up close: one eye open, one asleep, in its box.
+       Ids carry "ic-" because the header inlines this beside the lab's own art. -->
   <defs>
-    <linearGradient id="sg-night" x1="0" y1="0" x2="0.3" y2="1">
-      <stop offset="0" stop-color="#14363c"/>
+    <linearGradient id="ic-night" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#17404a"/>
       <stop offset="1" stop-color="#05110f"/>
     </linearGradient>
-    <radialGradient id="sg-glow" cx="0.5" cy="0.36" r="0.55">
-      <stop offset="0" stop-color="#b8ff5c" stop-opacity="0.32"/>
-      <stop offset="0.55" stop-color="#b8ff5c" stop-opacity="0.07"/>
+    <radialGradient id="ic-glow" cx="0.5" cy="0.4" r="0.55">
+      <stop offset="0" stop-color="#b8ff5c" stop-opacity="0.34"/>
+      <stop offset="0.6" stop-color="#b8ff5c" stop-opacity="0.06"/>
       <stop offset="1" stop-color="#b8ff5c" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="sg-front" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#e6ad66"/>
-      <stop offset="1" stop-color="#a9712f"/>
-    </linearGradient>
-    <linearGradient id="sg-flap" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#c98a45"/>
-      <stop offset="1" stop-color="#93602a"/>
-    </linearGradient>
-    <radialGradient id="sg-eye" cx="0.5" cy="0.45" r="0.6">
-      <stop offset="0" stop-color="#f4ffd6"/>
-      <stop offset="0.55" stop-color="#b8ff5c"/>
-      <stop offset="1" stop-color="#5fbf2a"/>
+    <radialGradient id="ic-fur" cx="0.38" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#3a4b53"/>
+      <stop offset="0.45" stop-color="#172126"/>
+      <stop offset="1" stop-color="#070b0d"/>
     </radialGradient>
+    <linearGradient id="ic-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0.5" stop-color="#7fe8d0" stop-opacity="0"/>
+      <stop offset="1" stop-color="#7fe8d0" stop-opacity="0.6"/>
+    </linearGradient>
+    <radialGradient id="ic-iris" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#f4ffd0"/>
+      <stop offset="0.35" stop-color="#c6ff6e"/>
+      <stop offset="1" stop-color="#4e8f1c"/>
+    </radialGradient>
+    <linearGradient id="ic-front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e2ac68"/>
+      <stop offset="1" stop-color="#a86e34"/>
+    </linearGradient>
+    <linearGradient id="ic-flap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f0c486"/>
+      <stop offset="1" stop-color="#c98d4c"/>
+    </linearGradient>
+    <linearGradient id="ic-flap-back" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c58a4a"/>
+      <stop offset="1" stop-color="#8e5c2c"/>
+    </linearGradient>
+    <clipPath id="ic-eye"><ellipse cx="92" cy="86" rx="9" ry="10"/></clipPath>
   </defs>
-  <rect width="260" height="260" fill="url(#sg-night)"/>
-  <rect width="260" height="260" fill="url(#sg-glow)"/>
-  <!-- The box's dark inside, behind the cat. -->
-  <path d="M22 150 L46 132 L214 132 L238 150 Z" fill="#2b1a0c"/>
-  <!-- The cat: a round head, tall ears; its chin hides behind the box. -->
-  <path d="M52 156 Q44 112 58 88 L50 24 L104 62 Q130 54 156 62 L210 24 L202 88 Q216 112 208 156 Z" fill="#10161a"/>
-  <path d="M62 36 L98 64 L70 78 Z M198 36 L162 64 L190 78 Z" fill="#3a2f3a"/>
-  <!-- One eye open, glowing; the other closed, asleep: alive and asleep at once. -->
-  <ellipse cx="96" cy="108" rx="20" ry="23" fill="url(#sg-eye)"/>
-  <ellipse cx="96" cy="108" rx="5.5" ry="18" fill="#0a1a08"/>
-  <ellipse cx="90" cy="99" rx="4" ry="5" fill="#ffffff" fill-opacity="0.85"/>
-  <path d="M146 110 Q164 124 182 110" fill="none" stroke="#b8ff5c" stroke-width="7" stroke-linecap="round"/>
-  <path d="M122 132 L138 132 L130 141 Z" fill="#ff8fb0"/>
-  <!-- Paws over the edge. -->
-  <rect x="66" y="140" width="40" height="30" rx="15" fill="#10161a"/>
-  <rect x="154" y="140" width="40" height="30" rx="15" fill="#10161a"/>
-  <!-- Flaps, opened out past the edges. -->
-  <path d="M22 150 L-8 112 L54 98 L70 150 Z" fill="url(#sg-flap)"/>
-  <path d="M238 150 L268 112 L206 98 L190 150 Z" fill="url(#sg-flap)"/>
-  <!-- The front, edge to edge. -->
-  <path d="M0 156 L260 156 L260 260 L0 260 Z" fill="url(#sg-front)"/>
-  <path d="M0 156 L260 156" stroke="#7a4c1e" stroke-width="5"/>
-  <rect x="112" y="156" width="36" height="104" fill="#e9c07f" fill-opacity="0.55"/>
-  <!-- A charge mark on the side. -->
-  <path d="M70 186 L52 222 L68 222 L60 248 L86 206 L70 206 L80 186 Z" fill="#b8ff5c" stroke="#3d5a17" stroke-width="3" stroke-linejoin="round"/>
+  <rect width="260" height="260" fill="url(#ic-night)"/>
+  <rect width="260" height="260" fill="url(#ic-glow)"/>
+
+  <!-- The back flap, standing, and the box's dark inside, behind the cat. -->
+  <path d="M0 152 L260 152 L260 128 L0 120 Z" fill="url(#ic-flap-back)"/>
+  <path d="M0 120 L260 128" stroke="#f2cf98" stroke-opacity="0.5" stroke-width="2"/>
+  <path d="M0 152 L260 152 L260 170 L0 170 Z" fill="#24160a"/>
+
+  <!-- The head (the lab's, at twice its size): cheeks wider than the crown. -->
+  <g transform="translate(130 18) scale(2) translate(-105 -37)">
+    <path d="M70 112 C62 98 64 80 72 70 L70 42 C70 38 74 37 77 39 L95 55 C101 53 109 53 115 55 L133 39 C136 37 140 38 140 42 L138 70 C146 80 148 98 140 112 C130 124 80 124 70 112 Z" fill="url(#ic-fur)" stroke="url(#ic-rim)" stroke-width="1.6"/>
+    <path d="M76 46 L90 58 L78 66 Z M134 46 L120 58 L132 66 Z" fill="#4a2a38"/>
+    <path d="M98 60 l2 9 M105 58 v11 M112 60 l-2 9" stroke="#33444b" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Awake: a lit eye with a slit pupil. -->
+    <g clip-path="url(#ic-eye)">
+      <ellipse cx="92" cy="86" rx="9" ry="10" fill="url(#ic-iris)"/>
+      <ellipse cx="92" cy="87" rx="2.8" ry="8" fill="#05080a"/>
+      <circle cx="95" cy="82" r="2.3" fill="#fff" fill-opacity="0.9"/>
+    </g>
+    <!-- Asleep: the other eye shut. -->
+    <path d="M109 87 Q118 94 127 86" fill="none" stroke="#a6ef5e" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M101.5 101 L108.5 101 L105 105 Z" fill="#d98aa4"/>
+  </g>
+
+  <!-- Paws over the front edge. -->
+  <path d="M64 168 C64 148 104 148 104 168 L104 178 L64 178 Z" fill="url(#ic-fur)"/>
+  <path d="M156 168 C156 148 196 148 196 168 L196 178 L156 178 Z" fill="url(#ic-fur)"/>
+  <path d="M77 160 v8 M91 160 v8 M169 160 v8 M183 160 v8" stroke="#4a5c63" stroke-width="2.6" stroke-linecap="round"/>
+
+  <!-- The front, edge to edge, with its fold, tape and the charge mark. -->
+  <path d="M0 170 L260 170 L260 260 L0 260 Z" fill="url(#ic-front)"/>
+  <path d="M0 170 L260 170 L260 190 L0 190 Z" fill="url(#ic-flap)"/>
+  <path d="M0 190 L260 190" stroke="#8a5a2a" stroke-opacity="0.6" stroke-width="3"/>
+  <path d="M112 170 L148 170 L148 260 L112 260 Z" fill="#f7dca8" fill-opacity="0.5"/>
+  <path d="M72 200 L52 234 L68 234 L60 256 L90 218 L74 218 L84 200 Z" fill="#b8ff5c" stroke="#3d5a17" stroke-width="3" stroke-linejoin="round"/>
 </svg>

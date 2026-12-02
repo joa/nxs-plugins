@@ -14,7 +14,7 @@
     {"id": 8, "name": "Sprint", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
     {"id": 9, "name": "Mix", "min": 0, "max": 1, "default": 1, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
     {"id": 10, "name": "Output", "min": -24, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB"},
-    {"id": 11, "name": "Preset", "min": 0, "max": 8, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "choices": ["Schrödinger", "Nervous Cat", "Old Cat", "Tape Cat", "Stutter Cat", "Sprinter", "Crushed Cat", "Gate Cat", "Wobbly Cat"]},
+    {"id": 11, "name": "Preset", "min": 0, "max": 10, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "choices": ["Schrödinger", "Nervous Cat", "Old Cat", "Tape Cat", "Stutter Cat", "Sprinter", "Crushed Cat", "Gate Cat", "Wobbly Cat", "Clockwork Cat", "Wild Cat"]},
     {"id": 12, "name": "Bypass", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
     {"id": 13, "name": "Crush", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
     {"id": 14, "name": "Flanger", "min": 0, "max": 1, "default": 1, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
@@ -33,7 +33,8 @@
     {"id": 27, "name": "Flanger Rate", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1 beat", "2 beats", "1 bar"]},
     {"id": 28, "name": "Flanger Depth", "min": 0, "max": 1, "default": 1, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
     {"id": 29, "name": "Chorus Rate", "min": 0.1, "max": 5, "default": 0.8, "step": 0.01, "curve": "exponential", "unit": "hz", "label": "Hz"},
-    {"id": 30, "name": "Chorus Depth", "min": 0, "max": 1, "default": 0.75, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"}
+    {"id": 30, "name": "Chorus Depth", "min": 0, "max": 1, "default": 0.75, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 31, "name": "Burst Length", "min": 0, "max": 6, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars"]}
   ],
   "presets": [
     {"name": "Schrödinger", "about": "The cat as measured: wakes on a real drop, naps between. Every kind of burst.", "values": {}},
@@ -42,8 +43,10 @@
     {"name": "Tape Cat", "about": "Every burst is a tape stop or a spin-up.", "values": {"Stutter": 0, "Tape": 1, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 0}},
     {"name": "Stutter Cat", "about": "Every burst is a stutter.", "values": {"Stutter": 1, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 0}},
     {"name": "Sprinter", "about": "Every burst runs across the stereo field.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 1, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 0}},
-    {"name": "Crushed Cat", "about": "Bitcrushed bursts, and a crushed flanger when both line up.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 0, "Crush": 1, "Flanger": 1, "Chorus": 0, "Gate": 0}},
-    {"name": "Gate Cat", "about": "A chopped trance gate, now and then a stutter.", "values": {"Stutter": 1, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 1}},
-    {"name": "Wobbly Cat", "about": "Flanger and chorus sweeps: movement without chopping.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 1, "Chorus": 1, "Gate": 0}}
+    {"name": "Crushed Cat", "about": "Hard, lo-fi bitcrushed bursts, and a crushed flanger when both line up.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 0, "Crush": 1, "Flanger": 1, "Chorus": 0, "Gate": 0, "Crush Bits": 4, "Crush Downsample": 10}},
+    {"name": "Gate Cat", "about": "A chopped 1/16 trance gate, now and then a stutter.", "values": {"Stutter": 1, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 1, "Gate Rate": 2, "Gate Density": 0.7, "Uncertainty": 0.3}},
+    {"name": "Wobbly Cat", "about": "Flanger and chorus sweeps: movement without chopping.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 1, "Chorus": 1, "Gate": 0}},
+    {"name": "Clockwork Cat", "about": "No uncertainty: a new effect on every beat, in turn, exactly as set in the tabs.", "values": {"Uncertainty": 0}},
+    {"name": "Wild Cat", "about": "Full uncertainty: any effect, any length, settings strayed far from the tabs.", "values": {"Uncertainty": 1}}
   ]
 }
