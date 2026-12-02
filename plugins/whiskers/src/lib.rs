@@ -28,7 +28,8 @@
 //! - **Latency**: none for the dry. A pluck lands 1 ms after its hit is detected,
 //!   to catch the hit's peak.
 
-pub mod excite;
+/// Hit detection, shared with Nine Lives (it lives in `nxs-dsp`).
+pub use nxs_dsp::excite;
 /// The materials, shared with Nine Lives (they live in `nxs-dsp`).
 pub use nxs_dsp::materials;
 pub mod pitch;

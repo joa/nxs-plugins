@@ -18,6 +18,7 @@ pub mod crossover;
 pub mod crush;
 pub mod delay;
 pub mod env;
+pub mod excite;
 pub mod fdn;
 pub mod fft;
 pub mod glottal;
