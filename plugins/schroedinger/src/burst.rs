@@ -913,11 +913,11 @@ impl Engine {
                 let mut y = [0.0; 2];
                 for (c, out) in y.iter_mut().enumerate() {
                     let mut wet = 0.0;
-                    for k in 0..2 {
+                    for (k, centre) in CHORUS_DELAYS.iter().enumerate() {
                         // The right channel's sweeps run a quarter turn ahead: width.
                         let r = if k == 0 { rate } else { rate * CHORUS_SPREAD };
                         let phase = r * s + 0.25 * c as f32 + 0.5 * k as f32;
-                        let d = CHORUS_DELAYS[k]
+                        let d = centre
                             + CHORUS_SWING * depth * (core::f32::consts::TAU * phase).sin();
                         wet += self
                             .sinc
