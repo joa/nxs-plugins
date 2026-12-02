@@ -1,0 +1,18 @@
+[package]
+name = "nxs-nine-lives"
+description = "Nine Lives"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# rlib too, so the native tests in tests/ can drive the engine directly.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true
