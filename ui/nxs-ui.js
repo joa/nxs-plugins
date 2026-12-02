@@ -576,15 +576,20 @@
     face.addEventListener("click", () => {
       if (!grid.hidden) return close()
       grid.hidden = false
-      // Centred under the face, then nudged back inside the page if it would spill.
+      // Centred under the face, then nudged back inside the page if it would spill;
+      // above the face when there is no room below (a menu near the page's foot).
       grid.style.marginLeft = "0px"
-      const box = grid.getBoundingClientRect()
+      grid.classList.remove("is-above")
       const margin = 8
-      const shift = Math.min(0, document.documentElement.clientWidth - margin - box.right) + Math.max(0, margin - box.left)
+      const page = document.documentElement
+      if (grid.getBoundingClientRect().bottom > page.clientHeight - margin) grid.classList.add("is-above")
+      const box = grid.getBoundingClientRect()
+      const shift = Math.min(0, page.clientWidth - margin - box.right) + Math.max(0, margin - box.left)
       grid.style.marginLeft = `${shift}px`
       face.setAttribute("aria-expanded", "true")
       document.addEventListener("pointerdown", outside, true)
-      items[current()]?.focus()
+      // preventScroll: focusing must never scroll the page under the overlay.
+      items[current()]?.focus({ preventScroll: true })
     })
     element.addEventListener("keydown", (event) => {
       if (event.key === "Escape") close()
