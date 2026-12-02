@@ -107,7 +107,7 @@ fn drums() -> Vec<f32> {
             let step = (i / sixteenth) % 16;
             let t = (i % sixteenth) as f32 / RATE;
             let noise = 2.0 * rand.next() - 1.0;
-            let kick = if step % 4 == 0 {
+            let kick = if step.is_multiple_of(4) {
                 0.6 * (core::f32::consts::TAU * (45.0 * t + 40.0 * (1.0 - (-t * 30.0).exp()))).sin()
                     * (-t * 12.0).exp()
             } else {

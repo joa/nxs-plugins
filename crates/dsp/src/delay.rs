@@ -47,6 +47,14 @@ impl DelayLine {
         ((c3 * t + c2) * t + c1) * t + x1
     }
 
+    /// The sample exactly `delay` samples before the newest one (0 ≤ delay ≤ max):
+    /// [`read`](Self::read) at a whole number of samples, without the interpolation.
+    #[inline]
+    pub fn at(&self, delay: usize) -> f32 {
+        let delay = delay.min(self.mask - 1);
+        self.buffer[(self.write + self.mask - delay) & self.mask]
+    }
+
     pub fn reset(&mut self) {
         self.buffer.fill(0.0);
     }
@@ -66,5 +74,10 @@ mod tests {
         assert_eq!(d.read(1.0), 98.0);
         assert_eq!(d.read(10.0), 89.0);
         assert!((d.read(10.5) - 88.5).abs() < 1e-4, "{}", d.read(10.5));
+        // Whole delays without interpolation agree with the interpolated read.
+        assert_eq!(d.at(0), 99.0);
+        for delay in 1..60 {
+            assert_eq!(d.at(delay), d.read(delay as f32));
+        }
     }
 }
