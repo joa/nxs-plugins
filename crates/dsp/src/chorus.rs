@@ -30,9 +30,9 @@
 //! longest delay, whose clock is 256/(2·5.35 ms) = 23.9 kHz. Wet sits 4.4 dB under
 //! dry (also our choice; see [`WET_RATIO`]).
 
-use nxs_dsp::Smoothed;
-use nxs_dsp::delay::DelayLine;
-use nxs_dsp::svf::{Svf, SvfCoefficients};
+use crate::Smoothed;
+use crate::delay::DelayLine;
+use crate::svf::{Svf, SvfCoefficients};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {

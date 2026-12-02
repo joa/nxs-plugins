@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the target table (data/targets.csv) from published measurements of many
+// Builds the target table (crates/dsp/data/vocal/targets.csv) from published measurements of many
 // speakers and singers.
 //
 //   node plugins/nyan-vocalist/research/build-targets.mjs
@@ -41,7 +41,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const here = dirname(fileURLToPath(import.meta.url))
-const out = join(here, "..", "data", "targets.csv")
+const out = join(here, "..", "..", "..", "crates", "dsp", "data", "vocal", "targets.csv")
 
 const C3 = 130.81, C4 = 261.63, C5 = 523.25
 

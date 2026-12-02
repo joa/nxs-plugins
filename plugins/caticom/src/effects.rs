@@ -171,37 +171,9 @@ impl Drive {
 }
 
 /// Bitcrush and sample-and-hold downsampling (departure): deliberate quantisation and
-/// aliasing, after the band-limited chain. 16 bits and 1× are off.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Crush {
-    held: [f32; 2],
-    count: u32,
-}
-
-impl Crush {
-    #[inline]
-    pub fn tick(&mut self, x: [f32; 2], bits: u32, factor: u32) -> [f32; 2] {
-        let quantised = if bits >= 16 {
-            x
-        } else {
-            let levels = (1u32 << (bits.max(2) - 1)) as f32;
-            x.map(|v| (v * levels).round() / levels)
-        };
-        if factor <= 1 {
-            self.count = 0;
-            return quantised;
-        }
-        if self.count == 0 {
-            self.held = quantised;
-        }
-        self.count = (self.count + 1) % factor;
-        self.held
-    }
-
-    pub fn reset(&mut self) {
-        *self = Self::default();
-    }
-}
+/// aliasing, after the band-limited chain. 16 bits and 1× are off. Shared with Nine
+/// Lives, so it lives in `nxs-dsp`.
+pub use nxs_dsp::crush::Crush;
 
 /// Width (departure): mid/side, the side scaled, and high-passed first so the low end
 /// stays mono. The high-pass is fourth order (two Butterworth sections): at half the
@@ -297,16 +269,6 @@ mod tests {
             let y = d.tick(0, 4.0 * (i as f32 * 0.01).sin(), g, b, w);
             assert!(y.is_finite() && y.abs() < 4.0);
         }
-    }
-
-    #[test]
-    fn crush_quantises_and_holds() {
-        let mut c = Crush::default();
-        assert_eq!(c.tick([0.3, -0.3], 2, 1), [0.5, -0.5]);
-        assert_eq!(c.tick([0.3, 0.1], 16, 1), [0.3, 0.1]);
-        let mut c = Crush::default();
-        let held: Vec<f32> = (0..6).map(|i| c.tick([i as f32, 0.0], 16, 3)[0]).collect();
-        assert_eq!(held, [0.0, 0.0, 0.0, 3.0, 3.0, 3.0]);
     }
 
     #[test]

@@ -13,7 +13,7 @@
 //! which enters near the teeth rather than at the glottis, needs its own gains, so it
 //! goes in parallel.
 //!
-//! Every filter is a TPT state-variable filter (see [`nxs_dsp::svf`]), which stays
+//! Every filter is a TPT state-variable filter (see [`crate::svf`]), which stays
 //! stable when its coefficients change on every sample. Coefficients are computed every
 //! [`CONTROL_BLOCK`] samples and ramped linearly in between, so formants glide smoothly
 //! however fast the targets move.
@@ -33,8 +33,8 @@
 //! The voice comes out 5 samples (0.1 ms) late, which nobody can hear, and the tract
 //! costs two vector filter steps per sample instead of eight scalar ones.
 
-use nxs_dsp::SvfCoefficients;
-use nxs_dsp::simd::F4;
+use crate::SvfCoefficients;
+use crate::simd::F4;
 
 /// Samples between coefficient updates (0.33 ms at 48 kHz).
 pub const CONTROL_BLOCK: usize = 16;
@@ -165,7 +165,7 @@ pub fn predicted_power(
 /// power. A voice keeps one per target, so a tenseness change only needs a dot product.
 #[derive(Clone, Copy, Debug)]
 pub struct PowerResponse {
-    gains: [f32; nxs_dsp::glottal::HARMONICS],
+    gains: [f32; crate::glottal::HARMONICS],
     count: usize,
     voicing: f32,
     noise: f32,
@@ -174,7 +174,7 @@ pub struct PowerResponse {
 impl PowerResponse {
     pub fn new(s: &TractSetting, f0: f32, sample_rate: f32) -> Self {
         let top = (0.45 * sample_rate).min(5000.0);
-        let mut gains = [0.0; nxs_dsp::glottal::HARMONICS];
+        let mut gains = [0.0; crate::glottal::HARMONICS];
         let mut count = 0;
         for (k, gain) in gains.iter_mut().enumerate() {
             let f = (k + 1) as f32 * f0;
@@ -221,7 +221,7 @@ pub fn response_power(s: &TractSetting, hz: f32, sample_rate: f32) -> f32 {
         let g2 = c.g * c.g;
         g2 * g2 / ((g2 - omega2) * (g2 - omega2) + c.k * c.k * g2 * omega2)
     };
-    let omega = nxs_dsp::svf::fast_tan(core::f32::consts::PI * hz / sample_rate);
+    let omega = crate::svf::fast_tan(core::f32::consts::PI * hz / sample_rate);
     let omega2 = omega * omega;
     let pole = SvfCoefficients::resonance(s.nasal_pole.0, s.nasal_pole.1, sample_rate);
     let zero = SvfCoefficients::resonance(s.nasal_zero.0, s.nasal_zero.1, sample_rate);
@@ -515,7 +515,7 @@ mod tests {
 
     #[test]
     fn matches_a_plain_scalar_cascade() {
-        use nxs_dsp::{Svf, SvfCoefficients};
+        use crate::{Svf, SvfCoefficients};
         let s = oral();
         let impulse = |i: usize| if i == 0 { 1.0 } else { 0.0 };
         let simd = run(&s, impulse, 2000);

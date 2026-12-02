@@ -11,16 +11,18 @@
 //! ```
 //!
 //! Modules:
-//! - [`phonemes`]: the phoneme set and the target table (`data/targets.csv`).
+//! - [`phonemes`]: the phoneme set and the target table (`crates/dsp/data/vocal/targets.csv`).
 //! - [`source`]: glottal pulses (band-limited LF wavetables), perturbations, breath.
 //! - [`tract`]: the filters.
 //! - [`voice`]: one voice's articulation timeline, glide and envelope.
 //! - [`phrase`]: the phrase in custom state.
 
-pub mod phonemes;
+/// The phoneme table, shared with Nine Lives (it lives in `nxs-dsp`).
+pub use nxs_dsp::vocal::phonemes;
 pub mod phrase;
 pub mod source;
-pub mod tract;
+/// The vocal tract, shared with Nine Lives (it lives in `nxs-dsp`).
+pub use nxs_dsp::vocal::tract;
 pub mod voice;
 
 use nxs::{
@@ -194,7 +196,7 @@ impl Plugin for NyanVocalist {
         }
         let tables = GlottalTables::new(sample_rate);
         let mut targets = Targets::builtin();
-        targets.calibrate(&tables, sample_rate);
+        targets.calibrate(&tables, sample_rate, voice::LOUDNESS_REFERENCE);
         Self {
             sample_rate,
             tables,

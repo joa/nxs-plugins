@@ -584,3 +584,31 @@ Still to agree before building:
 **Agreed (2026-12-02):** the build plan as proposed. After echo 9 comes silence;
 time changes use a 50 ms equal-power crossfade; Rebirth (0–100 %, default about
 60 %) blends each echo's clean copy with its life; Restart on hit is off by default.
+
+## Build
+
+### What moved into `crates/dsp` (Q11)
+
+| Code | From | To |
+| --- | --- | --- |
+| Crush (bitcrush and hold) | `plugins/caticom/src/effects.rs` | `nxs_dsp::crush` |
+| Vocal tract | `plugins/nyan-vocalist/src/tract.rs` | `nxs_dsp::vocal::tract` |
+| Phoneme table and its data | `plugins/nyan-vocalist/src/phonemes.rs`, `data/` | `nxs_dsp::vocal::phonemes`, `crates/dsp/data/vocal/` |
+| Materials | `plugins/whiskers/src/materials.rs` | `nxs_dsp::materials` |
+| BBD chorus | `plugins/sedere-di-gatto/src/chorus.rs` | `nxs_dsp::chorus` |
+
+- Every plugin re-exports what it lost under the old path, so its own code is
+  unchanged.
+- The one change in behaviour's reach: `Targets::calibrate` now takes the loudness
+  reference as an argument (Nyan Vocalist passes its own `LOUDNESS_REFERENCE`).
+
+**Null test.** `tools/nine-lives-lab/null.mjs` renders the packed plugins from before
+the move (a copy of `dist/` taken first) and after it, through one script per plugin
+that turns the moved code on. Threshold: bit-exact.
+
+| Plugin | Settings | Result |
+| --- | --- | --- |
+| Caticom | Crush 3, 4, 8, 12 bits × Downsample 1, 3, 16 (2 bits silences the test notes, so it proves nothing) | 12/12 bit-exact |
+| Nyan Vocalist | every phoneme, 0–10 | 11/11 bit-exact |
+| Whiskers | every material | 4/4 bit-exact |
+| Sedere di Gatto | Chorus I, II, I+II | 3/3 bit-exact |

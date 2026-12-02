@@ -1,6 +1,6 @@
 //! The phonemes Nyan Vocalist sings, and the vocal-tract target for each.
 //!
-//! Every acoustic number lives in `data/targets.csv`, with its source. The DSP and the
+//! Every acoustic number lives in `data/vocal/targets.csv`, with its source. The DSP and the
 //! tests read the same file, so a change to the table changes both at once (see
 //! `data/README.md`). This module only says *how* targets are used:
 //!
@@ -17,7 +17,7 @@
 //! a soprano opens the jaw so F1 stays just above f0 instead of falling below it
 //! (Sundberg 1975; Joliveau, Smith & Wolfe 2004).
 
-use crate::tract::{BAND, BANDS, FORMANTS, LogSetting, NASAL, TractSetting};
+use super::tract::{BAND, BANDS, FORMANTS, LogSetting, NASAL, TractSetting};
 
 /// The phonemes, in the order of the Phoneme param's choices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,7 +140,7 @@ impl Phoneme {
     }
 }
 
-/// Rows of `data/targets.csv`.
+/// Rows of `data/vocal/targets.csv`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Row {
@@ -228,8 +228,8 @@ pub struct Targets {
 impl Targets {
     /// The table shipped with the plugin.
     pub fn builtin() -> Self {
-        Self::parse(include_str!("../data/targets.csv"))
-            .expect("data/targets.csv is valid (tested)")
+        Self::parse(include_str!("../../data/vocal/targets.csv"))
+            .expect("data/vocal/targets.csv is valid (tested)")
     }
 
     /// Parses the CSV. Lines starting with `#` are comments. Columns:
@@ -309,11 +309,17 @@ impl Targets {
         })
     }
 
-    /// Computes the loudness reference for this sample rate and these source tables.
-    pub fn calibrate(&mut self, tables: &nxs_dsp::GlottalTables, sample_rate: f32) {
-        let (phoneme, f0, rd) = crate::voice::LOUDNESS_REFERENCE;
+    /// Computes the loudness reference for this sample rate and these source tables:
+    /// the power of `reference` = (phoneme, f0, Rd) sung through its tract.
+    pub fn calibrate(
+        &mut self,
+        tables: &crate::GlottalTables,
+        sample_rate: f32,
+        reference: (Phoneme, f32, f32),
+    ) {
+        let (phoneme, f0, rd) = reference;
         let setting = self.setting(phoneme.rows().0, f0, 1.0);
-        self.reference_power = crate::tract::predicted_power(&setting, f0, sample_rate, |k| {
+        self.reference_power = super::tract::predicted_power(&setting, f0, sample_rate, |k| {
             tables.harmonic_power(rd, k)
         });
     }

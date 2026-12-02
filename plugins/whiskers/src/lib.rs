@@ -29,7 +29,8 @@
 //!   to catch the hit's peak.
 
 pub mod excite;
-pub mod materials;
+/// The materials, shared with Nine Lives (they live in `nxs-dsp`).
+pub use nxs_dsp::materials;
 pub mod pitch;
 
 use nxs::{Audio, Host, Instrument, Plugin, SharedBuffer};

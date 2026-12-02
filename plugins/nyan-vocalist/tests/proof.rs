@@ -10,7 +10,7 @@
 //! | never NaN or infinity                   | any block size 1–4096, 44.1/48/96 kHz, any params |
 //! | CPU                                     | asserted on the packed wasm in `test.mjs`; printed here |
 //!
-//! The targets are the published values in `data/targets.csv`; the tests read the file,
+//! The targets are the published values in `crates/dsp/data/vocal/targets.csv`; the tests read the file,
 //! so they follow any change to it.
 
 mod common;
