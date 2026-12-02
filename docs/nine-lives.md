@@ -532,3 +532,21 @@ band against its neighbours, −90 dBFS floor). Threshold: 3 dB.
   the pitch, by +4 semitones over 50 ms.
 - Every crossfade passes. The renders for listening are in the out directory; the
   choice between 20 and 50 ms waits for the user's ears.
+
+### ABX results
+
+Scored against the key file, whose SHA-256 was checked against the committed hash
+before scoring. Heard means ≥ 12/16 (one-sided binomial, p ≤ 0.038).
+
+| Pair | Signal | Correct | p | Heard? | Preference |
+| --- | --- | --- | --- | --- | --- |
+| 1 | A–B, drum loop | 16/16 | < 0.0001 | yes | A (multi-tap) |
+| 2 | A–B, vocal | 7/16 | 0.77 | no | none |
+| 3 | B–C, drum loop | 16/16 | < 0.0001 | yes | C (one loop) |
+| 4 | B–C, vocal | 12/16 | 0.038 | yes, at the threshold | C (one loop) |
+| 5 | B–C, burst | 13/16 | 0.011 | **suspect** | not given |
+
+- **Pair 5 is suspect.** The answers alternate a, b, a, b… for all 16 trials, no
+  preference was given, and the score comes from that pattern meeting the key. It is
+  not counted until it is re-run.
+- **One listener, no second producer yet.**
