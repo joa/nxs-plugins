@@ -278,7 +278,7 @@ only wraps the code; its one choice per life is the settings.
 | Life (code) | Grid | Peak \|H\| over the grid | Pink −20 dBFS: loudness change | DC | Latency | CPU (native, % RT) | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Clean | – | 0.0 dB | 0.0 LU | – | 0 | 0 | – |
-| Crush, Caticom `effects::Crush` | 2/4/8/12 bits × hold 1/4/16 | +3.0 dB (the hold's sinc images) | −20 to +0.6 LU | none | 0 | 0.02 % | **Quiet input vanishes:** at ≤ 4 bits a −30 dBFS sweep comes out as digital silence, and at 2 bits pink loses 18 LU. Mid-tread rounding to a fixed grid. |
+| Crush, Caticom `effects::Crush` | 2/4/8/12 bits × hold 1/4/16 | +3.0 dB, indicative only: a quantiser and a hold are time-varying, so the sweep's deconvolution doesn't strictly apply. The peaks sit just under half the hold rate, where an alias lands on the fundamental. | −20 to +0.6 LU | none | 0 | 0.02 % | **Quiet input vanishes:** at ≤ 4 bits a −30 dBFS sweep comes out as digital silence, and at 2 bits pink loses 18 LU. Mid-tread rounding to a fixed grid. |
 | Crush, Cat-a-pult (the whole plugin, every band Crush) | drive 0–48 dB | +4.6 dB | −0.1 to −0.9 LU (level-matched) | ≤ −125 dBFS | 28–37 samples | **2.7–2.9 %** | Its Crush only exists inside a band (emphasis, 2×/4×, crossovers). Nine of them cost about 25 % native. |
 | Vowel, Nyan `tract::Tract` (C3 table) | AA, EH, EE, OH, OO | **+31.8 dB** (AA at 731 Hz); EE +13.5 dB | −6.3 (EE) to **+10.3 LU** (AA); AA peaks at +5.7 dBFS from −20 dBFS RMS | ≤ −170 dBFS | 12–14 samples (pipeline 5 + resonance) | 0.13 % | Linear, with no harmonics at any level. Above F5 nothing passes (5 kHz is −58 to −92 dB): it is dark on broadband. |
 | Whisker, `modal.rs` + Whiskers materials, A3 | 4 materials × decay 0.3/1.2/4 s | **+25.6 to +40.7 dB** (+42.7 dB at 8 s), on the pitch mode (Metal on its hum, 113 Hz) | +2.2 to +5.7 LU (energy-normalised, as designed) | ≤ −81 dBFS (Metal 4 s) | 1 sample | 0.03–0.07 % | **The sweep agrees with the exact pole response** wherever its window holds the decay: String 4 s +36.7 dB and +36.7 dB, Glass 1.2 s +33.4 dB and +33.4 dB. That is a cross-check of the sweep analyser. |
@@ -287,7 +287,7 @@ only wraps the code; its one choice per life is the settings.
 | Saturate, `TanhAdaa` (tanh(g·x)/g) | drive 0–36 dB | 0.0 dB (\|out\| ≤ \|in\|) | −1.8 to −17.7 LU | none | 0 | 0.25 % | Odd harmonics only, as expected (H2 ≤ −74 dB). |
 | Dark, `ladder.rs` | 400/1500/6000 Hz × k 0/2/3.5 | +9.7 dB (k 3.5) | −4.9 to −20.4 LU | none | 0–2 | 0.05 % | – |
 | Ghost, `fdn.rs` (wet only) | RT60 0.5/1.5/3 s | **+21.2 dB** (a line mode at 269 Hz) | −4.8 to −10.2 LU | **−66 dBFS** at RT60 3 s | **1425 samples** (the shortest line, 29.7 ms) | 0.06 % | Its DC misses the −80 dBFS threshold. Its latency must be absorbed into the echo time. |
-| Wobble, Sedere `chorus::Chorus` mode I | – | +2.8 dB (comb) | −0.6 LU | −71 dBFS | 0 | 0.19 % | A comb from the dry + wet sum. Its DC misses the −80 dBFS threshold. |
+| Wobble, Sedere `chorus::Chorus` mode I | – | +2.8 dB (comb), indicative only: the moving delay makes it time-varying | −0.6 LU | −71 dBFS | 0 | 0.19 % | A comb from the dry + wet sum. Its DC misses the −80 dBFS threshold. |
 
 **Quantisers in a feedback loop.** D = 250 ms, 20 s, after an impulse of 0.01 or 0.5:
 
@@ -404,3 +404,131 @@ name, path or audio is committed.
 - The key file stays outside the repo; its SHA-256 is committed.
 - A difference counts as heard at ≥ 12/16 (one-sided binomial, p = 0.038). A
   preference is asked per pair after its trials.
+
+### Renders (step 4)
+
+`cargo run -p nine-lives-lab --release --example architectures -- <out dir> <drum loop> <vocal>`
+renders and measures every signal. The renders, the ABX set and its key stay in the out
+directory, outside the repo.
+
+**Corrections to the protocol, made before any listening:**
+
+- **M: C's pass counter.** The protocol's `1 + ⌊(t − hit)/T⌋` was off by one. Echo n
+  leaves the line n·T after its hit, so it is ⌊(t − hit)/T⌋.
+  - The first render then switched lives exactly as each echo landed. The outgoing
+    life's 10 ms crossfade heard the start of the next echo: echo 1 read +1.8 LU, and
+    the B−C null was −2.8 dB.
+  - Now the switch ends as the echo lands: `max(1, ⌊(t − hit + 10 ms)/T⌋)`. That
+    was a bug in the prototype, not a property of C.
+- **M: trims.** The static pink-noise trims can't hold the target curve. With them:
+
+  | Signal | A, worst echo | B, worst echo | B, median \|error\| |
+  | --- | --- | --- | --- |
+  | Impulse | −8.6 LU | +44.6 LU | 21.4 LU |
+  | Burst | −6.5 LU | +25.5 LU | 9.8 LU |
+  | Drum loop | −8.9 LU | +27.5 LU | 8.6 LU |
+  | Vocal | +6.7 LU | +23.4 LU | 12.6 LU |
+
+  - In B the errors compound. Each trim assumed pink input, but life n hears what
+    lives 1..n−1 left.
+  - So an ABX on those renders would compare trims, not architectures. For the ABX,
+    every echo is put on the curve with an **oracle trim** per render: chosen after
+    rendering, from that echo's own loudness.
+  - A's taps are scaled after their lives. B's stages are trimmed in order, so the
+    next life hears its input at target level. C uses B's trims.
+
+**The oracle trims show what a static trim would have to do.** In dB, per life
+(echoes 1–9):
+
+| Signal | A | B (and C) |
+| --- | --- | --- |
+| Impulse | 0, −4.3, −4.8, +3.3, +11.7, +16.0, +19.6, +0.9, +8.4 | 0, −4.1, −9.9, −13.0, +0.5, 0, +3.1, −0.9, +1.2 |
+| Burst | 0, +0.2, −8.4, −2.0, +7.5, +13.9, +14.3, +0.6, +4.9 | 0, +0.2, −10.6, −10.4, +0.5, +3.4, +4.4, −1.2, −0.8 |
+| Drum loop | 0, −0.1, −2.6, −11.3, +16.5, +9.3, +9.6, −0.2, −1.2 | 0, −0.2, −4.0, −12.3, +2.7, +0.5, +3.6, +0.1, +2.5 |
+| Vocal | 0, 0, −17.0, −7.7, +3.5, +10.6, +8.0, −0.1, 0 | 0, −0.1, −16.9, −8.3, +1.1, +3.8, +6.7, +0.6, +1.4 |
+
+The same life needs trims up to 13 dB apart on different material (Vowel: −4.0 to
+−16.9 dB in B). **Q7's answer is therefore an adaptive per-echo loudness match,** a
+K-weighted follower on each life's input and output, as Whiskers matches its wet. No
+static table can do it. Proving it holds the ±1.5 LU threshold belongs to the build.
+
+**With oracle trims:**
+
+| Signal | A, echo errors | B, echo errors | C, echo errors | Null B−C | Null A−B |
+| --- | --- | --- | --- | --- | --- |
+| Impulse | 0.0 | 0.0 | ≤ 0.4 LU (echoes 8, 9) | **−30.0 dB** | −7.8 dB |
+| Burst | 0.0 | 0.0 | −1.7 / −1.6 LU (echoes 8, 9) | **−27.7 dB** | −6.4 dB |
+| Drum loop (C saw 43 hits) | 0.0 | 0.0 | echo 1 **+7.9**, echoes 2–9 **−10.5 to −13.6 LU** | −8.4 dB | −14.3 dB |
+| Vocal (C saw 28 hits) | 0.0 | 0.0 | echo 1 +2.0, echoes 3–9 **−7.9 to −12.2 LU** | −6.0 dB | −9.4 dB |
+
+- **C is B on isolated hits, nearly.**
+  - The impulse null sits exactly at the −30 dB threshold.
+  - The burst misses it (−27.7 dB), so B−C on the burst goes to the ABX after all.
+  - The remainder is the tails that C cuts at each switch (Whisker, Wobble and
+    Ghost ring past T): echoes 8 and 9 are low.
+- **C fails on dense input, as predicted.**
+  - Every hit resets the pass, so most of the loop's content plays as life 1 (echo 1
+    +7.9 LU on the drums).
+  - Echoes 2–9 are 8–14 LU under the curve: on a drum loop or a vocal, the journey
+    barely happens.
+- **A and B differ in kind** (nulls −6 to −14 dB), as their definitions say.
+- **Mix peaks** reach +3.3 dBFS (A, drums) and +1.6 dBFS (vocal), because full-scale
+  stems plus nine echoes add up. The plugin's output stage has to handle it. The ABX
+  files are matched and kept under −0.3 dBFS.
+- **DC:** −65 to −97 dBFS. The renders where it misses −80 dBFS contain Ghost and
+  Wobble (life sheets).
+- **Mono loss:** ≤ 0.03 dB, as these lives are mono-linked; Q5 is still open.
+
+**Cost of each architecture** (CPU from the life sheets, native, 48 kHz, this
+journey; memory at a 2 s maximum time):
+
+| | CPU | Memory, 48 kHz | Memory, 192 kHz |
+| --- | --- | --- | --- |
+| A multi-tap | 9 lives at once: 0.80 % | 8 MiB | 32 MiB |
+| B cascade | 9 lives at once: 0.80 % | 9 MiB | 36 MiB |
+| C one loop | 1 life (2 in a switch): ≤ 0.46 % | 1 MiB | 4 MiB |
+
+**ABX set.** Five pairs, 16 trials each:
+
+1. A–B, drum loop
+2. A–B, vocal
+3. B–C, drum loop
+4. B–C, vocal
+5. B–C, burst
+
+- Loudness matched to ±0.5 LU and peaking under −0.3 dBFS.
+- A seeded draw of a/b and X, and a local player that doesn't know the answers.
+- Key file SHA-256, written before any listening:
+  `d097fd17d359399f9323acba784bbea8fd4f19e5687a29067a04ab24d3fd9576`.
+
+### Time changes (step 5, partly)
+
+What the test host sends was **read from its source (`worklet.js`), not recorded**:
+
+- a tempo change lands whole at the next block boundary;
+- there are no loops;
+- stop delivers `reset()` before the next block.
+
+What Audiotool sends through loops, tempo automation and stop/start is still unknown.
+Recording it needs the probe `.fmx` (open choice 1).
+
+For the one known event, the echo time stepped from a dotted eighth at 120 BPM
+(375 ms) to one at 140 BPM (321.4 ms) on a block boundary
+(`examples/time_change.rs`). The echo alone was measured with `clicks.rs` (high
+band against its neighbours, −90 dBFS floor). Threshold: 3 dB.
+
+| Follow | 1 kHz sine | Pink | Drum loop |
+| --- | --- | --- | --- |
+| Jump | **+47.0** | +1.0 | **+15.2** |
+| Glide 50 ms | **+12.2** | +0.7 | +1.7 |
+| Glide 200 ms | **+16.3** | +0.8 | +2.0 |
+| Crossfade 20 ms, linear | +0.5 | +1.2 | +1.7 |
+| Crossfade 50 ms, linear | +0.1 | +0.7 | +1.8 |
+| Crossfade 50 ms, equal power | 0.0 | +0.7 | +1.7 |
+
+- A jump clicks.
+- A glide fails on the sine. While the read position moves, the Hermite read between
+  samples puts energy above 8 kHz where the steady echo has none. A glide also bends
+  the pitch, by +4 semitones over 50 ms.
+- Every crossfade passes. The renders for listening are in the out directory; the
+  choice between 20 and 50 ms waits for the user's ears.
