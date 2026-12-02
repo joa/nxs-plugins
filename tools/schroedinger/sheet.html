@@ -1,0 +1,321 @@
+<!doctype html>
+<!--
+  Schroedinger's labelling sheet. A template: `node tools/schroedinger/sheet.mjs`
+  fills in the tracks and grids and writes it to the data folder, beside the audio.
+  Nothing here leaves the machine.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Schroedinger labels</title>
+<style>
+  :root { color-scheme: dark; --bg: #15161a; --panel: #1f2127; --line: #34373f; --text: #e6e6e6; --dim: #8a8f99;
+          --build: #f0b429; --drop: #ef4e4e; --edit: #3ebd93; --end: #9f7aea; --grid: #4c8bf5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); display: grid;
+         grid-template-columns: 240px 1fr; height: 100vh; }
+  nav { border-right: 1px solid var(--line); overflow: auto; }
+  nav button { display: block; width: 100%; text-align: left; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line);
+               background: none; color: inherit; cursor: pointer; font: inherit; }
+  nav button.on { background: var(--panel); }
+  nav small { color: var(--dim); display: block; }
+  main { padding: 16px 20px; overflow: auto; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .meta { color: var(--dim); margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  button.b { background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  button.b:hover { border-color: var(--dim); }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--dim); }
+  .pos { font: 600 40px ui-monospace, monospace; min-width: 260px; }
+  canvas { width: 100%; height: 120px; background: var(--panel); border-radius: 6px; cursor: pointer; display: block; }
+  table { border-collapse: collapse; margin-top: 8px; }
+  td, th { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+  input[type=number] { width: 70px; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
+  select, textarea { background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 4px; }
+  textarea { width: 100%; height: 48px; }
+  .tag { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  .help { color: var(--dim); font-size: 13px; max-width: 900px; }
+  .ok { color: var(--edit); } .warn { color: var(--build); }
+</style>
+</head>
+<body>
+<nav id="list"></nav>
+<main>
+  <h1 id="title"></h1>
+  <div class="meta" id="meta"></div>
+
+  <div class="row">
+    <button class="b" id="play">Play <kbd>Space</kbd></button>
+    <span class="pos" id="pos">–</span>
+    <label><input type="checkbox" id="clicks" checked /> clicks on the grid <kbd>C</kbd></label>
+  </div>
+  <canvas id="strip" width="1800" height="240"></canvas>
+  <div class="help">Loudness per beat; thin lines are bars, numbered every 8. Click to jump there. <kbd>←</kbd>/<kbd>→</kbd> one bar, with <kbd>Shift</kbd> eight.</div>
+
+  <h3>1. Check the grid (a few seconds)</h3>
+  <div class="row">
+    <span>BPM <input type="number" id="bpm" step="0.001" /></span>
+    <button class="b" data-tempo="2">× 2</button>
+    <button class="b" data-tempo="0.5">÷ 2</button>
+    <span>Beat 1 of bar 1 at <input type="number" id="first" step="0.001" /> s</span>
+    <button class="b" data-shift="-1">◀ one beat <kbd>[</kbd></button>
+    <button class="b" data-shift="1">one beat ▶ <kbd>]</kbd></button>
+    <button class="b" data-nudge="-0.005">−5 ms</button>
+    <button class="b" data-nudge="0.005">+5 ms</button>
+    <label><input type="checkbox" id="gridok" /> <b>the high click lands on every "one"</b></label>
+  </div>
+
+  <h3>2. Mark bars (while it plays, at the bar you hear it)</h3>
+  <div class="row">
+    <button class="b" data-mark="build"><span class="tag" style="background:var(--build)"></span>Build starts <kbd>B</kbd></button>
+    <button class="b" data-mark="drop"><span class="tag" style="background:var(--drop)"></span>Drop <kbd>D</kbd></button>
+    <button class="b" data-mark="end"><span class="tag" style="background:var(--end)"></span>Build ends, no drop <kbd>E</kbd></button>
+    <button class="b" data-mark="edit"><span class="tag" style="background:var(--edit)"></span>Hand-made glitch edit starts <kbd>G</kbd></button>
+  </div>
+  <div class="help">A mark snaps to the nearest bar line (an edit to the nearest beat); adjust the numbers in the table if it landed one off.
+    An edit is anything that sounds hand-placed: a stutter or repeat, a tape stop or spin-up, a reverse, a gate or chop. Give its length in beats and its kind.</div>
+  <table><thead><tr><th>what</th><th>bar</th><th>beat</th><th>length (beats)</th><th>kind</th><th></th></tr></thead><tbody id="marks"></tbody></table>
+
+  <h3>3. Done with this track</h3>
+  <div class="row">
+    <label><input type="checkbox" id="fits" /> it belongs in its class (<span id="cls"></span>)</label>
+    <label><input type="checkbox" id="done" /> <b>labelled</b></label>
+  </div>
+  <textarea id="note" placeholder="Anything odd (optional)"></textarea>
+  <div class="row">
+    <button class="b" id="save">Save labels.json</button>
+    <span id="saved" class="help"></span>
+  </div>
+  <audio id="audio" preload="auto"></audio>
+</main>
+
+<script>
+const DATA = /*@DATA*/ { tracks: [] }
+const KINDS = ["stutter / repeat", "tape stop", "tape spin-up", "reverse", "gate / chop", "pitch riser or drop", "other"]
+const STORE = "schroedinger-labels-v1"
+
+// Labels: per track id, the (possibly corrected) grid and the marks. Kept in
+// localStorage as you go; "Save" writes labels.json.
+const labels = JSON.parse(localStorage.getItem(STORE) || "{}")
+for (const t of DATA.tracks) {
+  labels[t.id] ??= { bpm: t.grid.bpm, first: t.grid.first_downbeat, gridok: false, fits: false, done: false, note: "", marks: [] }
+}
+const persist = () => localStorage.setItem(STORE, JSON.stringify(labels))
+
+const $ = (id) => document.getElementById(id)
+const audio = $("audio")
+let current = null
+
+const beatSec = () => 60 / L().bpm
+const L = () => labels[current.id]
+/** Fractional beat index from the first downbeat (beat 0 = bar 1, beat 1). */
+const beatAt = (t) => (t - L().first) / beatSec()
+const timeOfBeat = (b) => L().first + b * beatSec()
+const barBeat = (b) => ({ bar: Math.floor(b / 4) + 1, beat: (((Math.floor(b) % 4) + 4) % 4) + 1 })
+
+function select(id) {
+  current = DATA.tracks.find((t) => t.id === id)
+  audio.src = `audio/${id}.mp3`
+  $("title").textContent = `${id} · ${current.artist ?? "?"} – ${current.title ?? "?"}`
+  $("meta").textContent = `${current.genre ?? ""} · ${current.class} · grid drift p90 ${current.grid.drift_p90_ms} ms`
+  $("cls").textContent = current.class === "drop" ? "has builds and drops" : "no drops"
+  for (const k of ["gridok", "fits", "done"]) $(k).checked = L()[k]
+  $("note").value = L().note
+  showGrid()
+  drawMarks()
+  drawList()
+  drawStrip()
+}
+
+function showGrid() {
+  $("bpm").value = L().bpm
+  $("first").value = L().first.toFixed(3)
+}
+
+function drawList() {
+  $("list").innerHTML = ""
+  for (const t of DATA.tracks) {
+    const b = document.createElement("button")
+    const l = labels[t.id]
+    b.className = t.id === current?.id ? "on" : ""
+    b.innerHTML = `${t.id} <span class="${l.done ? "ok" : "warn"}">${l.done ? "✓" : "…"}</span><small>${t.class}</small>`
+    b.onclick = () => select(t.id)
+    $("list").append(b)
+  }
+}
+
+function addMark(kind) {
+  const b = beatAt(audio.currentTime)
+  const beat = kind === "edit" ? Math.round(b) : Math.round(b / 4) * 4
+  const m = { kind, beat }
+  if (kind === "edit") Object.assign(m, { length: 1, type: KINDS[0] })
+  L().marks.push(m)
+  L().marks.sort((a, z) => a.beat - z.beat)
+  persist()
+  drawMarks()
+  drawStrip()
+}
+
+function drawMarks() {
+  const body = $("marks")
+  body.innerHTML = ""
+  for (const m of L().marks) {
+    const tr = document.createElement("tr")
+    const { bar, beat } = barBeat(m.beat)
+    const name = { build: "build starts", drop: "drop", end: "build ends (no drop)", edit: "glitch edit" }[m.kind]
+    tr.innerHTML = `<td>${name}</td><td><input type="number" data-f="bar" value="${bar}"></td>` +
+      `<td>${m.kind === "edit" ? `<input type="number" data-f="beat" min="1" max="4" value="${beat}">` : ""}</td>` +
+      `<td>${m.kind === "edit" ? `<input type="number" data-f="length" step="0.25" min="0.25" value="${m.length}">` : ""}</td>` +
+      `<td>${m.kind === "edit" ? `<select data-f="type">${KINDS.map((k) => `<option${k === m.type ? " selected" : ""}>${k}</option>`).join("")}</select>` : ""}</td>` +
+      `<td><button class="b" data-f="go">▶</button> <button class="b" data-f="del">✕</button></td>`
+    tr.oninput = () => {
+      const bar = +tr.querySelector('[data-f="bar"]').value
+      const beat = m.kind === "edit" ? +tr.querySelector('[data-f="beat"]').value : 1
+      m.beat = (bar - 1) * 4 + (beat - 1)
+      if (m.kind === "edit") {
+        m.length = +tr.querySelector('[data-f="length"]').value
+        m.type = tr.querySelector('[data-f="type"]').value
+      }
+      persist()
+      drawStrip()
+    }
+    tr.querySelector('[data-f="go"]').onclick = () => { audio.currentTime = Math.max(0, timeOfBeat(m.beat - 8)); audio.play() }
+    tr.querySelector('[data-f="del"]').onclick = () => { L().marks.splice(L().marks.indexOf(m), 1); persist(); drawMarks(); drawStrip() }
+    body.append(tr)
+  }
+}
+
+// ---------- overview strip ----------
+let stripBase = null
+function drawStrip() {
+  const c = $("strip")
+  const g = c.getContext("2d")
+  const strip = current.grid.strip // dB per beat, from the analysed first downbeat
+  const beats = Math.ceil((current.grid.duration - L().first) / beatSec())
+  g.clearRect(0, 0, c.width, c.height)
+  const x = (b) => (b / beats) * c.width
+  // Loudness per beat (the strip was measured on the analysed grid; close enough to look at).
+  const lo = Math.min(...strip.filter(Number.isFinite)), hi = Math.max(...strip)
+  g.fillStyle = "#3a4050"
+  strip.forEach((db, i) => {
+    const h = ((db - lo) / (hi - lo || 1)) * (c.height - 30)
+    g.fillRect(x(i), c.height - h, Math.max(1, x(1) - 0.5), h)
+  })
+  g.font = "18px system-ui"
+  for (let b = 0; b < beats; b += 4) {
+    const bar = b / 4 + 1
+    g.fillStyle = bar % 8 === 1 ? "#6b7280" : "#2c2f37"
+    g.fillRect(x(b), 0, bar % 8 === 1 ? 2 : 1, c.height)
+    if (bar % 8 === 1) { g.fillStyle = "#9aa0aa"; g.fillText(String(bar), x(b) + 4, 18) }
+  }
+  const color = { build: "--build", drop: "--drop", end: "--end", edit: "--edit" }
+  for (const m of L().marks) {
+    g.fillStyle = getComputedStyle(document.body).getPropertyValue(color[m.kind])
+    g.fillRect(x(m.beat), 22, m.kind === "edit" ? Math.max(3, x(m.length)) : 4, c.height - 22)
+  }
+  stripBase = g.getImageData(0, 0, c.width, c.height)
+  stripBeats = beats
+}
+let stripBeats = 1
+let stripRect = null
+new ResizeObserver(() => (stripRect = $("strip").getBoundingClientRect())).observe($("strip"))
+$("strip").onclick = (e) => {
+  const b = ((e.clientX - stripRect.left) / stripRect.width) * stripBeats
+  audio.currentTime = Math.max(0, timeOfBeat(Math.floor(b / 4) * 4))
+}
+
+// ---------- playback, position and clicks ----------
+let ctx = null
+let nextClick = null
+function tick() {
+  if (audio.paused) return
+  const b = beatAt(audio.currentTime)
+  const { bar, beat } = barBeat(b)
+  $("pos").textContent = b < 0 ? "pre-roll" : `bar ${bar} · ${beat}`
+  // Playhead.
+  const c = $("strip"), g = c.getContext("2d")
+  if (stripBase) {
+    g.putImageData(stripBase, 0, 0)
+    g.fillStyle = "#fff"
+    g.fillRect((b / stripBeats) * c.width, 0, 2, c.height)
+  }
+  // Clicks: schedule every beat due in the next 120 ms on the audio clock.
+  if ($("clicks").checked && ctx) {
+    const ahead = 0.12
+    const k0 = Math.ceil(b)
+    if (nextClick === null || nextClick < k0 || nextClick > k0 + 1) nextClick = k0
+    while (timeOfBeat(nextClick) - audio.currentTime < ahead) {
+      const when = ctx.currentTime + (timeOfBeat(nextClick) - audio.currentTime)
+      const o = ctx.createOscillator(), v = ctx.createGain()
+      o.frequency.value = ((nextClick % 4) + 4) % 4 === 0 ? 1760 : 880
+      v.gain.setValueAtTime(0.25, when)
+      v.gain.exponentialRampToValueAtTime(0.001, when + 0.03)
+      o.connect(v).connect(ctx.destination)
+      o.start(when)
+      o.stop(when + 0.04)
+      nextClick++
+    }
+  }
+  requestAnimationFrame(tick)
+}
+audio.onplay = () => { ctx ??= new AudioContext(); nextClick = null; $("play").firstChild.textContent = "Pause "; requestAnimationFrame(tick) }
+audio.onpause = () => ($("play").firstChild.textContent = "Play ")
+audio.onseeked = () => (nextClick = null)
+$("play").onclick = () => (audio.paused ? audio.play() : audio.pause())
+
+// ---------- grid edits ----------
+const regrid = () => { persist(); showGrid(); drawStrip(); nextClick = null }
+$("bpm").onchange = () => { L().bpm = +$("bpm").value; regrid() }
+$("first").onchange = () => { L().first = +$("first").value; regrid() }
+document.querySelectorAll("[data-tempo]").forEach((b) => (b.onclick = () => { L().bpm *= +b.dataset.tempo; regrid() }))
+const shift = (n) => {
+  L().first += n * beatSec()
+  // Keep the first downbeat in the first bar of the file.
+  while (L().first - 4 * beatSec() >= 0) L().first -= 4 * beatSec()
+  while (L().first < 0) L().first += 4 * beatSec()
+  regrid()
+}
+document.querySelectorAll("[data-shift]").forEach((b) => (b.onclick = () => shift(+b.dataset.shift)))
+document.querySelectorAll("[data-nudge]").forEach((b) => (b.onclick = () => { L().first += +b.dataset.nudge; regrid() }))
+document.querySelectorAll("[data-mark]").forEach((b) => (b.onclick = () => addMark(b.dataset.mark)))
+for (const k of ["gridok", "fits", "done"]) $(k).onchange = () => { L()[k] = $(k).checked; persist(); drawList() }
+$("note").oninput = () => { L().note = $("note").value; persist() }
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches?.("input, textarea, select")) return
+  const bar = 4 * beatSec() * (e.shiftKey ? 8 : 1)
+  const keys = {
+    " ": () => (audio.paused ? audio.play() : audio.pause()),
+    ArrowLeft: () => (audio.currentTime = Math.max(0, audio.currentTime - bar)),
+    ArrowRight: () => (audio.currentTime += bar),
+    b: () => addMark("build"), d: () => addMark("drop"), e: () => addMark("end"), g: () => addMark("edit"),
+    c: () => ($("clicks").checked = !$("clicks").checked),
+    "[": () => shift(-1), "]": () => shift(1),
+  }
+  const f = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+  if (f) { e.preventDefault(); f() }
+})
+
+// ---------- save ----------
+$("save").onclick = async () => {
+  const text = JSON.stringify({ version: 1, saved: new Date().toISOString(), labels }, null, 1)
+  try {
+    const handle = await window.showSaveFilePicker({ suggestedName: "labels.json", types: [{ accept: { "application/json": [".json"] } }] })
+    const w = await handle.createWritable()
+    await w.write(text)
+    await w.close()
+    $("saved").textContent = "Saved."
+  } catch (err) {
+    if (err?.name === "AbortError") return
+    const a = document.createElement("a")
+    a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }))
+    a.download = "labels.json"
+    a.click()
+    $("saved").textContent = "Downloaded labels.json: move it into this folder."
+  }
+}
+
+select(DATA.tracks[0].id)
+</script>
+</body>
+</html>
