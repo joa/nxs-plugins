@@ -322,3 +322,85 @@ Plus a flush to exactly zero under −120 dBFS.
    across vowels: it needs a per-vowel loudness trim.
 5. **Lives that move nothing:** Saturate (0 dB peak; levels only fall) and Thin
    (0 dB). They are always safe.
+
+### Render protocol (step 4), fixed before rendering
+
+These are fixed before anything is rendered, so they can't be tuned to favour an
+architecture.
+
+**Settings:**
+
+- **Echo time** T = 375 ms (a dotted eighth at 120 BPM).
+- **Per-echo gain** g = −3 dB, so the target curve puts echo n at −3·n dB re the dry
+  and echo 9 at −27 dB.
+- **Output** = dry + every echo. 48 kHz, stereo.
+
+**The journey rendered:**
+
+| Echo | Life | Settings (from the life sheets) | Static trim |
+| --- | --- | --- | --- |
+| 1 | Clean | – | 0 dB |
+| 2 | Crush (Caticom, as it stands) | 6 bits, hold 3 | 0 dB |
+| 3 | Vowel AA | C3 table | −10.3 dB |
+| 4 | Whisker String | A3, decay 1.2 s | −2.4 dB |
+| 5 | Thin phone | 500–2500 Hz | +7.6 dB |
+| 6 | Saturate | drive 24 dB | +7.4 dB |
+| 7 | Dark | 1500 Hz, k 2 | +14.5 dB |
+| 8 | Wobble | chorus I | +0.6 dB |
+| 9 | Ghost | RT60 1.5 s, damping 4 kHz | +5.0 dB |
+
+Trims are the negated pink-noise loudness change from the sheets, the same in every
+architecture. Crush's 6 bits isn't on the sheet grid; its trim is 0 dB, between the
+4-bit (+0.1 LU) and 8-bit (−0.4 LU) rows. Ghost's 29.7 ms latency is not absorbed in
+any prototype: echo 9 lands late in all three alike.
+
+**What follows echo 9:** silence in all three. A has no tenth tap, B no tenth stage,
+and C's loop gain is 0 after pass 9. Feedback past echo 9 is Q8, left for later.
+
+**The three prototypes:**
+
+- **A:** echo n = gⁿ · trim_n · life_n(x(t − nT)).
+- **B:** stage₀ = x; stage_n = g · trim_n · life_n(stage_{n−1}(t − T)); echo n =
+  stage_n. Each life keeps ringing past T, and that tail feeds the next stage.
+- **C:** one line of T. Loop input z = x + e; e(t) = g · trim_k · life_k(z(t − T)),
+  where pass k = 1 + ⌊(t − last hit)/T⌋, and e = 0 for k > 9.
+  - **Hit detector:** a fast envelope (instant rise, 8 ms fall) against a slow one
+    (25 ms one-pole mean of |x|). A hit is fast > 4 × slow (12 dB) with fast > −50
+    dBFS, and is ignored within 50 ms of the last.
+  - **One life runs at a time.** The incoming life starts from silence (reset).
+  - **A switch is a 10 ms linear crossfade.** The outgoing life's tail is cut there.
+
+**Signals** (rendered 12 s), with the dry from 0.1 s:
+
+- an impulse (0.5);
+- one 100 ms pink burst at −12 dBFS RMS;
+- 8 s of a drum loop;
+- 8 s of a vocal.
+
+The two stems come from the local source. Their directory is an argument, and no
+name, path or audio is committed.
+
+**Measured on every render:**
+
+- **Each echo solo, against the target curve.** Each echo's ungated K-weighted
+  loudness over the whole render, rendered alone, minus the dry's. Lives that ring
+  past T are counted whole this way.
+- Peak, DC, and mono loss (`stereo.rs`).
+- **B against C** on the impulse and the burst: the null depth. A null under −30 dB
+  counts as "the same on isolated hits", and that pair needs no ABX there.
+- **Cost:** CPU as the life sheets' sum over the lives that run at once (A and B:
+  all nine; C: one, two during a crossfade). Memory from the table above.
+
+**ABX:**
+
+- Only the pairs the measurements leave open: A against B and B against C, on the
+  drum loop and the vocal. That is 4 pairs × 16 trials.
+- Both files of a pair have the same length and start, and are matched in BS.1770
+  integrated loudness to ±0.5 LU. Both peak under 0 dBFS (both are turned down
+  together if not).
+- File names are random. Which architecture is "a" or "b", and every trial's X, come
+  from a seeded draw written to a key file before any listening. Each trial's X is
+  its own file, so the player doesn't know the answer.
+- The key file stays outside the repo; its SHA-256 is committed.
+- A difference counts as heard at ≥ 12/16 (one-sided binomial, p = 0.038). A
+  preference is asked per pair after its trials.
