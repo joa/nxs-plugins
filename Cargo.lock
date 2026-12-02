@@ -3,6 +3,20 @@
 version = 4
 
 [[package]]
+name = "nine-lives-lab"
+version = "0.1.0"
+dependencies = [
+ "nxs",
+ "nxs-analysis",
+ "nxs-cat-a-pult",
+ "nxs-caticom",
+ "nxs-dsp",
+ "nxs-nyan-vocalist",
+ "nxs-sedere-di-gatto",
+ "nxs-whiskers",
+]
+
+[[package]]
 name = "nxs"
 version = "0.1.0"
 dependencies = [

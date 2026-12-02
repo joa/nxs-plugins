@@ -1,0 +1,20 @@
+[package]
+name = "nine-lives-lab"
+description = "Nine Lives, phase 0: life sheets and architecture renders, measured on the repo's existing code. Offline only; never in a plugin's wasm."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+# Everything is in examples/, so the wasm build of the workspace links none of this.
+[dev-dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+nxs-analysis.workspace = true
+nxs-caticom = { path = "../../plugins/caticom" }
+nxs-cat-a-pult = { path = "../../plugins/cat-a-pult" }
+nxs-nyan-vocalist = { path = "../../plugins/nyan-vocalist" }
+nxs-whiskers = { path = "../../plugins/whiskers" }
+nxs-sedere-di-gatto = { path = "../../plugins/sedere-di-gatto" }

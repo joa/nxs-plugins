@@ -262,3 +262,63 @@ As pre-registered, LPC formants on broadband input are now **report-only**.
   - LPC on the vowel echo of pink noise and of the drum stem is reported beside it.
 - The unit test pins the measured bias (F1–F4 within 5 %, F5 within 15 %), so a
   change in the analyser shows up.
+
+### Life sheets (step 3)
+
+`cargo run -p nine-lives-lab --release --example life_sheets` writes the full sheets
+to `target/nine-lives/life-sheets.txt`. It measures every candidate on the code as it
+stands, at 48 kHz, through `tools/nine-lives-lab/examples/common/mod.rs`. That file
+only wraps the code; its one choice per life is the settings.
+
+- **D:** the sheets live in a measurement crate, `tools/nine-lives-lab` (examples
+  only, so the wasm build links none of it), not in `crates/analysis`. They need
+  four plugin crates, and `crates/analysis` must not depend on plugins.
+- CPU is native here. The wasm figures come with the build.
+
+| Life (code) | Grid | Peak \|H\| over the grid | Pink −20 dBFS: loudness change | DC | Latency | CPU (native, % RT) | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Clean | – | 0.0 dB | 0.0 LU | – | 0 | 0 | – |
+| Crush, Caticom `effects::Crush` | 2/4/8/12 bits × hold 1/4/16 | +3.0 dB (the hold's sinc images) | −20 to +0.6 LU | none | 0 | 0.02 % | **Quiet input vanishes:** at ≤ 4 bits a −30 dBFS sweep comes out as digital silence, and at 2 bits pink loses 18 LU. Mid-tread rounding to a fixed grid. |
+| Crush, Cat-a-pult (the whole plugin, every band Crush) | drive 0–48 dB | +4.6 dB | −0.1 to −0.9 LU (level-matched) | ≤ −125 dBFS | 28–37 samples | **2.7–2.9 %** | Its Crush only exists inside a band (emphasis, 2×/4×, crossovers). Nine of them cost about 25 % native. |
+| Vowel, Nyan `tract::Tract` (C3 table) | AA, EH, EE, OH, OO | **+31.8 dB** (AA at 731 Hz); EE +13.5 dB | −6.3 (EE) to **+10.3 LU** (AA); AA peaks at +5.7 dBFS from −20 dBFS RMS | ≤ −170 dBFS | 12–14 samples (pipeline 5 + resonance) | 0.13 % | Linear, with no harmonics at any level. Above F5 nothing passes (5 kHz is −58 to −92 dB): it is dark on broadband. |
+| Whisker, `modal.rs` + Whiskers materials, A3 | 4 materials × decay 0.3/1.2/4 s | **+25.6 to +40.7 dB** (+42.7 dB at 8 s), on the pitch mode (Metal on its hum, 113 Hz) | +2.2 to +5.7 LU (energy-normalised, as designed) | ≤ −81 dBFS (Metal 4 s) | 1 sample | 0.03–0.07 % | **The sweep agrees with the exact pole response** wherever its window holds the decay: String 4 s +36.7 dB and +36.7 dB, Glass 1.2 s +33.4 dB and +33.4 dB. That is a cross-check of the sweep analyser. |
+| Thin, SVF band (`svf.rs`) | 700/1200/2500 Hz, Q 0.7–2 | 0.0 dB | −6.0 to −11.7 LU | none | 0 | 0.04 % | – |
+| Thin, phone (matched HP + SVF LP) | 300–3400, 500–2500 Hz | 0.0 dB | −5.8 / −7.6 LU | none | 0 | 0.04 % | – |
+| Saturate, `TanhAdaa` (tanh(g·x)/g) | drive 0–36 dB | 0.0 dB (\|out\| ≤ \|in\|) | −1.8 to −17.7 LU | none | 0 | 0.25 % | Odd harmonics only, as expected (H2 ≤ −74 dB). |
+| Dark, `ladder.rs` | 400/1500/6000 Hz × k 0/2/3.5 | +9.7 dB (k 3.5) | −4.9 to −20.4 LU | none | 0–2 | 0.05 % | – |
+| Ghost, `fdn.rs` (wet only) | RT60 0.5/1.5/3 s | **+21.2 dB** (a line mode at 269 Hz) | −4.8 to −10.2 LU | **−66 dBFS** at RT60 3 s | **1425 samples** (the shortest line, 29.7 ms) | 0.06 % | Its DC misses the −80 dBFS threshold. Its latency must be absorbed into the echo time. |
+| Wobble, Sedere `chorus::Chorus` mode I | – | +2.8 dB (comb) | −0.6 LU | −71 dBFS | 0 | 0.19 % | A comb from the dry + wet sum. Its DC misses the −80 dBFS threshold. |
+
+**Quantisers in a feedback loop.** D = 250 ms, 20 s, after an impulse of 0.01 or 0.5:
+
+| Quantiser | Loop gain 0.5 | Loop gain 0.9 |
+| --- | --- | --- |
+| Caticom, 4 bits | 0.01: silent (under half a step). 0.5: **never 0**, stuck at −18.1 dBFS | 0.5: **never 0**, stuck at **−6.0 dBFS** |
+| Caticom, 8 bits (hold 1 or 4) | **never 0**, stuck at −42.1 dBFS | **never 0**, −28.2 to −42.1 dBFS |
+| Cat-a-pult, drive 24 / 48 | 0.5: exactly 0 from 13.1 s / 8.6 s. 0.01: −240 dBFS but not 0. | never exactly 0: −95 to −207 dBFS (its filters after the quantiser keep a tail alive) |
+
+This confirms the limit cycle predicted in the pre-registration: a fixed-grid
+round-to-nearest quantiser can't sit in a loop. The Crush life therefore needs one of:
+
+- truncation of the magnitude toward zero;
+- its step set relative to the echo's level, so a quiet echo is not erased (the
+  first row's silence);
+- or a place outside any loop.
+
+Plus a flush to exactly zero under −120 dBFS.
+
+**What this means for the lives, before any architecture is chosen:**
+
+1. **Resonant lives can't be trimmed by their peak.** Whisker (+41 dB), Vowel
+   (+32 dB) and Ghost (+21 dB) would be 20–40 dB too quiet on broadband input. They
+   are trimmed by loudness (Q7) instead. So they may only sit where no loop repeats
+   them, unless the loop gain is cut by their peak: −42 dB per pass for a Whisker.
+   This favours A and B (feed-forward), and C only if it stops after echo 9.
+2. **Crush comes from Caticom's code** (0.02 % CPU), reworked as above. Cat-a-pult's
+   costs over 100 times as much and only exists inside its band structure.
+3. **Ghost's latency (29.7 ms) and DC (−66 dBFS)** and **Wobble's DC (−71 dBFS)** both
+   need fixing: a DC blocker, and a read offset in the line.
+4. **Vowel is dark** (nothing above about 4.5 kHz) and its loudness swings 16.6 LU
+   across vowels: it needs a per-vowel loudness trim.
+5. **Lives that move nothing:** Saturate (0 dB peak; levels only fall) and Thin
+   (0 dB). They are always safe.
