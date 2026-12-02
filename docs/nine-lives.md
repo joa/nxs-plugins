@@ -546,7 +546,12 @@ before scoring. Heard means ≥ 12/16 (one-sided binomial, p ≤ 0.038).
 | 4 | B–C, vocal | 12/16 | 0.038 | yes, at the threshold | C (one loop) |
 | 5 | B–C, burst | 13/16 | 0.011 | **suspect** | not given |
 
-- **Pair 5 is suspect.** The answers alternate a, b, a, b… for all 16 trials, no
-  preference was given, and the score comes from that pattern meeting the key. It is
-  not counted until it is re-run.
+- **D: pair 5 is dropped** by the listener's decision (too long to run). It isn't
+  counted, and it won't be re-run.
+- **Pair 2 isn't evidence of "no difference".** The listener stopped investing time
+  partway through: the vocal pairs took long to tell apart, and there was no
+  preference either way. The finding is "no preference, and not worth the effort to
+  tell apart", not a measured null.
+- **For later listening tests:** sessions must be short, with fewer pairs and
+  shorter clips. Long ABX runs aren't done.
 - **One listener, no second producer yet.**
