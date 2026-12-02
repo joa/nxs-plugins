@@ -5,24 +5,333 @@
     <meta name="viewport" content="width=800, height=600" />
     <title>Nine Lives</title>
     <!-- @nxs-kit -->
+    <style>
+      /*
+       * Layout, top to bottom:
+       *   header   logo, name, journeys (presets), bypass
+       *   alley    the glass: nine cats, one per echo, each in its life's colour,
+       *            lit as its echo passes
+       *   path     nine menus, one under each cat: the life of that echo
+       *   panels   Time | Echoes | Lives | Output
+       * Every box has a fixed size, so nothing moves when a value, a life or Sync
+       * changes.
+       */
+      .nxs-plugin {
+        gap: 10px;
+        padding: 10px 22px 12px;
+      }
+      .nxs-header .spacer {
+        flex: 1;
+      }
+
+      .alley,
+      .path {
+        display: grid;
+        grid-template-columns: repeat(9, minmax(0, 1fr));
+        column-gap: 6px;
+        flex: none;
+      }
+      .alley {
+        height: 196px;
+        padding: 14px 12px 10px;
+        border-radius: var(--nxs-radius);
+      }
+      .cell {
+        display: grid;
+        grid-template-rows: 16px minmax(0, 1fr) 16px;
+        justify-items: center;
+        align-items: center;
+        min-width: 0;
+        --lit: 0;
+        --life: var(--nl-clean);
+      }
+      .number {
+        font: 700 14px/1 var(--nxs-font-display);
+        letter-spacing: 0.1em;
+        color: var(--nxs-ink-dim);
+      }
+      .cat {
+        width: 72px;
+        height: 118px;
+        overflow: visible;
+      }
+      /* Unlit, a cat is a shape against the night; lit, it takes its life's colour,
+         its halo shows and its eyes open. Only colour and opacity change. */
+      .cat .halo {
+        fill: var(--life);
+        opacity: calc(var(--lit) * 0.35);
+      }
+      .cat .body {
+        fill: color-mix(in srgb, var(--life) calc(var(--lit) * 85%), #2a1c44);
+        stroke: color-mix(in srgb, var(--life) 55%, transparent);
+        stroke-width: 1.5;
+      }
+      .cat .eye {
+        fill: var(--nxs-accent);
+        opacity: calc(0.25 + var(--lit) * 0.75);
+      }
+      .life {
+        font: 600 12px/16px var(--nxs-font-display);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: color-mix(in srgb, var(--life) 70%, var(--nxs-ink-dim));
+        white-space: nowrap;
+      }
+
+      /* The path: compact menus, no arrows (the face opens the grid). */
+      .path {
+        padding: 0 12px;
+        height: 36px;
+        align-items: center;
+        justify-items: center;
+      }
+      .path .nxs-menu-step {
+        display: none;
+      }
+      .path .nxs-menu-face {
+        width: 78px;
+        padding: 4px 4px;
+        font-size: 12px;
+      }
+      .path .nxs-menu-grid {
+        grid-template-columns: repeat(3, max-content);
+      }
+      /* The outer menus open toward the middle, so their grid stays on the page. */
+      .path > :nth-child(-n + 3) .nxs-menu-grid {
+        left: 0;
+        transform: none;
+      }
+      .path > :nth-child(n + 7) .nxs-menu-grid {
+        left: auto;
+        right: 0;
+        transform: none;
+      }
+
+      .panels {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 1.25fr 1fr 1fr;
+        gap: 10px;
+        min-height: 0;
+      }
+      .panels > .nxs-panel {
+        padding: 8px 14px;
+        display: grid;
+        grid-template-rows: 15px 34px minmax(0, 1fr);
+        row-gap: 6px;
+        min-width: 0;
+      }
+      .section-name {
+        font: 800 15px/1 var(--nxs-font-display);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+      }
+      .controls {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .body {
+        display: flex;
+        align-items: center;
+        justify-content: space-evenly;
+        gap: 10px;
+        min-height: 0;
+      }
+      .stack {
+        display: grid;
+        gap: 6px;
+        justify-items: center;
+      }
+      .caption {
+        font: 700 12px/1 var(--nxs-font-display);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--nxs-ink-dim);
+      }
+      .stack .nxs-menu-step {
+        display: none;
+      }
+      .stack .nxs-menu-face {
+        min-width: 84px;
+      }
+      /* Free and synced Time share one cell; the one not in use is hidden by
+         visibility, so nothing moves when Sync changes. */
+      .swap {
+        display: grid;
+      }
+      .swap > * {
+        grid-area: 1 / 1;
+      }
+      .swap > .off,
+      .swap > .off * {
+        visibility: hidden !important;
+      }
+    </style>
   </head>
   <body>
     <main class="nxs-plugin">
       <header class="nxs-header">
-        <!-- Logo: replace with the plugin's own mark (inline SVG, theme colours). -->
-        <svg class="nxs-logo" viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="44" fill="var(--nxs-surface-raised)" stroke="var(--nxs-accent)" stroke-width="5" />
-        </svg>
+        <!-- Logo: the packer inlines icon.svg here (the cat and its echoes). -->
+        <!-- @nxs-icon -->
         <h1 class="nxs-title" data-nxs-text="name"></h1>
+        <span class="spacer"></span>
+        <div data-nxs-menu="19"></div>
+        <button data-nxs-toggle="20"></button>
       </header>
 
-      <section class="nxs-row" style="flex: 1; align-items: center">
-        <div data-nxs-knob="0"></div>
+      <section class="nxs-panel nxs-display alley" id="alley" aria-label="The nine echoes: each cat lights up as its echo plays"></section>
+
+      <section class="path" id="path">
+        <div data-nxs-menu="8"></div>
+        <div data-nxs-menu="9"></div>
+        <div data-nxs-menu="10"></div>
+        <div data-nxs-menu="11"></div>
+        <div data-nxs-menu="12"></div>
+        <div data-nxs-menu="13"></div>
+        <div data-nxs-menu="14"></div>
+        <div data-nxs-menu="15"></div>
+        <div data-nxs-menu="16"></div>
+      </section>
+
+      <section class="panels">
+        <div class="nxs-panel">
+          <span class="section-name">Time</span>
+          <div class="controls"><button data-nxs-toggle="1"></button></div>
+          <div class="body">
+            <div class="swap">
+              <div data-nxs-knob="0" id="time-free"></div>
+              <div data-nxs-knob="2" id="time-sync" data-nxs-label="Time"></div>
+            </div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Echoes</span>
+          <div class="controls"><button data-nxs-toggle="5"></button></div>
+          <div class="body">
+            <div data-nxs-knob="3"></div>
+            <div data-nxs-knob="4"></div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Lives</span>
+          <div class="controls"></div>
+          <div class="body">
+            <div class="stack">
+              <span class="caption">Vowel</span>
+              <div data-nxs-menu="17"></div>
+              <span class="caption">Whisker</span>
+              <div data-nxs-menu="18"></div>
+            </div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Output</span>
+          <div class="controls"></div>
+          <div class="body">
+            <div data-nxs-knob="6" data-nxs-size="small"></div>
+            <div data-nxs-knob="7" data-nxs-size="small"></div>
+          </div>
+        </div>
       </section>
     </main>
 
     <script>
+      // ---------- The alley: nine cats, built once ----------
+      // A sitting cat, 72 × 118: ears, head, body, a tail curling round, two eyes
+      // and a halo behind it that shows while its echo plays.
+      const CAT = `
+        <circle class="halo" cx="36" cy="64" r="40"/>
+        <path class="body" d="M14 112 Q8 86 20 70 Q14 60 16 46 L12 22 L26 34 Q36 30 46 34
+          L60 22 L56 46 Q58 60 52 70 Q64 86 58 112 Q66 112 68 102 Q72 92 66 86
+          Q74 94 72 104 Q70 116 58 116 L14 116 Q10 116 14 112 Z"/>
+        <ellipse class="eye" cx="28" cy="48" rx="3.2" ry="4.4"/>
+        <ellipse class="eye" cx="44" cy="48" rx="3.2" ry="4.4"/>`
+      const LIVES = ["clean", "crush", "vowel", "whisker", "thin", "saturate", "dark", "wobble", "ghost"]
+      const alley = document.getElementById("alley")
+      const cells = []
+      for (let n = 0; n < 9; n++) {
+        const cell = Object.assign(document.createElement("div"), { className: "cell" })
+        cell.innerHTML = `<span class="number">${n + 1}</span>
+          <svg class="cat" viewBox="0 0 72 118" aria-hidden="true">${CAT}</svg>
+          <span class="life"></span>`
+        alley.append(cell)
+        cells.push({ cell, life: cell.querySelector(".life"), kind: -1, lit: -1 })
+      }
+
       NXS.mount()
+
+      // ---------- Lives on the cats ----------
+      // Each cat wears its echo's life: its name, and its colour.
+      const showLives = () => {
+        for (let n = 0; n < 9; n++) {
+          const kind = Math.round(NXS.param(8 + n).plain)
+          const c = cells[n]
+          if (kind === c.kind) continue
+          c.kind = kind
+          c.life.textContent = NXS.param(8 + n).spec.choices[kind]
+          c.cell.style.setProperty("--life", `var(--nl-${LIVES[kind]})`)
+        }
+      }
+      for (let n = 0; n < 9; n++) NXS.param(8 + n).onChange(() => NXS.frame(showLives))
+      showLives()
+
+      // ---------- The echoes passing ----------
+      // The DSP sends each echo's peak over the last block. A cat lights from
+      // −54 dBFS (dark) to −6 dBFS (full); only cats whose light moved are touched.
+      let peaks = new Float32Array(9)
+      const showEchoes = () => {
+        for (let n = 0; n < 9; n++) {
+          const db = 20 * Math.log10(Math.max(peaks[n], 1e-9))
+          const lit = Math.round(Math.min(1, Math.max(0, (db + 54) / 48)) * 50) / 50
+          const c = cells[n]
+          if (lit === c.lit) continue
+          c.lit = lit
+          c.cell.style.setProperty("--lit", lit)
+        }
+      }
+      NXS.onBuffer("echoes", (data) => {
+        peaks = Float32Array.from(data)
+        NXS.frame(showEchoes)
+      })
+
+      // ---------- Time: free or synced, swapped in place ----------
+      const free = document.getElementById("time-free")
+      const synced = document.getElementById("time-sync")
+      const showSync = () => {
+        const on = NXS.param(1).plain >= 0.5
+        free.classList.toggle("off", on)
+        synced.classList.toggle("off", !on)
+      }
+      NXS.param(1).onChange(() => NXS.frame(showSync))
+      showSync()
+
+      // ---------- Journeys (presets) ----------
+      // A pick in the menu (a click, a key) arms `picking` for two seconds; the
+      // Preset param's own change then applies the journey as one edit per param.
+      // Changes from elsewhere (undo, automation) only change the name shown.
+      // Bypass is never touched.
+      const presetParam = NXS.param(19)
+      const presetMenu = document.querySelector('[data-nxs-menu="19"]')
+      let picking = -Infinity
+      let shown = Math.round(presetParam.plain)
+      for (const type of ["pointerdown", "keydown"]) {
+        presetMenu.addEventListener(type, () => (picking = performance.now()), true)
+      }
+      presetParam.onChange((p) => {
+        const index = Math.round(p.plain)
+        if (index === shown) return
+        shown = index
+        if (performance.now() - picking > 2000) return
+        picking = -Infinity
+        const preset = NXS.plugin.presets[index]
+        if (!preset) return
+        for (const spec of NXS.plugin.params) {
+          if (spec.name === "Preset" || spec.name === "Bypass") continue
+          const value = preset.values[spec.name] ?? spec.default
+          NXS.param(spec.id).set(NXS.toNormalized(spec, value))
+        }
+      })
     </script>
   </body>
 </html>

@@ -1,9 +1,58 @@
 /*
- * Theme: nine-lives. Starts from the kit defaults; override any custom property from
- * ui/nxs-ui.css here, and put decoration under `.nxs-theme-nine-lives`.
+ * Theme: nine-lives. A rooftop at night: plum sky, moon-gold light, lilac haze.
+ * Nine cats sit in the glass and light up, each in its life's colour, as an echo
+ * passes them.
+ *
+ * Colours live only in custom properties; the page reads --nl-* by name.
  */
 
 :root {
-  --nxs-accent: #9fd3ff;
-  --nxs-accent-2: #ffb38a;
+  --nxs-bg: #150c24;
+  --nxs-surface: #1f1336;
+  --nxs-surface-raised: #2b1b48;
+  --nxs-line: rgb(220 200 255 / 0.09);
+
+  --nxs-ink: #f3ecff;
+  --nxs-ink-dim: #a593c4;
+
+  --nxs-accent: #ffd36e; /* moon gold */
+  --nxs-accent-2: #c9a7ff; /* lilac */
+  --nxs-track: #33224f;
+
+  /* Knob caps: dark plum lacquer. */
+  --nxs-cap-light: #4a3170;
+  --nxs-cap-dark: #160d27;
+  --nxs-highlight: rgb(240 220 255 / 0.11);
+  --nxs-shadow: rgb(6 2 14 / 0.6);
+  --nxs-glass: rgb(255 230 200 / 0.05);
+
+  --nxs-radius: 18px;
+  --nxs-radius-small: 10px;
+
+  /* Displays: night glass with a gold haze. */
+  --nxs-display-bg: #0b0616;
+  --nxs-display-tint: color-mix(in srgb, #ffd36e 6%, transparent);
+
+  /* The lives' colours, in the order of the Echo params' choices. */
+  --nl-clean: #f3ecff;
+  --nl-crush: #9dff8a;
+  --nl-vowel: #ff8fc8;
+  --nl-whisker: #ffc27a;
+  --nl-thin: #8fe3ff;
+  --nl-saturate: #ff8a5c;
+  --nl-dark: #a98bff;
+  --nl-wobble: #6ff0d0;
+  --nl-ghost: #c8d4ff;
+}
+
+.nxs-theme-nine-lives {
+  background:
+    radial-gradient(60% 50% at 85% 0%, color-mix(in srgb, var(--nxs-accent) 10%, transparent), transparent 65%),
+    radial-gradient(70% 60% at 0% 100%, color-mix(in srgb, var(--nxs-accent-2) 8%, transparent), transparent 60%),
+    var(--nxs-bg);
+}
+
+/* Section names, silkscreened in lilac. */
+.nxs-theme-nine-lives .section-name {
+  color: var(--nxs-accent-2);
 }
