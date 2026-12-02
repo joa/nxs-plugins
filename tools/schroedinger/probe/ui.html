@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Schroedinger Probe</title>
+<style>
+  body { margin: 0; width: 800px; height: 600px; overflow: hidden; background: #111; color: #eee;
+         font: 19px/1.3 ui-monospace, Menlo, Consolas, monospace; }
+  main { padding: 14px 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+  h1 { grid-column: 1 / -1; font: 600 26px system-ui, sans-serif; margin: 0 0 6px; }
+  h2 { font: 600 18px system-ui, sans-serif; color: #8af; margin: 10px 0 2px; }
+  div.r { display: flex; justify-content: space-between; }
+  span.k { color: #999; }
+  .hit { color: #6f6; }
+  button { font: inherit; font-size: 18px; margin-right: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Schroedinger Probe <div id="mode" style="color:#999;font:14px ui-monospace,monospace"></div></h1>
+  <section>
+    <h2>Transport (DSP)</h2>
+    <div class="r"><span class="k">playing</span><span id="playing">–</span></div>
+    <div class="r"><span class="k">position (q)</span><span id="position">–</span></div>
+    <div class="r"><span class="k">tempo</span><span id="tempo">–</span></div>
+    <div class="r"><span class="k">samples / quarter</span><span id="spq">–</span></div>
+    <div class="r"><span class="k">sample rate</span><span id="rate">–</span></div>
+    <h2>Process while stopped?</h2>
+    <div class="r"><span class="k">blocks stopped</span><span id="bstop">–</span></div>
+    <div class="r"><span class="k">… per second now</span><span id="bstoprate">–</span></div>
+    <div class="r"><span class="k">blocks in all</span><span id="blocks">–</span></div>
+    <h2>Blocks</h2>
+    <div class="r"><span class="k">min / max / last</span><span id="bsize">–</span></div>
+    <div class="r"><span class="k">most common / distinct</span><span id="bmode">–</span></div>
+  </section>
+  <section>
+    <h2>Resets</h2>
+    <div class="r"><span class="k">resets</span><span id="resets">–</span></div>
+    <div class="r"><span class="k">first block after: playing</span><span id="fplay">–</span></div>
+    <div class="r"><span class="k">… at position (q)</span><span id="fpos">–</span></div>
+    <h2>Jumps</h2>
+    <div class="r"><span class="k">jumps</span><span id="jumps">–</span></div>
+    <div class="r"><span class="k">last: from → to (q)</span><span id="jump">–</span></div>
+    <h2>Sidechain</h2>
+    <div class="r"><span class="k">connected / blocks</span><span id="sc">–</span></div>
+    <div class="r"><span class="k">onsets main / side / pairs</span><span id="onsets">–</span></div>
+    <div class="r"><span class="k"><b>offset (side − main)</b></span><b id="offset">–</b></div>
+    <div class="r"><span class="k">index in block main / side</span><span id="inblock">–</span></div>
+    <div class="r"><span class="k"><b>x-corr lag / match</b></span><b id="xcorr">–</b></div>
+    <h2>Transport (UI)</h2>
+    <div id="uit" style="font-size:16px;color:#bbb">–</div>
+  </section>
+</main>
+<script>
+// Slot layout: mirrors `slot` in src/lib.rs.
+const S = { SAMPLES: 0, BLOCKS: 2, BLOCKS_STOPPED: 4, SAMPLES_STOPPED: 6, PLAYING: 8, POSITION: 9, TEMPO: 11, SPQ: 12,
+  SAMPLE_RATE: 13, RESETS: 14, RESET_AT: 15, FIRST_PLAYING: 17, FIRST_POSITION: 18, FIRST_AT: 20, BLOCK_MIN: 22,
+  BLOCK_MAX: 23, BLOCK_LAST: 24, BLOCK_MODE: 25, BLOCK_DISTINCT: 26, JUMPS: 27, JUMP_FROM: 28, JUMP_TO: 30,
+  SC_FLAG: 32, SC_BLOCKS: 33, MAIN_ONSETS: 34, SC_ONSETS: 35, PAIRS: 36, OFFSET: 37, MAIN_IN_BLOCK: 38, SC_IN_BLOCK: 39, XCORR_LAG: 40, XCORR_PEAK: 41 }
+const $ = (id) => document.getElementById(id)
+const set = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text }
+const count = (b, i) => b[i] * 16777216 + b[i + 1]
+const quarters = (b, i) => (Number.isNaN(b[i]) ? "–" : (b[i] + b[i + 1]).toFixed(4))
+let latest = null, dirty = false
+let lastStopped = null
+function draw() {
+  dirty = false
+  const b = latest
+  set("playing", b[S.PLAYING] ? "yes" : "no")
+  set("position", quarters(b, S.POSITION))
+  set("tempo", b[S.TEMPO].toFixed(3))
+  set("spq", b[S.SPQ].toFixed(3))
+  set("rate", String(b[S.SAMPLE_RATE]))
+  const stopped = count(b, S.BLOCKS_STOPPED)
+  set("bstop", String(stopped))
+  const now = performance.now()
+  if (lastStopped) set("bstoprate", ((stopped - lastStopped.n) / ((now - lastStopped.t) / 1000)).toFixed(1))
+  if (!lastStopped || now - lastStopped.t > 1000) lastStopped = { n: stopped, t: now }
+  set("blocks", String(count(b, S.BLOCKS)))
+  set("bsize", `${b[S.BLOCK_MIN]} / ${b[S.BLOCK_MAX]} / ${b[S.BLOCK_LAST]}`)
+  set("bmode", `${b[S.BLOCK_MODE]} / ${b[S.BLOCK_DISTINCT]}`)
+  set("resets", String(b[S.RESETS]))
+  set("fplay", b[S.FIRST_PLAYING] ? "yes" : "no")
+  set("fpos", quarters(b, S.FIRST_POSITION))
+  set("jumps", String(b[S.JUMPS]))
+  set("jump", `${quarters(b, S.JUMP_FROM)} → ${quarters(b, S.JUMP_TO)}`)
+  set("sc", `${b[S.SC_FLAG] ? "yes" : "no"} / ${b[S.SC_BLOCKS]}`)
+  set("onsets", `${b[S.MAIN_ONSETS]} / ${b[S.SC_ONSETS]} / ${b[S.PAIRS]}`)
+  set("offset", b[S.PAIRS] ? `${b[S.OFFSET]} samples` : "–")
+  set("inblock", `${b[S.MAIN_IN_BLOCK]} / ${b[S.SC_IN_BLOCK]}`)
+  set("xcorr", b[S.XCORR_PEAK] ? `${b[S.XCORR_LAG]} / ${b[S.XCORR_PEAK].toFixed(3)}` : "–")
+}
+window.__vstOnProcessorBuffers = (buffers) => {
+  if (!buffers.probe) return
+  latest = buffers.probe
+  if (!dirty) { dirty = true; requestAnimationFrame(draw) }
+}
+window.__vstOnTransport = (t) => {
+  const keys = ["tempo", "ppqPos", "samplePos", "samplesPerBeat", "isPlaying", "timeSigNumerator", "timeSigDenominator",
+    "isLooping", "cycleStart", "cycleEnd", "lastBarBeat", "isOffline"]
+  set("uit", keys.filter((k) => k in t).map((k) => `${k}=${typeof t[k] === "number" ? +t[k].toFixed(4) : t[k]}`).join("  "))
+}
+window.__vstOnState = (s) => set("mode", JSON.stringify(s))
+window.SPVFD = () => {}
+window.IPlugSendMsg?.({ msg: "vstGetTransport" })
+window.IPlugSendMsg?.({ msg: "vstGetState" })
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+[package]
+name = "schroedinger-probe"
+description = "A throwaway NXS effect that measures host behaviour for Schroedinger: sidechain offset, process while stopped, render start, block sizes. Not a plugin; packed to target/, never to dist/."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true

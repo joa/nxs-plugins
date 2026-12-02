@@ -1,0 +1,17 @@
+{
+  "name": "Schroedinger Probe",
+  "type": "vst_effect",
+  "params": [
+    {
+      "id": 0,
+      "name": "Output",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "step": 1,
+      "curve": "linear",
+      "stepped": true,
+      "choices": ["Data", "Clicks", "Silent"]
+    }
+  ]
+}
