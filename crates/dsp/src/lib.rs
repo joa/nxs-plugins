@@ -12,6 +12,7 @@
 pub mod apu;
 pub mod biquad;
 pub mod blep;
+pub mod capture;
 pub mod chorus;
 pub mod compressor;
 pub mod crossover;
