@@ -2,9 +2,10 @@
 //!
 //! The cat charges while the music is calm. When the music jumps (a drop), a charged
 //! cat bursts on the next downbeat: stutters, tape stops and spin-ups, a sprint across
-//! the stereo field. Then it naps. Treats (sidechain hits) shorten the nap. Every
-//! choice is a function of the last few bars and the Seed, so a project glitches the
-//! same way every time it plays or renders (docs/schroedinger.md).
+//! the stereo field, a gate, a crusher, a flanger, a chorus. Then it naps. Sidechain
+//! hits (the cat's treats) shorten the nap. Every choice is a function of the last few
+//! bars, the Seed and the controls, so a project glitches the same way every time it
+//! plays or renders (docs/schroedinger.md).
 //!
 //! ```text
 //!   transport ─► clock ─► beat lines ─────────────┐
@@ -22,7 +23,7 @@ pub mod burst;
 pub mod clock;
 pub mod detector;
 
-use burst::{Engine, Palette};
+use burst::{Controls, Engine, FLANGER_PERIODS, Kind, Palette, TapeMode};
 use clock::{Clock, Start};
 use detector::{Detector, Settings};
 use nxs::{Audio, Host, Plugin, SharedBuffer};
@@ -34,7 +35,8 @@ pub mod params {
     pub const MEMORY: u32 = 1;
     pub const ON_JUMP: u32 = 2;
     pub const BEATS_PER_BAR: u32 = 3;
-    pub const TREATS: u32 = 4;
+    /// Sidechain hits shorten the cat's nap (the docs call them treats).
+    pub const SIDECHAIN: u32 = 4;
     pub const SEED: u32 = 5;
     pub const STUTTER: u32 = 6;
     pub const TAPE: u32 = 7;
@@ -48,6 +50,21 @@ pub mod params {
     pub const FLANGER: u32 = 14;
     pub const CHORUS: u32 = 15;
     pub const GATE: u32 = 16;
+    pub const UNCERTAINTY: u32 = 17;
+    pub const STUTTER_SLICE: u32 = 18;
+    pub const TAPE_MODE: u32 = 19;
+    pub const TAPE_LENGTH: u32 = 20;
+    pub const SPRINT_RATE: u32 = 21;
+    pub const GATE_RATE: u32 = 22;
+    pub const GATE_DENSITY: u32 = 23;
+    /// Milliseconds.
+    pub const GATE_EDGE: u32 = 24;
+    pub const CRUSH_BITS: u32 = 25;
+    pub const CRUSH_DOWNSAMPLE: u32 = 26;
+    pub const FLANGER_RATE: u32 = 27;
+    pub const FLANGER_DEPTH: u32 = 28;
+    pub const CHORUS_RATE: u32 = 29;
+    pub const CHORUS_DEPTH: u32 = 30;
 }
 
 /// Memory's choices, bars.
@@ -61,13 +78,15 @@ const BYPASS_FADE_SECONDS: f32 = 0.02;
 /// (0/1)]. `strip`: one score per beat, oldest first, NaN-free (−99 = no score).
 pub const CAT_LEN: usize = 6;
 pub const STRIP_LEN: usize = 128;
+/// `live`: one value per effect tab (Stutter, Tape, Sprint, Gate, Crush, Flanger,
+/// Chorus): 0 while it plays, −1 otherwise. The kit lights a tab's dot from it.
+pub const LIVE_LEN: usize = 7;
 
 pub struct Schroedinger {
     clock: Clock,
     detector: Detector,
     engine: Engine,
     settings: Settings,
-    palette: Palette,
     seed: u32,
     /// The downbeat (song beat index) a burst will land on.
     landing: Option<i64>,
@@ -77,6 +96,7 @@ pub struct Schroedinger {
     // Display.
     cat: SharedBuffer,
     strip: SharedBuffer,
+    live: SharedBuffer,
     scores: [f32; STRIP_LEN],
     scores_len: usize,
     energy: f32,
@@ -112,7 +132,7 @@ fn settings(host: &Host) -> Settings {
         beats_per_bar: (host.param(params::BEATS_PER_BAR).round() as usize)
             .clamp(2, detector::MAX_BEATS_PER_BAR),
         keep_on_jump: host.param(params::ON_JUMP) < 0.5,
-        treats: host.param(params::TREATS) >= 0.5,
+        treats: host.param(params::SIDECHAIN) >= 0.5,
     }
 }
 
@@ -128,12 +148,56 @@ fn palette(host: &Host) -> Palette {
     }
 }
 
+/// A choice param's value: index 0 is Auto (`None`), the rest are `values` in order.
+fn choice(host: &Host, id: u32, values: &[f64]) -> Option<f64> {
+    let i = host.param(id).round().max(0.0) as usize;
+    (i > 0).then(|| values[(i - 1).min(values.len() - 1)])
+}
+
+fn controls(host: &Host) -> Controls {
+    Controls {
+        palette: palette(host),
+        uncertainty: host.param(params::UNCERTAINTY).clamp(0.0, 1.0),
+        stutter_slice: choice(host, params::STUTTER_SLICE, &burst::SLICES),
+        tape: match host.param(params::TAPE_MODE).round() as i32 {
+            1 => TapeMode::Stop,
+            2 => TapeMode::SpinUp,
+            _ => TapeMode::Both,
+        },
+        tape_length: choice(host, params::TAPE_LENGTH, &burst::TAPE_LENGTHS),
+        sprint_step: choice(host, params::SPRINT_RATE, &burst::SPRINT_STEPS),
+        gate_step: choice(host, params::GATE_RATE, &burst::GATE_STEPS),
+        gate_density: host.param(params::GATE_DENSITY).clamp(0.1, 1.0),
+        gate_edge: host.param(params::GATE_EDGE).clamp(2.0, 20.0) / 1000.0,
+        crush_bits: host.param(params::CRUSH_BITS).clamp(2.0, 12.0),
+        crush_downsample: host.param(params::CRUSH_DOWNSAMPLE).clamp(1.0, 16.0),
+        flanger_period: choice(host, params::FLANGER_RATE, &FLANGER_PERIODS),
+        flanger_depth: host.param(params::FLANGER_DEPTH).clamp(0.0, 1.0),
+        chorus_rate: host.param(params::CHORUS_RATE).clamp(0.1, 5.0),
+        chorus_depth: host.param(params::CHORUS_DEPTH).clamp(0.0, 1.0),
+    }
+}
+
+/// The effect tab a kind belongs to (a crushed flanger lights two).
+fn tabs(kind: Kind) -> [Option<usize>; 2] {
+    match kind {
+        Kind::Stutter => [Some(0), None],
+        Kind::Stop | Kind::SpinUp => [Some(1), None],
+        Kind::Sprint => [Some(2), None],
+        Kind::Gate => [Some(3), None],
+        Kind::Crush => [Some(4), None],
+        Kind::Flanger => [Some(5), None],
+        Kind::CrushedFlanger => [Some(4), Some(5)],
+        Kind::Chorus => [Some(6), None],
+    }
+}
+
 fn on(x: f32) -> f32 {
     if x >= 0.5 { 1.0 } else { 0.0 }
 }
 
 impl Plugin for Schroedinger {
-    const NUM_PARAMS: i32 = params::GATE as i32 + 1;
+    const NUM_PARAMS: i32 = params::CHORUS_DEPTH as i32 + 1;
 
     fn new(sample_rate: f32, host: &Host) -> Self {
         Self {
@@ -141,7 +205,6 @@ impl Plugin for Schroedinger {
             detector: Detector::new(sample_rate),
             engine: Engine::new(sample_rate),
             settings: settings(host),
-            palette: palette(host),
             seed: host.param(params::SEED).round().max(0.0) as u32,
             landing: None,
             mix: Smoothed::new(host.param(params::MIX).clamp(0.0, 1.0), 0.02, sample_rate),
@@ -153,6 +216,7 @@ impl Plugin for Schroedinger {
             ),
             cat: SharedBuffer::expose("cat", CAT_LEN).0,
             strip: SharedBuffer::expose("strip", STRIP_LEN).0,
+            live: SharedBuffer::expose("live", LIVE_LEN).0,
             scores: [0.0; STRIP_LEN],
             scores_len: 0,
             energy: 0.0,
@@ -167,7 +231,6 @@ impl Plugin for Schroedinger {
     fn process(&mut self, host: &Host, audio: Audio<'_>) {
         // Window settings change only between beats; reading them per block is enough.
         self.settings = settings(host);
-        self.palette = palette(host);
         self.seed = host.param(params::SEED).round().max(0.0) as u32;
         self.mix.set_target(host.param(params::MIX).clamp(0.0, 1.0));
         self.output
@@ -215,7 +278,8 @@ impl Plugin for Schroedinger {
                             spq,
                             self.settings.beats_per_bar,
                             self.seed,
-                            self.palette,
+                            // Read when a burst lands, and held for it.
+                            &controls(host),
                         );
                         changed = true;
                     }
@@ -316,6 +380,13 @@ impl Schroedinger {
         cat[3] = beats as f32;
         cat[4] = self.settings.beats_per_bar as f32;
         cat[5] = if self.landing.is_some() { 1.0 } else { 0.0 };
+        let live = self.live.as_mut_slice();
+        live.fill(-1.0);
+        if let Some(kind) = self.engine.kind() {
+            for tab in tabs(kind).into_iter().flatten() {
+                live[tab] = 0.0;
+            }
+        }
         let strip = self.strip.as_mut_slice();
         strip.fill(-99.0);
         strip[..beats].copy_from_slice(&self.scores[self.scores_len - beats..self.scores_len]);

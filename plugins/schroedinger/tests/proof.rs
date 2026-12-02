@@ -15,7 +15,7 @@
 use nxs::{Audio, Host, Plugin, Transport};
 use nxs_analysis::clicks::{high_band_frames, transient_excess_above};
 use nxs_analysis::stereo::worst_window_loss;
-use nxs_schroedinger::burst::{Engine, Palette, STOP_POWER};
+use nxs_schroedinger::burst::{Controls, Engine, Kind, Palette, STOP_POWER, TapeMode};
 use nxs_schroedinger::{Schroedinger, params};
 
 const RATE: f32 = 48_000.0;
@@ -25,14 +25,39 @@ const CLICK_DB: f64 = 3.0;
 /// Below this (dBFS of high-band power) nothing is audible: Cat-a-pult's floor.
 const FLOOR_DBFS: f64 = -90.0;
 
-fn only(stutter: bool, tape: bool, sprint: bool) -> Palette {
-    Palette {
-        stutter,
-        tape,
-        sprint,
-        ..Palette::NONE
-    }
+/// The defaults with one kind (or a few) on.
+fn only(palette: Palette) -> Controls {
+    Controls::with(palette)
 }
+
+const STUTTER: Palette = Palette {
+    stutter: true,
+    ..Palette::NONE
+};
+const TAPE: Palette = Palette {
+    tape: true,
+    ..Palette::NONE
+};
+const SPRINT: Palette = Palette {
+    sprint: true,
+    ..Palette::NONE
+};
+const GATE: Palette = Palette {
+    gate: true,
+    ..Palette::NONE
+};
+const CRUSH: Palette = Palette {
+    crush: true,
+    ..Palette::NONE
+};
+const FLANGER: Palette = Palette {
+    flanger: true,
+    ..Palette::NONE
+};
+const CHORUS: Palette = Palette {
+    chorus: true,
+    ..Palette::NONE
+};
 
 /// A sustained chord (A minor, three partials each), the same in both channels.
 fn chord(t: u64) -> [f32; 2] {
@@ -50,11 +75,11 @@ fn chord(t: u64) -> [f32; 2] {
     [x as f32; 2]
 }
 
-/// Runs one burst of `palette` on `input`, landing on beat 0 after one second of
+/// Runs one burst with `controls` on `input`, landing on beat 0 after one second of
 /// input, and returns the output (left, right) from the landing to 0.2 s after the
 /// burst ends, and the burst's length in samples.
 fn burst(
-    palette: Palette,
+    controls: &Controls,
     seed: u32,
     beat: i64,
     input: &dyn Fn(u64) -> [f32; 2],
@@ -64,7 +89,7 @@ fn burst(
     for t in 0..lead {
         e.tick(input(t), t);
     }
-    e.land(beat, lead, SPQ, 4, seed, palette);
+    e.land(beat, lead, SPQ, 4, seed, controls);
     let (mut l, mut r) = (vec![], vec![]);
     let mut t = lead;
     let mut k = beat;
@@ -87,21 +112,28 @@ fn burst(
     (l, r, len)
 }
 
-/// The crusher's own reading on the chord, with no seam anywhere: its quantisation
-/// noise comes and goes with the waveform, so the click analyser reads 4–6 dB on it
-/// in steady state. A seam in a crushing burst is judged by what it adds to that.
-fn crusher_baseline() -> f64 {
-    let mut worst = f64::MIN;
-    for hold in [4u64, 6, 8] {
-        for bits in [5u32, 6, 8] {
-            let levels = (1u32 << (bits - 1)) as f32;
-            let y: Vec<f32> = (0..48_000u64)
-                .map(|t| (chord(t / hold * hold)[0] * levels).round() / levels)
-                .collect();
-            worst = worst.max(worst_click(&y).0);
-        }
+/// A crushing kind's own reading on the chord at its set values, with no seam
+/// anywhere: the crusher's quantisation noise comes and goes with the waveform (at 2
+/// bits a quiet stretch rounds to silence and comes back), so the click analyser reads
+/// it like clicks in steady state. A seam in a crushing burst is judged by what it adds
+/// to the loudest such reading among the crushing kinds it may play.
+fn own_reading(kind: Kind, controls: &Controls) -> f64 {
+    let mut e = Engine::new(RATE);
+    let lead = RATE as u64;
+    for t in 0..lead {
+        e.tick(chord(t), t);
     }
-    worst
+    e.solo(kind, controls, lead, SPQ, 9);
+    // Over the same moments as the longest burst (2 bars, landing after the same
+    // lead): the chord's partials beat, and at a few bits its quiet stretches round to
+    // silence, so the reading depends on when it is taken. From 30 ms in: the way in
+    // from the input is a seam, judged by the bursts.
+    let skip = (0.03 * RATE) as usize;
+    let y: Vec<f32> = (lead..lead + 8 * SPQ as u64 + 9600)
+        .map(|t| e.tick(chord(t), t)[0])
+        .skip(skip)
+        .collect();
+    worst_click(&y).0
 }
 
 fn worst_click(y: &[f32]) -> (f64, f64) {
@@ -124,73 +156,205 @@ fn seams_and_edges_do_not_click_on_a_sustained_chord() {
     y[48_000..48_096].fill(0.0);
     assert!(worst_click(&y).0 > 40.0);
 
-    let mut worst = (f64::MIN, 0.0, String::new());
-    let crushed = crusher_baseline();
-    println!("the crusher's own reading, no seams: {crushed:.2} dB");
-    for (name, palette) in [
-        ("stutter", only(true, false, false)),
-        ("tape", only(false, true, false)),
+    // Every control at its extremes, at no uncertainty (a seam every beat, the values
+    // as set), and the defaults at full uncertainty.
+    let calm = |palette: Palette| Controls {
+        uncertainty: 0.0,
+        ..only(palette)
+    };
+    let crushing = |palette: Palette, bits: f32, hold: f32| Controls {
+        crush_bits: bits,
+        crush_downsample: hold,
+        ..calm(palette)
+    };
+    let cases: Vec<(&str, Controls)> = vec![
         (
-            "crush",
-            Palette {
-                crush: true,
-                ..Palette::NONE
+            "stutter 1/4",
+            Controls {
+                stutter_slice: Some(1.0),
+                ..calm(STUTTER)
             },
         ),
         (
-            "flanger",
-            Palette {
-                flanger: true,
-                ..Palette::NONE
+            "stutter 1/32",
+            Controls {
+                stutter_slice: Some(0.125),
+                ..calm(STUTTER)
             },
         ),
         (
-            "chorus",
-            Palette {
-                chorus: true,
-                ..Palette::NONE
+            "tape stop 1/2 beat",
+            Controls {
+                tape: TapeMode::Stop,
+                tape_length: Some(0.5),
+                ..calm(TAPE)
             },
         ),
         (
-            "gate",
-            Palette {
-                gate: true,
-                ..Palette::NONE
+            "tape stop 2 beats",
+            Controls {
+                tape: TapeMode::Stop,
+                tape_length: Some(2.0),
+                ..calm(TAPE)
             },
         ),
         (
-            "crushed flanger",
-            Palette {
-                crush: true,
-                flanger: true,
-                ..Palette::NONE
+            "tape spin-up",
+            Controls {
+                tape: TapeMode::SpinUp,
+                tape_length: Some(2.0),
+                ..calm(TAPE)
             },
         ),
         (
-            "all clean",
-            Palette {
+            "sprint 1/4",
+            Controls {
+                sprint_step: Some(1.0),
+                ..calm(SPRINT)
+            },
+        ),
+        (
+            "sprint 1/32",
+            Controls {
+                sprint_step: Some(0.125),
+                ..calm(SPRINT)
+            },
+        ),
+        (
+            "gate 1/32 sharp sparse",
+            Controls {
+                gate_step: Some(0.125),
+                gate_edge: 0.002,
+                gate_density: 0.1,
+                ..calm(GATE)
+            },
+        ),
+        (
+            "gate 1/32 sharp dense",
+            Controls {
+                gate_step: Some(0.125),
+                gate_edge: 0.002,
+                gate_density: 1.0,
+                ..calm(GATE)
+            },
+        ),
+        (
+            "gate 1/8 soft",
+            Controls {
+                gate_step: Some(0.5),
+                gate_edge: 0.02,
+                ..calm(GATE)
+            },
+        ),
+        (
+            "flanger deep, 1 beat",
+            Controls {
+                flanger_depth: 1.0,
+                flanger_period: Some(1.0),
+                ..calm(FLANGER)
+            },
+        ),
+        (
+            "flanger still",
+            Controls {
+                flanger_depth: 0.0,
+                ..calm(FLANGER)
+            },
+        ),
+        (
+            "chorus fast deep",
+            Controls {
+                chorus_rate: 5.0,
+                chorus_depth: 1.0,
+                ..calm(CHORUS)
+            },
+        ),
+        (
+            "chorus slow",
+            Controls {
+                chorus_rate: 0.1,
+                chorus_depth: 1.0,
+                ..calm(CHORUS)
+            },
+        ),
+        ("crush 2 bits x16", crushing(CRUSH, 2.0, 16.0)),
+        ("crush 12 bits x1", crushing(CRUSH, 12.0, 1.0)),
+        ("crush 6 bits x6", crushing(CRUSH, 6.0, 6.0)),
+        (
+            "crushed flanger 2 bits x16",
+            crushing(
+                Palette {
+                    crush: true,
+                    flanger: true,
+                    ..Palette::NONE
+                },
+                2.0,
+                16.0,
+            ),
+        ),
+        (
+            "crushed flanger 6 bits x6",
+            crushing(
+                Palette {
+                    crush: true,
+                    flanger: true,
+                    ..Palette::NONE
+                },
+                6.0,
+                6.0,
+            ),
+        ),
+        (
+            "all clean, calm",
+            calm(Palette {
                 crush: false,
                 ..Palette::ALL
+            }),
+        ),
+        (
+            "all clean, uncertain",
+            Controls {
+                uncertainty: 1.0,
+                ..only(Palette {
+                    crush: false,
+                    ..Palette::ALL
+                })
             },
         ),
-        ("all", Palette::ALL),
-    ] {
-        // What the sound itself reads without a seam: 0 dB for clean kinds (the
-        // chord alone reads below 0), the crusher's baseline for crushing ones.
-        let own = if palette.crush { crushed.max(0.0) } else { 0.0 };
+    ];
+    let mut worst = (f64::MIN, 0.0, String::new());
+    for (name, controls) in &cases {
+        // What the sound itself reads without a seam: 0 dB for clean kinds (the chord
+        // alone reads below 0), the crusher's own reading at these settings for
+        // crushing ones (no uncertainty, so every segment crushes as set).
+        let own = if controls.palette.crush {
+            let mut own = own_reading(Kind::Crush, controls);
+            if controls.palette.flanger {
+                own = own.max(own_reading(Kind::CrushedFlanger, controls));
+            }
+            println!("{name}: its own reading, no seams: {own:.2} dB");
+            own.max(0.0)
+        } else {
+            0.0
+        };
+        let mut case_worst = (f64::MIN, 0.0);
         for seed in 0..12 {
             for beat in [0, 4, 28] {
-                let (l, _, _) = burst(palette, seed, beat, &chord);
+                let (l, _, _) = burst(controls, seed, beat, &chord);
                 // From 20 ms before the landing (the lead's tail is not in `l`): the
                 // first frames compare the landing with what follows it.
                 let (db, at) = worst_click(&l);
                 // What the seams add over the sound's own reading.
                 let db = db - own;
+                if db > case_worst.0 {
+                    case_worst = (db, at);
+                }
                 if db > worst.0 {
                     worst = (db, at, format!("{name} seed {seed} beat {beat}"));
                 }
             }
         }
+        println!("  {name}: {:.2} dB at {:.3} s", case_worst.0, case_worst.1);
     }
     println!(
         "worst transient excess over the sound's own: {:.2} dB at {:.3} s ({})",
@@ -219,7 +383,11 @@ fn a_sprint_keeps_the_mono_sum_within_1_db() {
     let input = |t: u64| noise[(t % n) as usize];
     let mut worst: f64 = 0.0;
     for s in 0..8 {
-        let (l, r, len) = burst(only(false, false, true), s, 0, &input);
+        let controls = Controls {
+            uncertainty: 1.0,
+            ..only(SPRINT)
+        };
+        let (l, r, len) = burst(&controls, s, 0, &input);
         let (loss, _) = worst_window_loss(&l[..len], &r[..len], RATE as f64, 0.025);
         worst = worst.max(loss);
     }
@@ -236,26 +404,28 @@ fn a_tape_stop_follows_its_speed_curve_within_20_cents() {
         let x = (2.0 * core::f64::consts::PI * 1000.0 * t as f64 / RATE as f64).sin() as f32 * 0.5;
         [x, x]
     }
-    let tape = only(false, true, false);
     let mut worst: f64 = 0.0;
     let mut stops = 0;
     let mut measured_cycles = 0;
-    for seed in 0..40 {
+    for beats in [0.5, 1.0, 2.0] {
+        let tape = Controls {
+            uncertainty: 0.0,
+            tape: TapeMode::Stop,
+            tape_length: Some(beats),
+            ..only(TAPE)
+        };
         let mut e = Engine::new(RATE);
         for t in 0..RATE as u64 {
             e.tick(tone(t), t);
         }
         let lead = RATE as u64;
-        e.land(0, lead, SPQ, 4, seed, tape);
-        if e.kind() != Some(nxs_schroedinger::burst::Kind::Stop) {
-            continue;
-        }
+        e.land(0, lead, SPQ, 4, 0, &tape);
+        assert_eq!(e.kind(), Some(Kind::Stop));
         stops += 1;
-        let y: Vec<f32> = (lead..lead + 2 * SPQ as u64)
+        let length = beats * SPQ;
+        let y: Vec<f32> = (lead..lead + length as u64)
             .map(|t| e.tick(tone(t), t)[0])
             .collect();
-        // The stop's length: where the output falls silent for good.
-        let length = y.iter().rposition(|s| *s != 0.0).unwrap() as f64 + 1.0;
         let crossings: Vec<f64> = (1..y.len())
             .filter(|&i| y[i - 1] < 0.0 && y[i] >= 0.0)
             .map(|i| (i - 1) as f64 + y[i - 1] as f64 / (y[i - 1] - y[i]) as f64)
@@ -273,7 +443,7 @@ fn a_tape_stop_follows_its_speed_curve_within_20_cents() {
             measured_cycles += 1;
         }
     }
-    assert!(stops >= 3, "only {stops} stops among the seeds");
+    assert_eq!(stops, 3);
     assert!(
         measured_cycles > 100 * stops,
         "only {measured_cycles} cycles measured"
@@ -288,8 +458,8 @@ fn a_tape_stop_follows_its_speed_curve_within_20_cents() {
 fn the_same_landing_plays_the_same_burst() {
     for seed in [0, 7, 42] {
         for beat in [0, 12, 64] {
-            let a = burst(Palette::ALL, seed, beat, &chord);
-            let b = burst(Palette::ALL, seed, beat, &chord);
+            let a = burst(&Controls::DEFAULT, seed, beat, &chord);
+            let b = burst(&Controls::DEFAULT, seed, beat, &chord);
             assert_eq!(a.0, b.0);
             assert_eq!(a.1, b.1);
         }
@@ -299,12 +469,13 @@ fn the_same_landing_plays_the_same_burst() {
 /// The plugin with its defaults, Memory 4, playing `input` from position 0 at 120 BPM
 /// in blocks of 128; `bypass_at` turns Bypass on at that sample.
 fn play(input: &[[f32; 2]], bypass_at: Option<usize>) -> Vec<f32> {
-    let mut values = vec![0.0f32; params::BYPASS as usize + 1];
+    let mut values = vec![0.0f32; params::CHORUS_DEPTH as usize + 1];
     for (id, v) in [
         (params::APPETITE, 4.0),
         (params::MEMORY, 0.0),
         (params::BEATS_PER_BAR, 4.0),
-        (params::TREATS, 1.0),
+        (params::SIDECHAIN, 1.0),
+        (params::UNCERTAINTY, 0.5),
         (params::STUTTER, 1.0),
         (params::TAPE, 0.0),
         (params::SPRINT, 0.0),

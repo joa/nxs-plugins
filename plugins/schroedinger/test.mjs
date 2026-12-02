@@ -269,7 +269,7 @@ async function burstSpans(values, input, seconds) {
 test("CPU and init time stay within budget, with bursts on every path", async () => {
   const KINDS = ["Stutter", "Tape", "Sprint", "Crush", "Flanger", "Chorus", "Gate"]
   const only = (...on) => ({ ...FAST, [idOf("Appetite")]: 2, ...Object.fromEntries(KINDS.map((k) => [idOf(k), on.includes(k) ? 1 : 0])) })
-  const cases = [["defaults", {}], ...KINDS.map((k) => [k.toLowerCase(), only(k)]), ["crushed flanger", only("Crush", "Flanger")]]
+  const cases = [["defaults", {}], ...KINDS.map((k) => [k.toLowerCase(), only(k)]), ["crushed flanger", only("Crush", "Flanger")], ["all, uncertain", { ...only(...KINDS), [idOf("Uncertainty")]: 1 }]]
   // Calm and loud in turns of 8 bars: the cat bursts after the loud turns.
   const input = song(bars([[8, 0.05], [8, 0.4], [8, 0.05], [8, 0.4]]))
   const lines = []

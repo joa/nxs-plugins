@@ -1,26 +1,38 @@
-//! The zoomies: what a burst plays (docs/schroedinger.md §6, an assumed vocabulary).
+//! The bursts: what plays when the cat lands (docs/schroedinger.md §6, an assumed
+//! vocabulary).
 //!
 //! A burst lasts 1 bar (weight 3) or 2 bars (weight 1), never past the next 8-bar
-//! boundary, and chains 1–3 segments on beat lines. Each segment is one kind:
+//! boundary, and changes on beat lines. Each segment is one kind:
 //!
 //! | Kind | Weight | What it plays |
 //! |---|---|---|
-//! | Stutter | 4 | the segment's first 1/4, 1/8 or 1/16 note, repeated |
-//! | Stop | 2 | a tape stop over 1–2 beats, then silence |
-//! | Spin-up | 1 | silence, then a spin-up that reaches speed on the segment's end (last segment only) |
-//! | Sprint | 2 | the input running left and right in 1/8 or 1/16 steps |
-//! | Crush | 2 | the input held for 4, 6 or 8 samples and cut to 5, 6 or 8 bits |
-//! | Flanger | 2 | the input plus itself 0.3–4 ms later, swept once a beat or every 2 |
-//! | Chorus | 1 | the input with two slowly moving copies 9–18 ms later |
-//! | Gate | 3 | the input switched on and off in 1/16 steps (a pattern from the hash) |
+//! | Stutter | 4 | the segment's first slice (1/4 … 1/32), repeated |
+//! | Stop | 2 | a tape stop over 1/2–2 beats, then silence |
+//! | Spin-up | 1 | silence, then a spin-up that reaches speed on the burst's end (last segment only) |
+//! | Sprint | 2 | the input running left and right in steps (1/4 … 1/32) |
+//! | Crush | 2 | the input held for a few samples and cut to a few bits |
+//! | Flanger | 2 | the input plus itself 0.3–4 ms later, swept over 1 beat to 1 bar |
+//! | Chorus | 1 | the input with two slowly moving copies 8–19 ms later |
+//! | Gate | 3 | the input switched on and off in steps (1/8 … 1/32) |
 //! | Crushed flanger | 1 | the flanger, then the crusher (only with both on) |
+//!
+//! **Uncertainty** (u, 0–1) is how far a burst strays from its controls:
+//!
+//! - u = 0: every beat is a new segment, the kinds that are on take turns in a fixed
+//!   order (from a turn drawn per burst), and every value is the one set. A spin-up,
+//!   when tape may spin up, ends the burst.
+//! - Between: with probability u a segment's kind is drawn by weight instead of taking
+//!   its turn; a segment lasts 2 beats with probability u/2 (a bar with u/2 of that);
+//!   each knob strays from its setting by up to u times its spread; a choice that is
+//!   set moves to a neighbour with probability u/3. Auto always lets the cat pick.
 //!
 //! Every kind reads the capture only, so even the flanger and chorus have no state:
 //! they are a few reads behind the write head, swept by the time since the segment
 //! began. (No feedback: a feedback path would be state.)
 //!
-//! Every choice comes from a hash of (Seed, landing beat): no generator state, so the
-//! same landing plays the same burst in every run.
+//! Every choice comes from a hash of (Seed, landing beat) and the controls, which are
+//! read when the burst lands and held for it: no generator state, so the same landing
+//! plays the same burst in every run, and a knob turned mid-burst can't click.
 //!
 //! Every segment is a pure function of time and the capture, so a seam is just a
 //! crossfade (2 ms) between two of them. Stutter repeats fade with equal gain when the
@@ -48,13 +60,98 @@ const CORRELATED: f32 = 0.7;
 /// assumed until recorded stops are fitted.
 pub const STOP_POWER: f64 = 1.0;
 pub const SPRINT_WIDTH: f32 = 0.55;
-/// Flanger: the shortest delay and the sweep's depth, seconds.
+/// Flanger: the shortest delay and the sweep's full depth, seconds.
 const FLANGE_MIN: f32 = 0.0003;
 const FLANGE_DEPTH: f32 = 0.0037;
-/// Chorus: each copy's centre delay and sweep, seconds, and the sweep rates, Hz.
+/// Chorus: each copy's centre delay, the sweep at full depth (seconds), and the second
+/// copy's rate against the first (so the two never line up).
 const CHORUS_DELAYS: [f32; 2] = [0.012, 0.015];
-const CHORUS_SWING: f32 = 0.003;
-const CHORUS_RATES: [f32; 2] = [0.7, 0.9];
+const CHORUS_SWING: f32 = 0.004;
+const CHORUS_SPREAD: f32 = 1.3;
+/// The most segments a burst can hold: 2 bars of 8 beats, one per beat.
+pub const MAX_SEGMENTS: usize = 16;
+
+/// What the tape may do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TapeMode {
+    Both,
+    Stop,
+    SpinUp,
+}
+
+/// A burst's controls, read from the params when it lands and held for the burst.
+/// `None` is Auto: the cat picks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Controls {
+    pub palette: Palette,
+    /// 0–1: how far the burst strays from the rest (module docs).
+    pub uncertainty: f32,
+    /// Quarters.
+    pub stutter_slice: Option<f64>,
+    pub tape: TapeMode,
+    /// Beats.
+    pub tape_length: Option<f64>,
+    /// Quarters.
+    pub sprint_step: Option<f64>,
+    /// Quarters.
+    pub gate_step: Option<f64>,
+    /// The share of steps open, 0.1–1.
+    pub gate_density: f32,
+    /// Seconds.
+    pub gate_edge: f32,
+    pub crush_bits: f32,
+    /// Hold, in samples.
+    pub crush_downsample: f32,
+    /// Beats; 4 means a bar.
+    pub flanger_period: Option<f64>,
+    /// 0–1.
+    pub flanger_depth: f32,
+    /// Hz.
+    pub chorus_rate: f32,
+    /// 0–1.
+    pub chorus_depth: f32,
+}
+
+impl Controls {
+    /// The plugin's defaults.
+    pub const DEFAULT: Controls = Controls {
+        palette: Palette::ALL,
+        uncertainty: 0.5,
+        stutter_slice: None,
+        tape: TapeMode::Both,
+        tape_length: None,
+        sprint_step: None,
+        gate_step: None,
+        gate_density: 0.6,
+        gate_edge: 0.003,
+        crush_bits: 6.0,
+        crush_downsample: 6.0,
+        flanger_period: None,
+        flanger_depth: 1.0,
+        chorus_rate: 0.8,
+        chorus_depth: 0.75,
+    };
+
+    pub fn with(palette: Palette) -> Controls {
+        Controls {
+            palette,
+            ..Controls::DEFAULT
+        }
+    }
+}
+
+/// The values each choice can take, and what Auto picks from (weights).
+pub const SLICES: [f64; 4] = [1.0, 0.5, 0.25, 0.125];
+const SLICES_AUTO: [u32; 4] = [1, 1, 1, 0];
+pub const SPRINT_STEPS: [f64; 4] = [1.0, 0.5, 0.25, 0.125];
+const SPRINT_AUTO: [u32; 4] = [0, 1, 1, 0];
+pub const GATE_STEPS: [f64; 3] = [0.5, 0.25, 0.125];
+const GATE_AUTO: [u32; 3] = [1, 2, 1];
+pub const TAPE_LENGTHS: [f64; 3] = [0.5, 1.0, 2.0];
+const TAPE_AUTO: [u32; 3] = [0, 1, 1];
+/// Flanger sweeps, in beats; the last stands for a bar.
+pub const FLANGER_PERIODS: [f64; 3] = [1.0, 2.0, 4.0];
+const FLANGER_AUTO: [u32; 3] = [1, 1, 0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -101,21 +198,6 @@ impl Palette {
         chorus: false,
         gate: false,
     };
-
-    fn weights(&self) -> [u32; KINDS.len()] {
-        let w = |on: bool, weight: u32| if on { weight } else { 0 };
-        [
-            w(self.stutter, 4),
-            w(self.tape, 2),
-            w(self.tape, 1),
-            w(self.sprint, 2),
-            w(self.crush, 2),
-            w(self.flanger, 2),
-            w(self.chorus, 1),
-            w(self.gate, 3),
-            w(self.crush && self.flanger, 1),
-        ]
-    }
 }
 
 /// A crusher's settings: hold (samples) and bits.
@@ -123,6 +205,9 @@ impl Palette {
 struct Crush {
     hold: u64,
     bits: u32,
+    /// Where the holds are counted from: the burst's landing, so the segments of one
+    /// burst share one grid and a seam between two crushes adds no short hold.
+    grid: u64,
 }
 
 /// What plays: the input, or one segment's sound.
@@ -154,20 +239,28 @@ enum Voice {
         start: u64,
         crush: Crush,
     },
-    /// Sweeps once every `period` samples from `start`; crushed afterwards if `crush`.
+    /// Sweeps once every `period` samples from `start`, `depth` 0–1; crushed
+    /// afterwards if `crush`.
     Flanger {
         start: u64,
         period: u64,
+        depth: f32,
         crush: Option<Crush>,
     },
     Chorus {
         start: u64,
+        /// The first copy's sweep rate (Hz) and the depth (0–1).
+        rate: f32,
+        depth: f32,
     },
-    /// 1/16 steps of `step` samples; step j is open when bit j % 16 of `pattern` is set.
+    /// Steps of `step` samples; step j is open when it starts a beat (every
+    /// `per_beat`th) or bit j % 16 of `pattern` is set. Edges glide over `edge` samples.
     Gate {
         start: u64,
         step: u64,
+        per_beat: u64,
         pattern: u16,
+        edge: u32,
     },
 }
 
@@ -177,11 +270,35 @@ struct Segment {
     /// Its first beat, and the beat after its last.
     from: i64,
     to: i64,
-    /// Stutter slice or sprint step, in quarters; tape length, in beats; flanger
-    /// sweep, in beats.
+    /// Stutter slice, sprint or gate step, in quarters; tape length or flanger sweep,
+    /// in beats.
     size: f64,
-    /// Crusher hold and bits, or the gate's pattern.
-    detail: (u64, u32),
+    crush: Crush,
+    pattern: u16,
+    /// Flanger or chorus depth, 0–1.
+    depth: f32,
+    /// Chorus rate (Hz).
+    rate: f32,
+    /// Gate edge (seconds).
+    edge: f32,
+}
+
+impl Segment {
+    const EMPTY: Segment = Segment {
+        kind: Kind::Stutter,
+        from: 0,
+        to: 0,
+        size: 0.0,
+        crush: Crush {
+            hold: 1,
+            bits: 8,
+            grid: 0,
+        },
+        pattern: 0,
+        depth: 0.0,
+        rate: 0.0,
+        edge: 0.0,
+    };
 }
 
 /// splitmix64: a stateless hash, then a counter-based stream from it.
@@ -196,6 +313,36 @@ impl Draw {
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         mix(self.0)
+    }
+    /// Uniform in [0, 1).
+    fn unit(&mut self) -> f32 {
+        (self.next() >> 40) as f32 / (1u64 << 24) as f32
+    }
+    fn chance(&mut self, p: f32) -> bool {
+        self.unit() < p
+    }
+    /// −1 … 1.
+    fn swing(&mut self) -> f32 {
+        2.0 * self.unit() - 1.0
+    }
+    /// A choice: Auto picks by the `auto` weights; a set value moves to a neighbour
+    /// with probability u/3.
+    fn choice(&mut self, set: Option<f64>, values: &[f64], auto: &[u32], u: f32) -> f64 {
+        let nudge = self.chance(u / 3.0);
+        let up = self.chance(0.5);
+        let auto_pick = self.pick(auto);
+        match set {
+            None => values[auto_pick],
+            Some(v) => {
+                let i = values.iter().position(|&x| x == v).unwrap_or(0);
+                let j = match (nudge, up) {
+                    (false, _) => i,
+                    (true, true) => (i + 1).min(values.len() - 1),
+                    (true, false) => i.saturating_sub(1),
+                };
+                values[j]
+            }
+        }
     }
     /// An index drawn with the given weights (at least one non-zero).
     fn pick(&mut self, weights: &[u32]) -> usize {
@@ -218,6 +365,23 @@ impl Draw {
 fn smooth(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
+}
+
+/// `voice` plays (a processed copy of) the input at `t`, rather than other moments of it.
+fn follows(voice: Voice, t: i64) -> bool {
+    match voice {
+        Voice::Live
+        | Voice::Sprint { .. }
+        | Voice::Crush { .. }
+        | Voice::Flanger { .. }
+        | Voice::Chorus { .. }
+        | Voice::Gate { .. } => true,
+        // A stutter's first slice plays as it arrives.
+        Voice::Stutter { start, slice, .. } => t < (start + slice) as i64,
+        // A stop starts at speed, at the input (a few samples behind it).
+        Voice::Stop { start, .. } => t <= start as i64,
+        Voice::SpinUp { .. } => false,
+    }
 }
 
 /// The crusher's sample and hold: the sample at the start of `t`'s hold.
@@ -252,11 +416,182 @@ const KINDS: [Kind; 9] = [
     Kind::CrushedFlanger,
 ];
 
+/// Plans a burst landing on `beat` into `segments`; returns how many it uses (0 when
+/// no kind is on). The module docs say what Uncertainty does.
+fn plan(
+    segments: &mut [Segment; MAX_SEGMENTS],
+    beat: i64,
+    beats_per_bar: usize,
+    seed: u32,
+    c: &Controls,
+) -> usize {
+    let p = c.palette;
+    let u = c.uncertainty.clamp(0.0, 1.0);
+    let stop_ok = p.tape && c.tape != TapeMode::SpinUp;
+    let spin_ok = p.tape && c.tape != TapeMode::Stop;
+    // The turn order at u = 0. Tape stands for a stop, or a spin-up ending the burst.
+    let turns = [
+        (Kind::Stutter, p.stutter),
+        (Kind::Stop, p.tape),
+        (Kind::Sprint, p.sprint),
+        (Kind::Gate, p.gate),
+        (Kind::Crush, p.crush),
+        (Kind::Flanger, p.flanger),
+        (Kind::CrushedFlanger, p.crush && p.flanger),
+        (Kind::Chorus, p.chorus),
+    ];
+    if !turns.iter().any(|t| t.1) {
+        return 0;
+    }
+    let mut draw = Draw::new(seed, beat);
+    let bpb = beats_per_bar as i64;
+    let bar = beat.div_euclid(bpb);
+    let phrase_left = 8 - bar.rem_euclid(8);
+    let bars = (if draw.pick(&[3, 1]) == 0 { 1 } else { 2 }).min(phrase_left);
+    let end = beat + bars * bpb;
+    let mut turn = (draw.next() % turns.len() as u64) as usize;
+    let mut from = beat;
+    let mut count = 0;
+    let mut last_kind: Option<Kind> = None;
+    while from < end && count < MAX_SEGMENTS {
+        let left = end - from;
+        let longer = draw.chance(u * 0.5);
+        let bar_long = draw.chance(u * 0.5);
+        let mut len = match (longer, bar_long) {
+            (false, _) => 1,
+            (true, false) => 2,
+            (true, true) => bpb,
+        }
+        .min(left);
+        // The tape's length is drawn first: a stop needs room for itself.
+        let tape_length = draw.choice(c.tape_length, &TAPE_LENGTHS, &TAPE_AUTO, u);
+        let free = draw.chance(u);
+        let mut kind = None;
+        for _ in 0..2 {
+            let ends = len == left;
+            kind = if free {
+                let mut w = [
+                    if p.stutter { 4 } else { 0 },
+                    if stop_ok { 2 } else { 0 },
+                    if spin_ok && ends { 1 } else { 0 },
+                    if p.sprint { 2 } else { 0 },
+                    if p.crush { 2 } else { 0 },
+                    if p.flanger { 2 } else { 0 },
+                    if p.chorus { 1 } else { 0 },
+                    if p.gate { 3 } else { 0 },
+                    if p.crush && p.flanger { 1 } else { 0 },
+                ];
+                // No kind twice in a row while another may play.
+                if let Some(k) = last_kind {
+                    let mut without = w;
+                    without[k as usize] = 0;
+                    if without.iter().any(|&x| x > 0) {
+                        w = without;
+                    }
+                }
+                w.iter().any(|&x| x > 0).then(|| KINDS[draw.pick(&w)])
+            } else {
+                // The next kind that is on, in turn.
+                let mut found = None;
+                for _ in 0..turns.len() {
+                    let (k, on) = turns[turn % turns.len()];
+                    turn += 1;
+                    let k = match k {
+                        Kind::Stop if ends && spin_ok => Kind::SpinUp,
+                        Kind::Stop if !stop_ok => continue,
+                        k => k,
+                    };
+                    if on {
+                        found = Some(k);
+                        break;
+                    }
+                }
+                found
+            };
+            if kind.is_some() {
+                break;
+            }
+            // Only a spin-up could play, and it ends the burst: run to the end.
+            len = left;
+        }
+        let Some(kind) = kind else { break };
+        if kind == Kind::Stop {
+            len = len.max(tape_length.ceil() as i64).min(left);
+        }
+        segments[count] = fill(&mut draw, kind, from, from + len, bpb, tape_length, c, u);
+        count += 1;
+        last_kind = Some(kind);
+        from += len;
+    }
+    count
+}
+
+/// One segment of `kind` from beat `from` to `to`: its values, strayed by `u`.
+#[allow(clippy::too_many_arguments)]
+fn fill(
+    draw: &mut Draw,
+    kind: Kind,
+    from: i64,
+    to: i64,
+    bpb: i64,
+    tape_length: f64,
+    c: &Controls,
+    u: f32,
+) -> Segment {
+    let mut s = Segment {
+        kind,
+        from,
+        to,
+        ..Segment::EMPTY
+    };
+    s.size = match kind {
+        Kind::Stutter => draw.choice(c.stutter_slice, &SLICES, &SLICES_AUTO, u),
+        Kind::Sprint => draw.choice(c.sprint_step, &SPRINT_STEPS, &SPRINT_AUTO, u),
+        Kind::Gate => draw.choice(c.gate_step, &GATE_STEPS, &GATE_AUTO, u),
+        Kind::Stop | Kind::SpinUp => tape_length.min((to - from) as f64),
+        Kind::Flanger | Kind::CrushedFlanger => {
+            let v = draw.choice(c.flanger_period, &FLANGER_PERIODS, &FLANGER_AUTO, u);
+            if v == FLANGER_PERIODS[2] {
+                bpb as f64
+            } else {
+                v
+            }
+        }
+        Kind::Crush | Kind::Chorus => 0.0,
+    };
+    let bits = (c.crush_bits + 3.0 * u * draw.swing())
+        .round()
+        .clamp(2.0, 12.0);
+    let hold = (c.crush_downsample * (u * draw.swing()).exp2())
+        .round()
+        .clamp(1.0, 16.0);
+    s.crush = Crush {
+        hold: hold as u64,
+        bits: bits as u32,
+        grid: 0,
+    };
+    let density = (c.gate_density + 0.25 * u * draw.swing()).clamp(0.1, 1.0);
+    for k in 0..16 {
+        if draw.chance(density) {
+            s.pattern |= 1 << k;
+        }
+    }
+    s.edge = c.gate_edge;
+    let depth = if kind == Kind::Chorus {
+        c.chorus_depth
+    } else {
+        c.flanger_depth
+    };
+    s.depth = (depth + 0.3 * u * draw.swing()).clamp(0.0, 1.0);
+    s.rate = (c.chorus_rate * (u * draw.swing()).exp2()).clamp(0.05, 8.0);
+    s
+}
+
 pub struct Engine {
     rate: f32,
     capture: Capture,
     sinc: Sinc,
-    segments: [Segment; 3],
+    segments: [Segment; MAX_SEGMENTS],
     count: usize,
     /// The segment playing (index), if a burst runs.
     current: Option<usize>,
@@ -265,33 +600,33 @@ pub struct Engine {
     /// The voice fading out, and how far the fade has gone (samples).
     leaving: Voice,
     fade: u32,
+    /// This seam fades with equal gain: both sides follow the input (decided as the
+    /// seam starts).
+    equal_gain: bool,
     seam: u32,
     changed: bool,
+    /// The sample the running burst landed on.
+    landed_at: u64,
 }
 
 impl Engine {
     pub fn new(sample_rate: f32) -> Self {
-        let empty = Segment {
-            kind: Kind::Stutter,
-            from: 0,
-            to: 0,
-            size: 0.0,
-            detail: (0, 0),
-        };
         let seam = (SEAM_SECONDS * sample_rate).round().max(2.0) as u32;
         Self {
             rate: sample_rate,
             capture: Capture::new((CAPTURE_SECONDS * sample_rate) as usize),
             sinc: Sinc::new(),
-            segments: [empty; 3],
+            segments: [Segment::EMPTY; MAX_SEGMENTS],
             count: 0,
             current: None,
             spq: 1.0,
             voice: Voice::Live,
             leaving: Voice::Live,
+            equal_gain: false,
             fade: seam,
             seam,
             changed: false,
+            landed_at: 0,
         }
     }
 
@@ -317,58 +652,28 @@ impl Engine {
         spq: f64,
         beats_per_bar: usize,
         seed: u32,
-        palette: Palette,
+        controls: &Controls,
     ) {
-        let weights = palette.weights();
-        if weights.iter().all(|&w| w == 0) {
+        let count = plan(&mut self.segments, beat, beats_per_bar, seed, controls);
+        if count == 0 {
             return;
         }
-        let mut draw = Draw::new(seed, beat);
-        let bpb = beats_per_bar as i64;
-        let bar = beat.div_euclid(bpb);
-        let phrase_left = 8 - bar.rem_euclid(8);
-        let bars = (if draw.pick(&[3, 1]) == 0 { 1 } else { 2 }).min(phrase_left);
-        let beats = bars * bpb;
-        let parts = (draw.pick(&[3, 2, 1]) as i64 + 1).min(beats);
-        let mut from = beat;
-        for p in 0..parts {
-            let len = beats / parts + i64::from(p < beats % parts);
-            let last = p == parts - 1;
-            let mut w = weights;
-            if !last {
-                w[Kind::SpinUp as usize] = 0; // a spin-up leads into the next downbeat
-            }
-            if w.iter().all(|&x| x == 0) {
-                w[Kind::Stop as usize] = 1;
-            }
-            let kind = KINDS[draw.pick(&w)];
-            let size = match kind {
-                Kind::Stutter => [1.0, 0.5, 0.25][draw.pick(&[1, 1, 1])],
-                Kind::Sprint => [0.5, 0.25][draw.pick(&[1, 1])],
-                Kind::Stop | Kind::SpinUp => ((draw.pick(&[1, 1]) + 1) as f64).min(len as f64),
-                Kind::Flanger | Kind::CrushedFlanger => [1.0, 2.0][draw.pick(&[1, 1])],
-                Kind::Crush | Kind::Chorus | Kind::Gate => 0.0,
-            };
-            let detail = match kind {
-                Kind::Crush | Kind::CrushedFlanger => (
-                    [4, 6, 8][draw.pick(&[1, 1, 1])],
-                    [5, 6, 8][draw.pick(&[1, 1, 1])],
-                ),
-                // Every beat's first 1/16 stays open, so the gate keeps the groove.
-                Kind::Gate => ((draw.next() & 0xFFFF) | 0x1111, 0),
-                _ => (0, 0),
-            };
-            self.segments[p as usize] = Segment {
-                kind,
-                from,
-                to: from + len,
-                size,
-                detail,
-            };
-            from += len;
-        }
-        self.count = parts as usize;
+        self.count = count;
         self.spq = spq;
+        self.landed_at = now;
+        self.start_segment(0, now);
+    }
+
+    /// Tests and tools: plays one segment of `kind` alone for `beats` beats from
+    /// sample `now`, at the set values (no uncertainty), with no seam after its start.
+    #[doc(hidden)]
+    pub fn solo(&mut self, kind: Kind, controls: &Controls, now: u64, spq: f64, beats: i64) {
+        let mut draw = Draw::new(0, 0);
+        let tape = controls.tape_length.unwrap_or(1.0);
+        self.segments[0] = fill(&mut draw, kind, 0, beats, 4, tape, controls, 0.0);
+        self.count = 1;
+        self.spq = spq;
+        self.landed_at = now;
         self.start_segment(0, now);
     }
 
@@ -421,24 +726,39 @@ impl Engine {
             Kind::Crush => Voice::Crush {
                 start: now,
                 crush: Crush {
-                    hold: s.detail.0,
-                    bits: s.detail.1,
+                    grid: self.landed_at,
+                    ..s.crush
                 },
             },
             Kind::Flanger | Kind::CrushedFlanger => Voice::Flanger {
                 start: now,
                 period: samples(s.size),
+                depth: s.depth,
                 crush: (s.kind == Kind::CrushedFlanger).then_some(Crush {
-                    hold: s.detail.0,
-                    bits: s.detail.1,
+                    grid: self.landed_at,
+                    ..s.crush
                 }),
             },
-            Kind::Chorus => Voice::Chorus { start: now },
-            Kind::Gate => Voice::Gate {
+            Kind::Chorus => Voice::Chorus {
                 start: now,
-                step: samples(0.25),
-                pattern: s.detail.0 as u16,
+                rate: s.rate,
+                depth: s.depth,
             },
+            Kind::Gate => {
+                let step = samples(s.size);
+                // An edge never takes more than half a step, nor less than a seam.
+                let edge = ((s.edge * self.rate) as u64)
+                    .max(self.seam as u64)
+                    .min(step / 2)
+                    .max(1);
+                Voice::Gate {
+                    start: now,
+                    step,
+                    per_beat: (1.0 / s.size).round().max(1.0) as u64,
+                    pattern: s.pattern,
+                    edge: edge as u32,
+                }
+            }
         };
         self.current = Some(i);
         self.switch(voice);
@@ -466,9 +786,19 @@ impl Engine {
         if self.fade >= self.seam {
             return current;
         }
+        if self.fade == 0 {
+            self.equal_gain = follows(self.leaving, t) && follows(self.voice, t);
+        }
         let old = self.render(self.leaving, t, false);
-        let a = smooth((self.fade as f32 + 0.5) / self.seam as f32) * core::f32::consts::FRAC_PI_2;
-        let (o, n) = (a.cos(), a.sin());
+        let x = smooth((self.fade as f32 + 0.5) / self.seam as f32);
+        // Two processed copies of the same input are correlated: an equal-power fade
+        // between them would swell by up to 3 dB.
+        let (o, n) = if self.equal_gain {
+            (1.0 - x, x)
+        } else {
+            let a = x * core::f32::consts::FRAC_PI_2;
+            (a.cos(), a.sin())
+        };
         self.fade += 1;
         [old[0] * o + current[0] * n, old[1] * o + current[1] * n]
     }
@@ -561,22 +891,23 @@ impl Engine {
                 let g = core::f32::consts::SQRT_2;
                 [x[0] * g * a.cos(), x[1] * g * a.sin()]
             }
-            Voice::Crush { start, crush } => {
-                let x = self.capture.at(held(t, start, crush.hold));
+            Voice::Crush { crush, .. } => {
+                let x = self.capture.at(held(t, crush.grid, crush.hold));
                 [quantise(x[0], crush.bits), quantise(x[1], crush.bits)]
             }
             Voice::Flanger {
                 start,
                 period,
+                depth,
                 crush,
             } => match crush {
-                None => self.flange(t, start, period),
+                None => self.flange(t, start, period, depth),
                 Some(c) => {
-                    let x = self.flange(held(t, start, c.hold), start, period);
+                    let x = self.flange(held(t, c.grid, c.hold), start, period, depth);
                     [quantise(x[0], c.bits), quantise(x[1], c.bits)]
                 }
             },
-            Voice::Chorus { start } => {
+            Voice::Chorus { start, rate, depth } => {
                 let x = self.capture.at(t);
                 let s = (t - start as i64) as f32 / self.rate;
                 let mut y = [0.0; 2];
@@ -584,9 +915,10 @@ impl Engine {
                     let mut wet = 0.0;
                     for k in 0..2 {
                         // The right channel's sweeps run a quarter turn ahead: width.
-                        let phase = CHORUS_RATES[k] * s + 0.25 * c as f32 + 0.5 * k as f32;
+                        let r = if k == 0 { rate } else { rate * CHORUS_SPREAD };
+                        let phase = r * s + 0.25 * c as f32 + 0.5 * k as f32;
                         let d = CHORUS_DELAYS[k]
-                            + CHORUS_SWING * (core::f32::consts::TAU * phase).sin();
+                            + CHORUS_SWING * depth * (core::f32::consts::TAU * phase).sin();
                         wet += self
                             .sinc
                             .read(&self.capture, t as f64 - (d * self.rate) as f64)[c];
@@ -598,17 +930,20 @@ impl Engine {
             Voice::Gate {
                 start,
                 step,
+                per_beat,
                 pattern,
+                edge,
             } => {
                 let x = self.capture.at(t);
                 let since = (t - start as i64) as u64;
                 let j = since / step;
                 let into = since % step;
-                let open = |j: u64| f32::from(pattern >> (j % 16) & 1 == 1);
-                // Each step glides from the last over a seam (from the input at j = 0).
+                let open =
+                    |j: u64| f32::from(j.is_multiple_of(per_beat) || pattern >> (j % 16) & 1 == 1);
+                // Each step glides from the last over its edge (from the input at j = 0).
                 let from = if j == 0 { 1.0 } else { open(j - 1) };
-                let g = if into < self.seam as u64 {
-                    from + smooth((into as f32 + 0.5) / self.seam as f32) * (open(j) - from)
+                let g = if into < edge as u64 {
+                    from + smooth((into as f32 + 0.5) / edge as f32) * (open(j) - from)
                 } else {
                     open(j)
                 };
@@ -619,7 +954,7 @@ impl Engine {
 
     /// The flanger at `t`: the input plus itself a swept few milliseconds later, the
     /// right channel's sweep a quarter turn ahead.
-    fn flange(&self, t: i64, start: u64, period: u64) -> [f32; 2] {
+    fn flange(&self, t: i64, start: u64, period: u64, depth: f32) -> [f32; 2] {
         let x = self.capture.at(t);
         let phase = (t - start as i64) as f32 / period as f32;
         // Never closer than the sinc's half-length, so it never reads the future.
@@ -627,7 +962,7 @@ impl Engine {
         let mut y = [0.0; 2];
         for (c, out) in y.iter_mut().enumerate() {
             let sweep = 0.5 - 0.5 * (core::f32::consts::TAU * (phase + 0.25 * c as f32)).cos();
-            let d = shortest + FLANGE_DEPTH * self.rate * sweep;
+            let d = shortest + FLANGE_DEPTH * depth * self.rate * sweep;
             let late = self.sinc.read(&self.capture, t as f64 - d as f64)[c];
             *out = 0.6 * (x[c] + late);
         }
@@ -657,6 +992,7 @@ impl Engine {
         self.current = None;
         self.voice = Voice::Live;
         self.leaving = Voice::Live;
+        self.equal_gain = false;
         self.fade = self.seam;
         self.changed = false;
         let _ = self.rate;
@@ -671,10 +1007,14 @@ mod tests {
     const SPQ: f64 = 24000.0;
     const ALL: Palette = Palette::ALL;
 
+    fn plan_with(seed: u32, beat: i64, c: &Controls) -> Vec<Segment> {
+        let mut segments = [Segment::EMPTY; MAX_SEGMENTS];
+        let n = super::plan(&mut segments, beat, 4, seed, c);
+        segments[..n].to_vec()
+    }
+
     fn plan(seed: u32, beat: i64, palette: Palette) -> Vec<(Kind, i64, i64, f64)> {
-        let mut e = Engine::new(RATE);
-        e.land(beat, 0, SPQ, 4, seed, palette);
-        e.segments[..e.count]
+        plan_with(seed, beat, &Controls::with(palette))
             .iter()
             .map(|s| (s.kind, s.from, s.to, s.size))
             .collect()
@@ -717,6 +1057,83 @@ mod tests {
         assert!(plan(0, 0, Palette::NONE).is_empty());
     }
 
+    #[test]
+    fn with_no_uncertainty_kinds_take_turns_every_beat_at_the_set_values() {
+        let c = Controls {
+            uncertainty: 0.0,
+            stutter_slice: Some(0.125),
+            gate_step: Some(0.5),
+            crush_bits: 4.0,
+            crush_downsample: 3.0,
+            tape: TapeMode::Stop,
+            tape_length: Some(1.0),
+            ..Controls::DEFAULT
+        };
+        for seed in 0..20 {
+            for beat in (0..64).step_by(4) {
+                let p = plan_with(seed, beat, &c);
+                for (a, b) in p.iter().zip(p.iter().skip(1)) {
+                    assert_eq!(a.to - a.from, 1, "a new segment every beat");
+                    assert_ne!(a.kind, b.kind, "turns, never twice running");
+                }
+                for s in &p {
+                    match s.kind {
+                        Kind::Stutter => assert_eq!(s.size, 0.125),
+                        Kind::Gate => assert_eq!(s.size, 0.5),
+                        Kind::Crush => assert_eq!((s.crush.bits, s.crush.hold), (4, 3)),
+                        Kind::SpinUp => panic!("the tape only stops"),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn uncertainty_varies_lengths_and_values_within_their_ranges() {
+        let c = Controls {
+            uncertainty: 1.0,
+            ..Controls::DEFAULT
+        };
+        let (mut longer, mut bits) = (0, std::collections::BTreeSet::new());
+        for seed in 0..40 {
+            for beat in (0..64).step_by(4) {
+                let p = plan_with(seed, beat, &c);
+                for w in p.windows(2) {
+                    assert_ne!(w[0].kind, w[1].kind);
+                    assert_ne!(w[0].kind, Kind::SpinUp, "a spin-up only ends a burst");
+                }
+                for s in &p {
+                    longer += usize::from(s.to - s.from > 1);
+                    bits.insert(s.crush.bits);
+                    assert!((2..=12).contains(&s.crush.bits));
+                    assert!((1..=16).contains(&s.crush.hold));
+                    assert!((0.0..=1.0).contains(&s.depth));
+                }
+            }
+        }
+        assert!(longer > 50, "{longer} segments longer than a beat");
+        assert!(bits.len() >= 5, "{bits:?}");
+    }
+
+    #[test]
+    fn a_spin_up_only_tape_runs_to_the_end_of_the_burst() {
+        let c = Controls {
+            palette: Palette {
+                tape: true,
+                ..Palette::NONE
+            },
+            tape: TapeMode::SpinUp,
+            uncertainty: 0.0,
+            ..Controls::DEFAULT
+        };
+        for beat in (0..64).step_by(4) {
+            let p = plan_with(3, beat, &c);
+            assert_eq!(p.len(), 1);
+            assert_eq!(p[0].kind, Kind::SpinUp);
+        }
+    }
+
     /// Runs a burst of one kind on a 440 Hz tone.
     fn render(kind: Kind, size: f64, beats: i64) -> Vec<[f32; 2]> {
         let mut e = Engine::new(RATE);
@@ -734,7 +1151,7 @@ mod tests {
             from: 0,
             to: beats,
             size,
-            detail: (0, 0),
+            ..Segment::EMPTY
         };
         e.count = 1;
         e.spq = SPQ;
