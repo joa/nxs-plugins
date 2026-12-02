@@ -209,6 +209,9 @@ test("CPU and init time stay within budget, on every path", async () => {
     slowestInit = Math.max(slowestInit, plugin.initMs)
     const at = { pos: 0 }
     const row = []
+    // Warm up until all nine echoes sound (echo 9 is 9 × 0.375 s in at the default
+    // 1/8D): with taps still reading silence, a measure flatters every life.
+    cpuPercent(plugin, 4096, 4, input, at)
     for (const block of [4096, 1]) {
       cpuPercent(plugin, block, 0.5, input, at)
       const measured = Math.min(...[0, 1].map(() => cpuPercent(plugin, block, 1.0, input, at)))
