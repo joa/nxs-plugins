@@ -3,18 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=800, height=600" />
-    <title>Schroedinger</title>
+    <title>Schrödinger</title>
     <!-- @nxs-kit -->
     <style>
       /*
-       * Layout, top to bottom:
-       *   header   logo, name, presets, bypass
-       *   lab      the glass: the cat in its box with its charge, what it is doing,
-       *            and the beat strip (each beat's jump against the Appetite line)
-       *   zoomies  the burst kinds, and Seed
- *   panels   Appetite | Cat (treats, beats per bar) | Output
-       * Every box has a fixed size, so nothing moves when a value or the cat's mood
-       * changes.
+       * Layout, top to bottom (800 × 600):
+       *   header   56   logo, name, presets, bypass
+       *   lab     184   the glass: the cat in its box, its state and charge, and the
+       *                 beat strip (each beat's jump against the Appetite line)
+       *   row     124   Cat (when it wakes) | Song (beats per bar, sidechain) | Output
+       *   effects rest  one tab per effect, each with its switch and controls, and
+       *                 Burst (length, Uncertainty, Seed) beside them
+       * Every box has a fixed size, so nothing moves when a value, a tab or the
+       * cat's mood changes.
        */
       .nxs-plugin {
         gap: 10px;
@@ -26,54 +27,57 @@
 
       .lab {
         flex: none;
-        height: 200px;
+        height: 184px;
         display: grid;
-        grid-template-columns: 170px 160px minmax(0, 1fr);
-        column-gap: 16px;
+        grid-template-columns: 236px 170px minmax(0, 1fr);
+        column-gap: 14px;
         align-items: center;
-        padding: 12px 18px;
+        padding: 0 18px 0 6px;
         border-radius: var(--nxs-radius);
         --energy: 0;
       }
+
+      /* The cat. One pose shows per mood; within a pose only the lids, the glow
+         and the pupils follow the charge. Nothing moves on its own. */
       .box {
-        width: 170px;
-        height: 170px;
+        width: 236px;
+        height: 196px;
+        display: block;
       }
-      /* The cat: asleep it has closed eyes; charging its eyes open with the charge;
-         bursting it rises out of the box. Only colour, opacity and transforms inside
-         the picture change. */
-      .box .cat {
-        transition: none;
+      .box .pose,
+      .box .charged {
+        visibility: hidden;
       }
-      .lab[data-mood="3"] .box .cat {
-        transform: translateY(-18px);
+      .lab[data-mood="0"] .pose-asleep,
+      .lab[data-mood="1"] .pose-awake,
+      .lab[data-mood="2"] .pose-awake,
+      .lab[data-mood="2"] .charged,
+      .lab[data-mood="3"] .pose-burst {
+        visibility: visible;
       }
-      .box .open {
-        fill: var(--sg-eye);
-        opacity: calc(0.35 + var(--energy) * 0.65);
+      .box .lid {
+        transform: translateY(calc(2px - var(--energy) * 14px));
       }
-      .box .shut {
-        stroke: var(--sg-eye);
+      .box .glow {
+        opacity: calc(var(--energy) * 0.85);
+      }
+      .lab[data-mood="0"] .box .glow,
+      .lab[data-mood="3"] .box .glow {
         opacity: 0;
       }
-      .lab[data-mood="0"] .box .open {
-        opacity: 0;
+      .lab[data-mood="2"] .box .pupil {
+        transform: scaleX(1.7);
+        transform-box: fill-box;
+        transform-origin: center;
       }
-      .lab[data-mood="0"] .box .shut {
-        opacity: 0.8;
-      }
-      .box .halo {
-        fill: var(--sg-eye);
-        opacity: calc(var(--energy) * 0.22);
-      }
-      .lab[data-mood="3"] .box .halo {
-        fill: var(--sg-burst);
-        opacity: 0.35;
+      .lab[data-mood="3"] .box .crate {
+        transform: rotate(-4deg);
+        transform-origin: 120px 190px;
       }
 
       .status {
         display: grid;
-        grid-template-rows: 16px 36px 20px 18px;
+        grid-template-rows: 16px 36px 14px 36px;
         row-gap: 8px;
         align-content: center;
       }
@@ -84,11 +88,14 @@
         color: var(--nxs-ink-dim);
       }
       .mood {
-        font: 800 22px/36px var(--nxs-font-display);
-        letter-spacing: 0.04em;
+        font: 800 24px/36px var(--nxs-font-display);
+        letter-spacing: 0.02em;
         white-space: nowrap;
         overflow: hidden;
         color: var(--nxs-ink);
+      }
+      .lab[data-mood="3"] .mood {
+        color: var(--sg-burst);
       }
       .meter {
         height: 14px;
@@ -106,34 +113,39 @@
       .lab[data-mood="3"] .meter > div {
         background: var(--sg-burst);
       }
+      /* Two lines, always: what the cat does now, in plain words. */
       .hint {
-        font: 600 12px/18px var(--nxs-font-display);
+        font: 600 13px/18px var(--nxs-font-display);
         color: var(--nxs-ink-dim);
-        white-space: nowrap;
         overflow: hidden;
       }
       .strip {
         width: 100%;
-        height: 164px;
+        height: 160px;
         display: block;
       }
 
-      .panels {
-        flex: 1;
+      .row,
+      .effects {
         display: grid;
-        grid-template-columns: 1.6fr 1fr 1fr;
-        grid-template-rows: auto minmax(0, 1fr);
         gap: 10px;
         min-height: 0;
       }
-      .panels > .zoomies {
-        grid-column: 1 / -1;
+      .row {
+        flex: none;
+        height: 124px;
+        grid-template-columns: minmax(0, 1fr) 213px 160px;
       }
-      .panels > .nxs-panel {
+      .effects {
+        flex: 1;
+        grid-template-columns: minmax(0, 1fr) 236px;
+      }
+      .row > .nxs-panel,
+      .variation {
         padding: 8px 14px;
         display: grid;
         grid-template-rows: 15px minmax(0, 1fr);
-        row-gap: 8px;
+        row-gap: 6px;
         min-width: 0;
       }
       .section-name {
@@ -148,16 +160,68 @@
         gap: 10px;
         min-height: 0;
       }
-      /* The burst kinds: two columns of compact toggles. */
-      .kinds {
-        display: grid;
-        grid-template-columns: repeat(4, max-content);
-        gap: 6px 8px;
+      .row > .nxs-panel {
+        padding: 8px 10px;
+      }
+      .row .body {
+        justify-content: space-between;
+        gap: 6px;
       }
       .stack {
         display: grid;
-        gap: 8px;
+        gap: 6px;
         justify-items: center;
+      }
+      .note {
+        font: 600 12px/16px var(--nxs-font-display);
+        color: var(--nxs-ink-dim);
+        text-align: center;
+      }
+
+      .burst {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        row-gap: 8px;
+        min-height: 0;
+      }
+      .burst .field {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .burst .body {
+        justify-content: space-around;
+      }
+
+      /* An effect's pane: its switch, its controls, and one line on what it does. */
+      .pane {
+        height: 100%;
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) 18px;
+        row-gap: 4px;
+      }
+      .pane .controls {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        padding-left: 4px;
+      }
+      .pane .field {
+        display: grid;
+        gap: 6px;
+        justify-items: start;
+      }
+      .pane .about {
+        font: 600 13px/18px var(--nxs-font-display);
+        color: var(--nxs-ink-dim);
+        white-space: nowrap;
+        overflow: hidden;
+        padding-left: 4px;
+      }
+      /* An effect that is off dims its tab, so the whole set reads at a glance. */
+      .effects .nxs-tabs button.is-off {
+        opacity: 0.45;
       }
     </style>
   </head>
@@ -171,66 +235,221 @@
         <button data-nxs-toggle="12"></button>
       </header>
 
-      <section class="nxs-panel nxs-display lab" id="lab" data-mood="0" aria-label="The cat: its charge, what it is doing, and each beat's jump against the Appetite">
-        <svg class="box" viewBox="0 0 200 200" aria-hidden="true">
-          <circle class="halo" cx="100" cy="78" r="70" />
-          <g class="cat">
-            <path d="M44 132 Q38 96 50 76 L44 24 L88 54 Q100 50 112 54 L156 24 L150 76 Q162 96 156 132 Z" fill="var(--sg-fur)" />
-            <ellipse class="open" cx="80" cy="92" rx="12" ry="14" />
-            <ellipse class="open" cx="120" cy="92" rx="12" ry="14" />
-            <ellipse cx="80" cy="92" rx="3.5" ry="11" fill="var(--sg-fur)" class="open" style="fill: var(--sg-fur)" />
-            <ellipse cx="120" cy="92" rx="3.5" ry="11" fill="var(--sg-fur)" class="open" style="fill: var(--sg-fur)" />
-            <path class="shut" d="M68 94 Q80 102 92 94 M108 94 Q120 102 132 94" fill="none" stroke-width="4" stroke-linecap="round" />
+      <section class="nxs-panel nxs-display lab" id="lab" data-mood="0" aria-label="The cat: what it is doing, its charge, and each beat's jump against the Appetite">
+        <svg class="box" viewBox="0 0 240 200" aria-hidden="true">
+          <defs>
+            <radialGradient id="sg-fur" cx="0.38" cy="0.3" r="0.8">
+              <stop offset="0" stop-color="#34434a" />
+              <stop offset="0.45" stop-color="#172126" />
+              <stop offset="1" stop-color="#070b0d" />
+            </radialGradient>
+            <linearGradient id="sg-rim" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0.55" stop-color="#7fe8d0" stop-opacity="0" />
+              <stop offset="1" stop-color="#7fe8d0" stop-opacity="0.5" />
+            </linearGradient>
+            <radialGradient id="sg-iris" cx="0.5" cy="0.45" r="0.6">
+              <stop offset="0" stop-color="#f4ffd0" />
+              <stop offset="0.35" stop-color="#c6ff6e" />
+              <stop offset="1" stop-color="#4e8f1c" />
+            </radialGradient>
+            <radialGradient id="sg-iris-burst" cx="0.5" cy="0.45" r="0.6">
+              <stop offset="0" stop-color="#fff0f6" />
+              <stop offset="0.35" stop-color="#ff9cc0" />
+              <stop offset="1" stop-color="#a3285a" />
+            </radialGradient>
+            <radialGradient id="sg-halo" cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stop-color="#b8ff5c" stop-opacity="0.55" />
+              <stop offset="1" stop-color="#b8ff5c" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="sg-halo-burst" cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stop-color="#ff7aa8" stop-opacity="0.6" />
+              <stop offset="1" stop-color="#ff7aa8" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="sg-front" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#e2ac68" />
+              <stop offset="1" stop-color="#b87c3e" />
+            </linearGradient>
+            <linearGradient id="sg-side" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#9a6430" />
+              <stop offset="1" stop-color="#6e4520" />
+            </linearGradient>
+            <linearGradient id="sg-inside" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#3a2412" />
+              <stop offset="1" stop-color="#170d05" />
+            </linearGradient>
+            <linearGradient id="sg-flap-back" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#c58a4a" />
+              <stop offset="1" stop-color="#8e5c2c" />
+            </linearGradient>
+            <linearGradient id="sg-flap-front" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#f0c486" />
+              <stop offset="1" stop-color="#d49a58" />
+            </linearGradient>
+            <linearGradient id="sg-tape" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#f7dca8" stop-opacity="0.7" />
+              <stop offset="1" stop-color="#e9c584" stop-opacity="0.45" />
+            </linearGradient>
+            <radialGradient id="sg-floor" cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stop-color="#000" stop-opacity="0.55" />
+              <stop offset="1" stop-color="#000" stop-opacity="0" />
+            </radialGradient>
+            <!-- One head, used by every pose: cheeks wider than the crown, ears with a soft tip. -->
+            <path id="sg-head" d="M70 112 C62 98 64 80 72 70 L70 42 C70 38 74 37 77 39 L95 55 C101 53 109 53 115 55 L133 39 C136 37 140 38 140 42 L138 70 C146 80 148 98 140 112 C130 124 80 124 70 112 Z" />
+            <clipPath id="sg-eye-l"><ellipse cx="92" cy="86" rx="9" ry="10" /></clipPath>
+            <clipPath id="sg-eye-r"><ellipse cx="118" cy="86" rx="9" ry="10" /></clipPath>
+          </defs>
+
+          <ellipse cx="124" cy="186" rx="104" ry="11" fill="url(#sg-floor)" />
+
+          <!-- The box rocks while the cat bursts out of it. -->
+          <g class="crate">
+            <!-- Back flap, standing, and the dark inside. -->
+            <path d="M72 100 L208 104 L201 70 L80 66 Z" fill="url(#sg-flap-back)" />
+            <path d="M80 66 L201 70" stroke="#f2cf98" stroke-opacity="0.5" stroke-width="1.2" />
+            <path d="M36 116 L172 120 L208 104 L72 100 Z" fill="url(#sg-inside)" />
+            <path class="halo" d="M0 0" />
+            <ellipse class="glow" cx="105" cy="84" rx="62" ry="50" fill="url(#sg-halo)" />
+
+            <!-- Poses: one is shown, by mood. -->
+            <g class="pose pose-asleep" transform="translate(105 118) scale(1.2) translate(-105 -118)">
+              <g transform="translate(0 22)">
+                <use href="#sg-head" fill="url(#sg-fur)" transform="rotate(-6 105 90)" />
+                <use href="#sg-head" fill="none" stroke="url(#sg-rim)" stroke-width="1.6" transform="rotate(-6 105 90)" />
+                <path d="M82 88 Q91 94 100 88 M110 87 Q119 93 128 86" fill="none" stroke="#8fd85a" stroke-opacity="0.75" stroke-width="2.6" stroke-linecap="round" />
+              </g>
+              <g class="zzz" fill="none" stroke="#a8c8bf" stroke-opacity="0.7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M150 64 h9 l-9 10 h9" />
+                <path d="M166 46 h12 l-12 13 h12" />
+                <path d="M186 24 h15 l-15 17 h15" />
+              </g>
+            </g>
+
+            <g class="pose pose-awake" transform="translate(105 118) scale(1.2) translate(-105 -118)">
+              <use href="#sg-head" fill="url(#sg-fur)" />
+              <use href="#sg-head" fill="none" stroke="url(#sg-rim)" stroke-width="1.6" />
+              <!-- Inner ears. -->
+              <path d="M76 46 L90 58 L78 66 Z M134 46 L120 58 L132 66 Z" fill="#3a2630" fill-opacity="0.9" />
+              <path d="M98 60 l2 9 M105 58 v11 M112 60 l-2 9" stroke="#2c3a40" stroke-width="2" stroke-linecap="round" />
+              <!-- Eyes: lit iris, slit pupil, a glint; the lids rise with the charge. -->
+              <g clip-path="url(#sg-eye-l)">
+                <ellipse cx="92" cy="86" rx="9" ry="10" fill="url(#sg-iris)" />
+                <ellipse class="pupil" cx="92" cy="87" rx="2.6" ry="8" fill="#05080a" />
+                <circle cx="95" cy="82" r="2.2" fill="#fff" fill-opacity="0.85" />
+                <rect class="lid" x="80" y="66" width="24" height="20" fill="#121a1e" />
+              </g>
+              <g clip-path="url(#sg-eye-r)">
+                <ellipse cx="118" cy="86" rx="9" ry="10" fill="url(#sg-iris)" />
+                <ellipse class="pupil" cx="118" cy="87" rx="2.6" ry="8" fill="#05080a" />
+                <circle cx="121" cy="82" r="2.2" fill="#fff" fill-opacity="0.85" />
+                <rect class="lid" x="106" y="66" width="24" height="20" fill="#121a1e" />
+              </g>
+              <path d="M101.5 101 L108.5 101 L105 105 Z" fill="#c98a9a" />
+              <path d="M105 105 Q101 110 97 108 M105 105 Q109 110 113 108" fill="none" stroke="#0a0f12" stroke-width="1.4" stroke-linecap="round" />
+              <g class="whiskers" stroke="#d7efe6" stroke-opacity="0.55" stroke-width="0.9" stroke-linecap="round">
+                <path d="M86 104 L58 99 M86 107 L56 108 M86 110 L60 116" />
+                <path d="M124 104 L152 99 M124 107 L154 108 M124 110 L150 116" />
+              </g>
+            </g>
+
+            <!-- Front, side and the flaps folded out, over the cat. -->
+            <path d="M36 116 L172 120 L172 192 L36 188 Z" fill="url(#sg-front)" />
+            <path d="M172 120 L208 104 L208 174 L172 192 Z" fill="url(#sg-side)" />
+            <path d="M36 116 L172 120 L168 137 L32 133 Z" fill="url(#sg-flap-front)" />
+            <path d="M32 133 L168 137" stroke="#8a5a2a" stroke-opacity="0.55" stroke-width="1.2" />
+            <path d="M34 131 L167 135" stroke="#fff3da" stroke-opacity="0.35" stroke-width="0.8" stroke-dasharray="2 2" />
+            <path d="M36 116 L72 100 L46 84 L8 102 Z" fill="url(#sg-flap-front)" />
+            <path d="M8 102 L46 84" stroke="#fff3da" stroke-opacity="0.45" stroke-width="0.8" stroke-dasharray="2 2" />
+            <path d="M172 120 L208 104 L234 116 L198 134 Z" fill="url(#sg-flap-back)" />
+            <!-- Tape down the front, and the lab's label. -->
+            <path d="M94 135 L116 136 L116 191 L94 190 Z" fill="url(#sg-tape)" />
+            <g transform="translate(130 148) rotate(1.2)">
+              <rect width="30" height="22" rx="2" fill="#f3ead8" />
+              <path d="M5 7 h14 M5 12 h20 M5 17 h11" stroke="#9a8a72" stroke-width="1.6" stroke-linecap="round" />
+              <circle cx="24" cy="6" r="3" fill="none" stroke="#2f6f63" stroke-width="1.4" />
+            </g>
+            <path d="M46 150 v12 m-4 -8 l4 -4 l4 4 M56 150 v12 m-4 -8 l4 -4 l4 4" fill="none" stroke="#7a4c22" stroke-opacity="0.7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M172 120 L172 192" stroke="#5a3818" stroke-opacity="0.6" />
+            <!-- Charged: paws over the front flap, and the tail up behind the box. -->
+            <g class="charged">
+              <path d="M196 112 C214 96 206 72 220 58 C226 52 234 56 230 63 C220 76 228 98 206 118" fill="url(#sg-fur)" />
+              <path d="M206 118 C228 98 220 76 230 63" fill="none" stroke="url(#sg-rim)" stroke-width="1.6" />
+              <path d="M70 128 C70 118 92 118 92 128 L92 136 C92 142 70 142 70 136 Z" fill="url(#sg-fur)" />
+              <path d="M118 129 C118 119 140 119 140 129 L140 137 C140 143 118 143 118 137 Z" fill="url(#sg-fur)" />
+              <path d="M77 136 v5 M85 136 v5 M125 137 v5 M133 137 v5" stroke="#41535a" stroke-width="1.3" stroke-linecap="round" />
+            </g>
           </g>
-          <path d="M14 128 L36 116 L164 116 L186 128 Z" fill="#2b1a0c" />
-          <path d="M14 128 L0 98 L48 90 L58 128 Z M186 128 L200 98 L152 90 L142 128 Z" fill="var(--sg-box-dark)" />
-          <path d="M8 130 L192 130 L192 196 L8 196 Z" fill="var(--sg-box)" />
-          <rect x="86" y="130" width="28" height="66" fill="#f0d29e" fill-opacity="0.45" />
+
+          <!-- Bursting: out of the box and up. -->
+          <g class="pose pose-burst">
+            <g class="streaks" stroke="#ff7aa8" stroke-linecap="round" stroke-width="2.4" stroke-opacity="0.75">
+              <path d="M30 60 l-16 -4 M34 80 l-22 0 M40 98 l-18 6 M184 30 l14 -10 M196 84 l22 -2 M190 104 l18 6" />
+            </g>
+            <g fill="#ffd166">
+              <path d="M26 24 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 l6 -2 Z" />
+              <path d="M196 10 l1.6 4.4 l4.4 1.6 l-4.4 1.6 l-1.6 4.4 l-1.6 -4.4 l-4.4 -1.6 l4.4 -1.6 Z" />
+            </g>
+            <ellipse cx="108" cy="70" rx="66" ry="56" fill="url(#sg-halo-burst)" />
+            <!-- Up out of the box: body, forelegs thrown wide, tail whipping. -->
+            <path d="M150 120 C176 104 190 70 212 54 C220 48 228 56 220 62 C200 78 188 112 160 128 Z" fill="url(#sg-fur)" />
+            <path d="M82 126 C76 104 80 84 90 70 L122 70 C132 84 136 104 130 126 Z" fill="url(#sg-fur)" />
+            <path d="M92 84 C76 76 60 62 48 44" stroke="url(#sg-fur)" stroke-width="13" stroke-linecap="round" fill="none" />
+            <path d="M120 84 C136 76 152 62 164 44" stroke="url(#sg-fur)" stroke-width="13" stroke-linecap="round" fill="none" />
+            <circle cx="47" cy="41" r="8.5" fill="#1a2428" />
+            <circle cx="165" cy="41" r="8.5" fill="#1a2428" />
+            <path d="M43 36 l-2 -4 M48 34 v-4 M53 36 l2 -4 M161 36 l-2 -4 M166 34 v-4 M171 36 l2 -4" stroke="#41535a" stroke-width="1.3" stroke-linecap="round" />
+            <g transform="translate(1 -40)">
+              <use href="#sg-head" fill="url(#sg-fur)" />
+              <use href="#sg-head" fill="none" stroke="url(#sg-rim)" stroke-width="1.6" />
+              <path d="M76 46 L90 58 L78 66 Z M134 46 L120 58 L132 66 Z" fill="#4a2636" />
+              <path d="M98 60 l2 9 M105 58 v11 M112 60 l-2 9" stroke="#2c3a40" stroke-width="2" stroke-linecap="round" />
+              <ellipse cx="92" cy="86" rx="10" ry="11" fill="url(#sg-iris-burst)" />
+              <ellipse cx="118" cy="86" rx="10" ry="11" fill="url(#sg-iris-burst)" />
+              <ellipse cx="92" cy="87" rx="5" ry="8" fill="#05080a" />
+              <ellipse cx="118" cy="87" rx="5" ry="8" fill="#05080a" />
+              <circle cx="95.5" cy="82" r="2.4" fill="#fff" />
+              <circle cx="121.5" cy="82" r="2.4" fill="#fff" />
+              <path d="M101.5 101 L108.5 101 L105 105 Z" fill="#d98aa4" />
+              <path d="M97 107 Q105 116 113 107 Q105 111 97 107 Z" fill="#2a0f18" />
+              <g stroke="#ffe0ec" stroke-opacity="0.6" stroke-width="0.9" stroke-linecap="round">
+                <path d="M86 104 L56 96 M86 108 L54 108 M124 104 L154 96 M124 108 L156 108" />
+              </g>
+            </g>
+            <!-- The front flap and box edge stay in front of the body. -->
+            <path d="M36 116 L172 120 L168 137 L32 133 Z" fill="url(#sg-flap-front)" transform="rotate(-4 120 150)" />
+          </g>
         </svg>
         <div class="status">
           <span class="caption">The cat</span>
           <span class="mood" id="mood">asleep</span>
           <div class="meter"><div></div></div>
-          <span class="hint" id="hint">play to wake it</span>
+          <span class="hint" id="hint">press play: it listens before it can burst</span>
         </div>
         <canvas class="strip" id="strip"></canvas>
       </section>
 
-      <section class="panels">
-        <div class="nxs-panel zoomies">
-          <span class="section-name">Zoomies</span>
-          <div class="body">
-            <div class="kinds">
-              <button data-nxs-toggle="6"></button>
-              <button data-nxs-toggle="7"></button>
-              <button data-nxs-toggle="8"></button>
-              <button data-nxs-toggle="16"></button>
-              <button data-nxs-toggle="13"></button>
-              <button data-nxs-toggle="14"></button>
-              <button data-nxs-toggle="15"></button>
-            </div>
-            <div data-nxs-knob="5" data-nxs-size="small"></div>
-          </div>
-        </div>
+      <section class="row">
         <div class="nxs-panel">
-          <span class="section-name">Appetite</span>
+          <span class="section-name">Cat</span>
           <div class="body">
             <div data-nxs-knob="0" data-nxs-size="small"></div>
             <div class="stack">
               <span class="caption">Memory</span>
               <div data-nxs-choice="1" data-nxs-labels="4|8|16"></div>
+            </div>
+            <div class="stack">
               <span class="caption">On jump</span>
               <div data-nxs-choice="2"></div>
             </div>
           </div>
         </div>
         <div class="nxs-panel">
-          <span class="section-name">Cat</span>
+          <span class="section-name">Song</span>
           <div class="body">
-            <div class="stack">
-              <button data-nxs-toggle="4"></button>
-            </div>
             <div data-nxs-knob="3" data-nxs-size="small" data-nxs-label="Beats/bar"></div>
+            <div class="stack">
+              <button data-nxs-toggle="4" data-nxs-label="Sidechain"></button>
+              <span class="note">each hit charges<br />the cat faster</span>
+            </div>
           </div>
         </div>
         <div class="nxs-panel">
@@ -241,6 +460,93 @@
           </div>
         </div>
       </section>
+
+      <section class="effects">
+        <div class="nxs-panel" data-nxs-tabs="Stutter|Tape|Sprint|Gate|Crush|Flanger|Chorus" id="effects">
+          <div data-nxs-pane data-nxs-live="live:0">
+            <div class="pane">
+              <div class="controls">
+                <button data-nxs-toggle="6" data-nxs-label="On"></button>
+                <div class="field"><span class="caption">Slice</span><div data-nxs-choice="18"></div></div>
+              </div>
+              <span class="about">Grabs a slice of the beat and repeats it.</span>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="live:1">
+            <div class="pane">
+              <div class="controls">
+                <button data-nxs-toggle="7" data-nxs-label="On"></button>
+                <div class="field"><span class="caption">Mode</span><div data-nxs-choice="19"></div></div>
+                <div class="field"><span class="caption">Length</span><div data-nxs-choice="20" data-nxs-labels="Auto|1/2|1|2"></div></div>
+              </div>
+              <span class="about">Slows the sound to a stop, or spins it up into the next bar.</span>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="live:2">
+            <div class="pane">
+              <div class="controls">
+                <button data-nxs-toggle="8" data-nxs-label="On"></button>
+                <div class="field"><span class="caption">Rate</span><div data-nxs-choice="21"></div></div>
+              </div>
+              <span class="about">Runs the sound left and right.</span>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="live:3">
+            <div class="pane">
+              <div class="controls">
+                <button data-nxs-toggle="16" data-nxs-label="On"></button>
+                <div class="field"><span class="caption">Rate</span><div data-nxs-choice="22"></div></div>
+                <div data-nxs-knob="23" data-nxs-size="small" data-nxs-label="Density"></div>
+                <div data-nxs-knob="24" data-nxs-size="small" data-nxs-label="Edge"></div>
+              </div>
+              <span class="about">Chops the sound on and off. Every beat starts open.</span>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="live:4">
+            <div class="pane">
+              <div class="controls">
+                <button data-nxs-toggle="13" data-nxs-label="On"></button>
+                <div data-nxs-knob="25" data-nxs-size="small" data-nxs-label="Bits"></div>
+                <div data-nxs-knob="26" data-nxs-size="small" data-nxs-label="Downsample"></div>
+              </div>
+              <span class="about">Gritty, lo-fi digital. With Flanger on too, sometimes both at once.</span>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="live:5">
+            <div class="pane">
+              <div class="controls">
+                <button data-nxs-toggle="14" data-nxs-label="On"></button>
+                <div class="field"><span class="caption">Sweep</span><div data-nxs-choice="27" data-nxs-labels="Auto|1 beat|2 beats|1 bar"></div></div>
+                <div data-nxs-knob="28" data-nxs-size="small" data-nxs-label="Depth"></div>
+              </div>
+              <span class="about">A jet-like sweep, in time with the song.</span>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="live:6">
+            <div class="pane">
+              <div class="controls">
+                <button data-nxs-toggle="15" data-nxs-label="On"></button>
+                <div data-nxs-knob="29" data-nxs-size="small" data-nxs-label="Rate"></div>
+                <div data-nxs-knob="30" data-nxs-size="small" data-nxs-label="Depth"></div>
+              </div>
+              <span class="about">A wide, wobbly doubling.</span>
+            </div>
+          </div>
+        </div>
+        <div class="nxs-panel variation">
+          <span class="section-name">Burst</span>
+          <div class="burst">
+            <div class="field">
+              <span class="caption">Length</span>
+              <div data-nxs-menu="31"></div>
+            </div>
+            <div class="body">
+              <div data-nxs-knob="17" data-nxs-size="small"></div>
+              <div data-nxs-knob="5" data-nxs-size="small"></div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <script>
@@ -248,7 +554,7 @@
 
       // ---------- The cat ----------
       // `cat`: [mood, energy, burst kind, beats in the strip, beats per bar, landing].
-      const MOODS = ["asleep", "charging", "charged", "zoomies!"]
+      const MOODS = ["asleep", "charging", "charged", "bursting!"]
       const KINDS = ["stutter", "tape stop", "spin-up", "sprint", "crush", "flanger", "chorus", "gate", "crushed flanger"]
       const lab = document.getElementById("lab")
       const moodText = document.getElementById("mood")
@@ -268,7 +574,15 @@
           lab.style.setProperty("--energy", e)
         }
         const hint =
-          mood === 3 ? KINDS[kind] ?? "" : landing ? "landing on the next bar" : mood === 0 ? "listening, warming up" : mood === 2 ? "waiting for a jump" : "napping"
+          mood === 3
+            ? `${KINDS[kind] ?? ""}, on the beat`
+            : landing
+              ? "the music jumped: bursting on the next bar"
+              : mood === 0
+                ? "listening to the last bars before it can burst"
+                : mood === 2
+                  ? "charged: waiting for the music to jump"
+                  : "napping and charging up"
         if (hint !== shown.hint) {
           shown.hint = hint
           hintText.textContent = hint
@@ -337,6 +651,16 @@
         NXS.frame(drawStrip)
       })
       NXS.param(0).onChange(() => NXS.frame(drawStrip))
+
+      // ---------- Effect tabs ----------
+      // An effect that is off dims its tab label (the switch lives in the pane).
+      const SWITCHES = [6, 7, 8, 16, 13, 14, 15]
+      const tabButtons = document.querySelectorAll("#effects .nxs-tabs button")
+      SWITCHES.forEach((id, i) => {
+        const dim = () => tabButtons[i]?.classList.toggle("is-off", NXS.param(id).plain < 0.5)
+        NXS.param(id).onChange(() => NXS.frame(dim))
+        dim()
+      })
 
       // ---------- Presets ----------
       // A pick in the menu (a click, a key) arms `picking` for two seconds; the
