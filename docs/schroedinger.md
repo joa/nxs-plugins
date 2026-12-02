@@ -4,9 +4,10 @@
 > jump are params (§5). Every threshold in "Proof" was set here before it was measured.
 
 Most glitch effects roll dice. Schrödinger runs on a cat's energy. While the music is
-calm, the cat charges up. When the music jumps, a charged cat gets the zoomies, locked to
-the beat: tape-speed runs, stutters and a sprint across the stereo field. Then it naps and
-charges again. Treats (the sidechain) charge it faster. The same project glitches the same
+calm, the cat charges up. When the music jumps, a charged cat bursts out, locked to the
+beat: tape-speed runs, stutters, a sprint across the stereo field, a gate, a crusher, a
+flanger, a chorus. Then it naps and charges again. Sidechain hits (the cat's treats)
+charge it faster. The same project glitches the same
 way every time it plays or renders. The icon is the cat in its box, edge to edge.
 
 The real question is a detection problem. Producers place stutters and tape stops after
@@ -216,7 +217,27 @@ are marked **assumed** until real edits replace them.
 
 - **Landing.** On the next downbeat after the trigger (measured delay: median 4 beats,
   0 at best).
-- **Length.** 1 bar (weight 3) or 2 bars (weight 1), never past the next 8-bar boundary.
+- **Length.** Burst Length (param 31). Auto: 1 bar (weight 3) or 2 bars (weight 1).
+  The producer asked for it in musical time (2026-12-02, "very short"): 1/16, 1/8, 1/4
+  and 1/2 notes, 1 bar and 2 bars. Bars never run past the next 8-bar boundary; a burst
+  under a beat plays its first segment and fades back to the input (2 ms) mid-beat.
+- **Segments.** The producer tested it in Audiotool (2026-12-02): bursts sounded like
+  "one and the same effect" (52 % of them were a single segment). A burst now changes
+  segment on every beat line; the kinds come from the weights below.
+- **Uncertainty** u (param 17, default 0.5) is how far a burst strays from the order and
+  the settings:
+  - u = 0: the switched-on kinds take turns, one per beat, in a fixed order from a turn
+    drawn per burst; every value is as set. If tape may spin up, a spin-up ends the burst.
+  - u > 0: a segment's kind is drawn by weight with probability u; a segment lasts 2 beats
+    with probability u/2, a bar with u/2 of that; knobs stray by u × spread (bits ±3u,
+    hold ×2^(±u), gate density ±0.25u, depths ±0.3u, chorus rate ×2^(±u)); a set choice
+    moves to a neighbour with probability u/3, and Auto lets the cat choose.
+  - Consecutive segments never repeat a kind while another is on.
+- **Controls** (params 18–30, appended so saved projects keep their ids): stutter slice,
+  tape mode (both, stop, spin-up) and length, sprint rate, gate rate, density and edge,
+  crush bits and downsample, flanger rate and depth, chorus rate and depth. A choice of
+  Auto keeps the cat's weighted pick. The controls are read when a burst lands, so a plan
+  is a function of (Seed, landing beat, controls) and a looped section replays it.
 - **Kinds and weights.**
   - Stutter, 4: slices of 1/4, 1/8 or 1/16 note, repeated to fill.
   - Tape stop, 2: over 1–2 beats, on the fitted curve of §7.
@@ -234,9 +255,11 @@ are marked **assumed** until real edits replace them.
     the time since the segment began. No feedback, since feedback would be state.
 - **Seams.** Each repeat crossfades for 2 ms on a smoothstep, `x²(3 − 2x)` (quarter-sine
   and linear fades left corners the click analyser read at 24 dB). Gate steps glide over
-  the same 2 ms. A spin-up runs on at 1× after it reaches speed, so its head never freezes.
+  their Edge (2–20 ms, at most half a step). The crusher's hold grid counts from the
+  burst's landing, so two crushing segments in a row hold in step. A spin-up runs on at 1× after it reaches speed, so its head never freezes.
   - equal gain where the repeats are correlated (the same slice repeated: correlation
-    > 0.7 over the fade);
+    > 0.7 over the fade), and where both sides follow the input (a gate into a flanger:
+    correlated copies, which equal power would swell by 3 dB);
   - equal power otherwise.
   - Both are measured with `clicks.rs` against a threshold in §8.
 
@@ -289,20 +312,26 @@ A miss is recorded in §9. No threshold is loosened to pass.
 | 1a | 1 trample: one held-out track, a burst 16 bars into a 16-bar build | **miss** |
 | 1b | 1 of 3 drops within 8 beats (delay 4); a random rule at the same rate: 0.046 | pass |
 | 1c | 0.25 false alarms per minute | pass |
-| 2 | Against its own curve: 0.0 cents over 30 stops. Against real takes: not measured | pending |
+| 2 | Against its own curve: 0.0 cents over 3 stops (1/2, 1 and 2 beats). Against real takes: not measured | pending |
 | 3 | Analysers checked first: a chord alone reads below 0 dB, a 2 ms hole above 40 dB | pass |
 | 4 | Harness: bit-exact 8 bars after a live start at bar 17, any block size | pass (Studio pending) |
 | 5 | Not run | pending |
 | 6a | `reset()` against a fresh instance: bit-exact | pass |
 | 6b | Bypass mid-burst: −5.53 dB on the click analyser, threshold 3 dB | pass |
-| 6c | Timed over whole bursts, worst kind (chorus): 0.78 % of real time at block 4096, 3.94 % at block 1; budgets 3 % and 6 % | pass |
+| 6c | Timed over whole bursts, worst kind (chorus): 0.79 % of real time at block 4096, 4.93 % at block 1; budgets 3 % and 6 % | pass |
 | 6d | A hit on every beat shrinks the nap from 4 bars to 1: a second jump 2 bars after a burst bursts too (detector test) | pass |
 
-- **Seams** (proof 3's use): the worst excess over the sound's own reading, over every
-  kind, 8 seeds and 4 landings on a sustained chord, is 0.44 dB against 3 dB.
-- The crusher's quantisation noise reads 5.5 dB on the click analyser with no seam at all,
-  so for palettes that crush, a seam is judged by what it adds to that baseline. Clean
-  palettes are judged alone.
+- **Seams** (proof 3's use): 21 cases, every control at its extremes (mostly at no
+  uncertainty, so a seam every beat) and the clean kinds at full uncertainty, 12 seeds
+  and 3 landings each on a sustained chord. The worst excess over the sound's own reading
+  is 2.44 dB against 3 dB (all clean kinds, uncertain).
+- A crushing case is judged by what seams add over its own reading, measured on one
+  segment played alone (`Engine::solo`) over the same moments as the burst: the crusher's
+  quantisation noise comes and goes with the waveform, so the click analyser reads it as
+  clicks with no seam at all. Clean cases are judged alone.
+- The crushed flanger at 2 bits reads 67.7 dB on its own: quiet notches round to silence
+  and come back. That is its sound, and at that setting seams can't be judged by this
+  analyser.
 - **Parity.** The plugin's detector and the study's agree on the tune set: hit 0.43,
   delay 4, no tramples, 0.79 false alarms a minute without drops.
 
