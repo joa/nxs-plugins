@@ -127,3 +127,10 @@ dependencies = [
  "nxs-analysis",
  "nxs-dsp",
 ]
+
+[[package]]
+name = "schroedinger-probe"
+version = "0.1.0"
+dependencies = [
+ "nxs",
+]
