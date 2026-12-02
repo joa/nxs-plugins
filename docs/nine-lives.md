@@ -555,3 +555,28 @@ before scoring. Heard means ≥ 12/16 (one-sided binomial, p ≤ 0.038).
 - **For later listening tests:** sessions must be short, with fewer pairs and
   shorter clips. Long ABX runs aren't done.
 - **One listener, no second producer yet.**
+
+## Decisions (2026-12-02, the user)
+
+- **D: architecture A, multi-tap.**
+  - Echo n is life n applied to the dry sound, and it is the default.
+  - The user heard A against B on drums (16/16) and preferred A. On the vocal they had
+    no preference.
+- **D: subtler lives, and Restart on hit.** The user preferred C over B on drums and
+  vocal, and named both readings of that:
+  - **Subtler:** nine lives at full level are too much on dense material.
+  - **Restart:** a "Restart on hit" switch lets each new hit start the journey over,
+    which is C's behaviour, offered as an option on A.
+- **D: every candidate life stays on the path:** Clean, Crush, Vowel, Whisker, Thin
+  (telephone band), Saturate, Dark, Wobble and Ghost.
+  - Crush is reworked: magnitude truncation, and a step relative to the echo's level.
+  - Wobble and Ghost get a DC fix.
+  - Ghost's 30 ms is absorbed in its tap.
+- **D: no host probe; design blind.** Time follows any jump in tempo or position at
+  any block with a crossfade.
+
+Still to agree before building:
+
+- What follows echo 9 (proposed: silence, so nothing loops and Q6 holds trivially).
+- The crossfade length (proposed: 50 ms equal power, the best measured).
+- How "subtler" is set (proposed below).
