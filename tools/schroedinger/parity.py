@@ -61,6 +61,31 @@ def main():
         print(tid, "plugin lands on", landings[tid])
     result = {"role": role, "plugin": detect.evaluate(tracks, lambda tid: landings[tid]), "landings": landings}
     print("\nplugin:", result["plugin"])
+    if held_out:
+        # Proof 1 as agreed (docs section 8): hits within N = 8 beats, 0 tramples,
+        # Y <= 1/min, and at least 3x a random rule at the same burst rate.
+        within = detect.evaluate(tracks, lambda tid: landings[tid], n_beats=8)
+        rate = within["bursts_per_min"]
+        rng = np.random.default_rng(1)
+        draws = []
+        for _ in range(2000):
+            def random_lands(tid):
+                t = tracks[tid]
+                n = rng.poisson(rate * t["beats"] / t["bpm"])
+                return sorted(rng.choice(np.arange(0, t["beats"], 4), size=min(n, t["beats"] // 4), replace=False))
+            draws.append(detect.evaluate(tracks, random_lands, n_beats=8)["hit_rate"])
+        random_hit = float(np.mean(draws))
+        verdicts = {
+            "1a tramples == 0": within["tramples"] == 0,
+            "1b hit within 8 beats >= 1/3": within["hit_rate"] >= 1 / 3 - 1e-9,
+            "1b hit >= 3x random": within["hit_rate"] >= 3 * random_hit,
+            "1c false/min no-drop <= 1.0": within["false_per_min_no_drop"] <= 1.0,
+        }
+        result.update(within8=within, random_hit_rate=random_hit, verdicts=verdicts)
+        print("within 8 beats:", within)
+        print("random at the same rate: hit", round(random_hit, 3))
+        for k, v in verdicts.items():
+            print(("PASS " if v else "MISS ") + k)
     if not held_out:
         study = {}
         for tid, t in tracks.items():
