@@ -24,6 +24,7 @@ pub mod fft;
 pub mod glottal;
 pub mod halfband;
 pub mod ladder;
+pub mod level_match;
 pub mod lf;
 pub mod lfo;
 pub mod limiter;
