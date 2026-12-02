@@ -1,0 +1,9 @@
+/*
+ * Theme: schroedinger. Starts from the kit defaults; override any custom property from
+ * ui/nxs-ui.css here, and put decoration under `.nxs-theme-schroedinger`.
+ */
+
+:root {
+  --nxs-accent: #9fd3ff;
+  --nxs-accent-2: #ffb38a;
+}
