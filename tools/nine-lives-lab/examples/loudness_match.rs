@@ -117,9 +117,18 @@ fn journey() -> Vec<(Make, f64)> {
     vec![
         (Box::new(|| Box::new(Clean)), 0.0),
         (Box::new(|| Box::new(CaticomCrush::new(6, 3))), 0.0),
-        (Box::new(|| Box::new(Vowel::new(Row::AA, 130.81, RATE))), -10.3),
-        (Box::new(|| Box::new(Whisker::new(Material::String, 220.0, 1.2, RATE))), -2.4),
-        (Box::new(|| Box::new(ThinPhone::new(500.0, 2500.0, RATE))), 7.6),
+        (
+            Box::new(|| Box::new(Vowel::new(Row::AA, 130.81, RATE))),
+            -10.3,
+        ),
+        (
+            Box::new(|| Box::new(Whisker::new(Material::String, 220.0, 1.2, RATE))),
+            -2.4,
+        ),
+        (
+            Box::new(|| Box::new(ThinPhone::new(500.0, 2500.0, RATE))),
+            7.6,
+        ),
         (Box::new(|| Box::new(Saturate::new(24.0))), 7.4),
         (Box::new(|| Box::new(Dark::new(1500.0, 2.0, RATE))), 14.5),
         (Box::new(|| Box::new(Wobble::new(RATE))), 0.6),
@@ -177,12 +186,18 @@ fn score(name: &str, x: &Stereo, s: Settings) -> (f64, f64, f64) {
             wobble = wobble.max(t[t.len() * 95 / 100] - t[t.len() * 5 / 100]);
         }
     }
-    let worst = errors.iter().fold(0.0f64, |w, e| if e.abs() > w.abs() { *e } else { w });
+    let worst = errors
+        .iter()
+        .fold(0.0f64, |w, e| if e.abs() > w.abs() { *e } else { w });
     let mut abs: Vec<f64> = errors.iter().map(|e| e.abs()).collect();
     abs.sort_by(f64::total_cmp);
     println!(
         "  {name:<9} errors [{}] LU; worst {worst:+.1}, median |e| {:.1}; trim spread {wobble:.1} dB",
-        errors.iter().map(|e| format!("{e:+.1}")).collect::<Vec<_>>().join(" "),
+        errors
+            .iter()
+            .map(|e| format!("{e:+.1}"))
+            .collect::<Vec<_>>()
+            .join(" "),
         abs[abs.len() / 2]
     );
     (worst.abs(), abs[abs.len() / 2], wobble)
@@ -194,11 +209,21 @@ fn sine_on_mode(s: Settings) -> (f64, f64) {
     let n = (4.0 * RATE) as usize;
     let on = RATE as usize;
     let x: Vec<f32> = (0..n)
-        .map(|i| if i < on { 0.0 } else { 0.25 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin() })
+        .map(|i| {
+            if i < on {
+                0.0
+            } else {
+                0.25 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin()
+            }
+        })
         .collect();
     // Before the sine, pink at −30 dBFS so the trim has been at work.
     let noise = pink(9, n, 0.03);
-    let x: Vec<f32> = x.iter().zip(&noise).map(|(a, b)| if (a.abs()) > 0.0 { *a } else { *b }).collect();
+    let x: Vec<f32> = x
+        .iter()
+        .zip(&noise)
+        .map(|(a, b)| if (a.abs()) > 0.0 { *a } else { *b })
+        .collect();
     let journey = journey();
     let (e, _) = tap(&(x.clone(), x), 0, &journey[3].0, journey[3].1, s);
     let peak = |a: usize, b: usize| e.0[a..b].iter().fold(0.0f32, |m, v| m.max(v.abs()));
@@ -208,7 +233,10 @@ fn sine_on_mode(s: Settings) -> (f64, f64) {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    assert!(args.len() >= 3, "usage: loudness_match <drum loop.wav> <vocal.wav>");
+    assert!(
+        args.len() >= 3,
+        "usage: loudness_match <drum loop.wav> <vocal.wav>"
+    );
     let len = (SECONDS * RATE as f64) as usize;
     let load = |p: &str| {
         let (l, r, _) = read_wav_stereo(p).unwrap();
@@ -229,10 +257,38 @@ fn main() {
         ("vocal", load(&args[2])),
     ];
     let candidates = [
-        Settings { tau: 1.0, range: 18.0, range_down: 48.0, down: 240.0, up: 6.0, floor_db: -60.0 },
-        Settings { tau: 2.0, range: 18.0, range_down: 48.0, down: 240.0, up: 6.0, floor_db: -60.0 },
-        Settings { tau: 3.0, range: 18.0, range_down: 48.0, down: 240.0, up: 6.0, floor_db: -60.0 },
-        Settings { tau: 3.0, range: 18.0, range_down: 48.0, down: 480.0, up: 3.0, floor_db: -60.0 },
+        Settings {
+            tau: 1.0,
+            range: 18.0,
+            range_down: 48.0,
+            down: 240.0,
+            up: 6.0,
+            floor_db: -60.0,
+        },
+        Settings {
+            tau: 2.0,
+            range: 18.0,
+            range_down: 48.0,
+            down: 240.0,
+            up: 6.0,
+            floor_db: -60.0,
+        },
+        Settings {
+            tau: 3.0,
+            range: 18.0,
+            range_down: 48.0,
+            down: 240.0,
+            up: 6.0,
+            floor_db: -60.0,
+        },
+        Settings {
+            tau: 3.0,
+            range: 18.0,
+            range_down: 48.0,
+            down: 480.0,
+            up: 3.0,
+            floor_db: -60.0,
+        },
     ];
     for s in candidates {
         println!("== {s:?}");
@@ -240,6 +296,8 @@ fn main() {
             score(name, x, s);
         }
         let (first, after) = sine_on_mode(s);
-        println!("  sine on the whisker's mode: peak {first:+.1} dB in the first 50 ms, {after:+.1} dB after");
+        println!(
+            "  sine on the whisker's mode: peak {first:+.1} dB in the first 50 ms, {after:+.1} dB after"
+        );
     }
 }
