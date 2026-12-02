@@ -1,9 +1,47 @@
 /*
- * Theme: schroedinger. Starts from the kit defaults; override any custom property from
- * ui/nxs-ui.css here, and put decoration under `.nxs-theme-schroedinger`.
+ * Theme: schroedinger. A lab at night: deep teal glass, a charge of green energy,
+ * and the cardboard of the cat's box. The cat sits in its box behind the glass; its
+ * eyes and the charge meter glow as it fills.
+ *
+ * Colours live only in custom properties; the page reads --sg-* by name.
  */
 
 :root {
-  --nxs-accent: #9fd3ff;
-  --nxs-accent-2: #ffb38a;
+  --nxs-bg: #08161a;
+  --nxs-surface: #0f2328;
+  --nxs-surface-raised: #163239;
+  --nxs-line: rgb(190 255 220 / 0.08);
+
+  --nxs-ink: #e9fff2;
+  --nxs-ink-dim: #8fb3a6;
+
+  --nxs-accent: #b8ff5c; /* charge */
+  --nxs-accent-2: #e8a95c; /* cardboard */
+  --nxs-track: #1d3a40;
+
+  /* Knob caps: dark teal lacquer. */
+  --nxs-cap-light: #2a4c52;
+  --nxs-cap-dark: #07141a;
+  --nxs-highlight: rgb(210 255 230 / 0.1);
+  --nxs-shadow: rgb(0 6 8 / 0.6);
+  --nxs-glass: rgb(200 255 220 / 0.05);
+
+  --nxs-radius: 16px;
+  --nxs-radius-small: 9px;
+
+  /* Displays: night glass with a green haze. */
+  --nxs-display-bg: #041014;
+  --nxs-display-tint: color-mix(in srgb, #b8ff5c 5%, transparent);
+
+  --sg-box: #d39a55;
+  --sg-box-dark: #8a5a2a;
+  --sg-fur: #10161a;
+  --sg-eye: #b8ff5c;
+  --sg-calm: #3e6f6a;
+  --sg-trigger: #ffcf6a;
+  --sg-burst: #ff7aa8;
+}
+
+.nxs-theme-schroedinger .nxs-title {
+  letter-spacing: 0.08em;
 }

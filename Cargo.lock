@@ -103,6 +103,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nxs-schroedinger"
+version = "0.1.0"
+dependencies = [
+ "nxs",
+ "nxs-analysis",
+ "nxs-dsp",
+]
+
+[[package]]
 name = "nxs-sedere-di-gatto"
 version = "0.1.0"
 dependencies = [
