@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260">
+  <defs>
+    <linearGradient id="nl-sky" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#3a1d5e"/>
+      <stop offset="0.55" stop-color="#22123d"/>
+      <stop offset="1" stop-color="#120a22"/>
+    </linearGradient>
+    <radialGradient id="nl-moon" cx="0.5" cy="0.42" r="0.6">
+      <stop offset="0" stop-color="#ffd36e" stop-opacity="0.34"/>
+      <stop offset="0.5" stop-color="#ffd36e" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#ffd36e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nl-eye" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#fff3c4"/>
+      <stop offset="0.6" stop-color="#ffd36e"/>
+      <stop offset="1" stop-color="#f29a3a"/>
+    </radialGradient>
+    <linearGradient id="nl-fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2240"/>
+      <stop offset="1" stop-color="#0b0814"/>
+    </linearGradient>
+    <!-- The cat's head: round face, two tall ears. -->
+    <path id="nl-head" d="M58 132 L66 44 L114 92 Q130 87 146 92 L194 44 L202 132 Q212 156 200 180 Q178 222 130 224 Q82 222 60 180 Q48 156 58 132 Z"/>
+  </defs>
+  <rect width="260" height="260" fill="url(#nl-sky)"/>
+  <rect width="260" height="260" fill="url(#nl-moon)"/>
+  <!-- Its echoes: the same head, larger and fainter, rising behind it. -->
+  <use href="#nl-head" transform="translate(130 150) scale(1.34) translate(-130 -164)" fill="none" stroke="#c9a7ff" stroke-width="4" stroke-opacity="0.22"/>
+  <use href="#nl-head" transform="translate(130 150) scale(1.17) translate(-130 -157)" fill="none" stroke="#ffd36e" stroke-width="5" stroke-opacity="0.45"/>
+  <!-- The cat. -->
+  <use href="#nl-head" fill="url(#nl-fur)" stroke="#ffd36e" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M78 64 L84 112 L104 96 Z M182 64 L176 112 L156 96 Z" fill="#7a3d6e" opacity="0.8"/>
+  <!-- Eyes, lit like the moon, with slit pupils. -->
+  <g>
+    <path d="M78 150 Q98 124 120 148 Q98 170 78 150 Z" fill="url(#nl-eye)"/>
+    <path d="M140 148 Q162 124 182 150 Q162 170 140 148 Z" fill="url(#nl-eye)"/>
+    <ellipse cx="99" cy="148" rx="4.5" ry="15" fill="#120a22"/>
+    <ellipse cx="161" cy="148" rx="4.5" ry="15" fill="#120a22"/>
+  </g>
+  <path d="M122 176 L138 176 L130 186 Z" fill="#ff9ec7"/>
+  <path d="M130 186 Q122 196 112 192 M130 186 Q138 196 148 192" fill="none" stroke="#ffd36e" stroke-width="3" stroke-linecap="round" stroke-opacity="0.8"/>
+</svg>

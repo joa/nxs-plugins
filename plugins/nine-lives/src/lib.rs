@@ -71,8 +71,11 @@ pub const SYNC_CHOICES: [&str; 13] = [
 /// Crossfades: a new time or a new life (equal power), and Bypass.
 const FADE_SECONDS: f32 = 0.05;
 const BYPASS_FADE_SECONDS: f32 = 0.02;
-/// Restart's switch to clean and back.
-const DUCK_SECONDS: f32 = 0.01;
+/// Restart's switch to clean and back: a linear ramp, so it arrives exactly.
+const DUCK_SECONDS: f32 = 0.005;
+/// How much newer than what a tap reads a hit must be to send it clean, seconds.
+/// Twice the ramp, so a tap has turned back to its life before the hit's own echo.
+const HIT_MARGIN: f32 = 2.0 * DUCK_SECONDS;
 /// Restart's hit detector sensitivity (Whiskers' default).
 const RESTART_SENSITIVITY: f32 = 0.6;
 /// The whisker's octave: Whisker Note picks the note in the octave from A2 up.
@@ -91,7 +94,8 @@ struct Tap {
     /// The trim gain of each life, recomputed only when its dB value moves.
     trim_db: [f32; ECHOES],
     trim: [f32; ECHOES],
-    duck: Smoothed,
+    /// Restart: 1 plays the life, 0 plays clean; ramps by `duck_step` per sample.
+    duck: f32,
     peak: f32,
 }
 
@@ -131,7 +135,13 @@ pub struct NineLives {
     /// Samples since the start, and the newest hit (for Restart).
     now: u64,
     last_hit: Option<u64>,
+    /// The detector's report delay, and Restart's margin, in samples.
+    hit_delay: u64,
+    hit_margin: u64,
+    duck_step: f32,
     display: SharedBuffer,
+    /// Tests only: play one tap alone (every tap still runs).
+    solo: Option<usize>,
 }
 
 /// Echo time in samples for the current params and tempo.
@@ -188,7 +198,7 @@ impl Plugin for NineLives {
                 trim: core::array::from_fn(|k| {
                     db_to_gain(lives::static_trim_db(Kind::ALL[k], vowel))
                 }),
-                duck: Smoothed::new(1.0, DUCK_SECONDS, rate),
+                duck: 1.0,
                 peak: 0.0,
             }
         });
@@ -214,7 +224,11 @@ impl Plugin for NineLives {
             ratio: excite::ratio(RESTART_SENSITIVITY),
             now: 0,
             last_hit: None,
+            hit_delay: (excite::PEAK_WINDOW * rate).round().max(1.0) as u64,
+            hit_margin: (HIT_MARGIN * rate) as u64,
+            duck_step: 1.0 / (DUCK_SECONDS * rate),
             display: SharedBuffer::expose("echoes", DISPLAY_LEN).0,
+            solo: None,
         }
     }
 
@@ -233,7 +247,9 @@ impl Plugin for NineLives {
                 .pluck
                 .is_some()
             {
-                self.last_hit = Some(self.now);
+                // The detector reports a hit once its peak window has passed: the
+                // hit started that long ago.
+                self.last_hit = Some(self.now.saturating_sub(self.hit_delay));
             }
             let wet = self.echoes(restart);
             let (dry_gain, wet_gain) = mix_gains(self.mix.tick());
@@ -276,7 +292,7 @@ impl Plugin for NineLives {
                 tap.trim_db[k] = m.trim_db();
                 tap.trim[k] = db_to_gain(m.trim_db());
             }
-            tap.duck.set_immediate(1.0);
+            tap.duck = 1.0;
             tap.peak = 0.0;
         }
         if let Some(t) = self.pending.take() {
@@ -301,6 +317,14 @@ impl Plugin for NineLives {
 }
 
 impl NineLives {
+    /// Tests only: hear echo `tap` (0-based) alone, or all of them with `None`.
+    /// Every tap still runs, so the sound of the soloed one is exactly its part of
+    /// the whole.
+    #[doc(hidden)]
+    pub fn solo(&mut self, tap: Option<usize>) {
+        self.solo = tap;
+    }
+
     fn targets(host: &Host) -> (f32, f32, f32, f32, f32) {
         (
             host.param(params::FEEDBACK).clamp(0.0, 0.95),
@@ -400,16 +424,24 @@ impl NineLives {
         let (time, next) = (self.time, self.next_time);
         let mut level = 1.0;
         let mut wet = [0.0; 2];
+        let solo = self.solo;
         for (index, tap) in self.taps.iter_mut().enumerate() {
             let n = (index + 1) as f32;
             level *= feedback;
-            // Restart: a hit newer than what this tap reads sends it clean.
+            // Restart: a hit newer than what this tap reads sends it clean. "Newer"
+            // means more than HIT_MARGIN after the read point, so a hit's own echo
+            // (read from the hit's start) never counts its own hit as newer.
             let newer = restart
                 && self
                     .last_hit
-                    .is_some_and(|h| h + (n * next) as u64 > self.now);
-            tap.duck.set_target(if newer { 0.0 } else { 1.0 });
-            let duck = tap.duck.tick();
+                    .is_some_and(|h| h + (n * next) as u64 > self.now + self.hit_margin);
+            let step = if newer {
+                -self.duck_step
+            } else {
+                self.duck_step
+            };
+            tap.duck = (tap.duck + step).clamp(0.0, 1.0);
+            let duck = tap.duck;
 
             let clean = at(&self.lines, n, 0, time, next);
             let kind = tap.kind;
@@ -436,7 +468,9 @@ impl NineLives {
             let r = rebirth * duck;
             for c in 0..2 {
                 let echo = (clean[c] + r * (reborn[c] - clean[c])) * level;
-                wet[c] += echo;
+                if solo.is_none_or(|s| s == index) {
+                    wet[c] += echo;
+                }
                 tap.peak = tap.peak.max(echo.abs());
             }
         }
