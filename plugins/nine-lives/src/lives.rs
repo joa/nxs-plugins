@@ -137,6 +137,8 @@ pub struct Lives {
     thin_low_pass: [Svf; 2],
     thin_coefficients: SvfCoefficients,
     saturate: [TanhAdaa; 2],
+    saturate_gain: f32,
+    saturate_inverse: f32,
     dark: [Ladder; 2],
     dark_coefficients: LadderCoefficients,
     chorus: Chorus,
@@ -184,6 +186,8 @@ impl Lives {
                 k: core::f32::consts::SQRT_2,
             },
             saturate: Default::default(),
+            saturate_gain: nxs_dsp::db_to_gain(SATURATE_DRIVE_DB),
+            saturate_inverse: 1.0 / nxs_dsp::db_to_gain(SATURATE_DRIVE_DB),
             dark: Default::default(),
             dark_coefficients: LadderCoefficients::new(DARK_CUTOFF, DARK_FEEDBACK, rate),
             chorus: Chorus::new(rate, ChorusMode::One),
@@ -288,8 +292,8 @@ impl Lives {
                 })
             }
             Kind::Saturate => {
-                let g = nxs_dsp::db_to_gain(SATURATE_DRIVE_DB);
-                [0, 1].map(|i| self.saturate[i].tick(x[i] * g) / g)
+                let (g, inverse) = (self.saturate_gain, self.saturate_inverse);
+                [0, 1].map(|i| self.saturate[i].tick(x[i] * g) * inverse)
             }
             Kind::Dark => {
                 let c = &self.dark_coefficients;

@@ -101,6 +101,10 @@ struct Tap {
 
 impl Tap {
     fn life(&mut self, kind: Kind, input: [f32; 2]) -> [f32; 2] {
+        // Clean is the echo itself, already as loud as its input: nothing to match.
+        if kind == Kind::Clean {
+            return input;
+        }
         let k = kind as usize;
         let y = self.lives.tick(kind, input);
         let db = self.matches[k].tick(input, y);
@@ -116,7 +120,9 @@ impl Tap {
 pub struct NineLives {
     rate: f32,
     lines: [DelayLine; 2],
-    taps: [Tap; ECHOES],
+    /// On the heap, built one at a time: nine taps of nine lives each are far more
+    /// than the 64 KiB wasm stack could hold while `new` builds them.
+    taps: Box<[Tap]>,
     /// The echo time in samples, a new one waiting, and the crossfade between them.
     time: f32,
     next_time: f32,
@@ -140,21 +146,31 @@ pub struct NineLives {
     hit_margin: u64,
     duck_step: f32,
     display: SharedBuffer,
+    quarters: [f64; SYNC_CHOICES.len()],
+    /// Each life's read-ahead, samples (`lives::latency`).
+    latencies: [usize; ECHOES],
     /// Tests only: play one tap alone (every tap still runs).
     solo: Option<usize>,
 }
 
+/// Each Time (sync) choice's length in quarter notes, from the shared table, looked
+/// up once (not by label on every block).
+fn sync_quarters() -> [f64; SYNC_CHOICES.len()] {
+    SYNC_CHOICES.map(|choice| {
+        nxs::envelope::DIVISIONS
+            .iter()
+            .find(|(label, _)| *label == choice)
+            .map_or(1.0, |&(_, q)| q)
+    })
+}
+
 /// Echo time in samples for the current params and tempo.
-fn time_samples(host: &Host, sample_rate: f32) -> f32 {
+fn time_samples(host: &Host, sample_rate: f32, quarters: &[f64; SYNC_CHOICES.len()]) -> f32 {
     let seconds = if host.param(params::SYNC) >= 0.5 {
         let i =
             (host.param(params::TIME_SYNC).round().max(0.0) as usize).min(SYNC_CHOICES.len() - 1);
-        let quarters = nxs::envelope::DIVISIONS
-            .iter()
-            .find(|(label, _)| *label == SYNC_CHOICES[i])
-            .map_or(1.0, |&(_, q)| q);
         let t = host.transport();
-        (quarters * t.samples_per_quarter) as f32 / sample_rate
+        (quarters[i] * t.samples_per_quarter) as f32 / sample_rate
     } else {
         host.param(params::TIME)
     };
@@ -184,7 +200,8 @@ impl Plugin for NineLives {
                 .max()
                 .unwrap_or(0)
             + 8;
-        let taps = core::array::from_fn(|n| {
+        let mut taps = Vec::with_capacity(ECHOES);
+        taps.extend((0..ECHOES).map(|n| {
             let kind = Kind::from_param(host.param(params::ECHO + n as u32));
             Tap {
                 kind,
@@ -201,8 +218,10 @@ impl Plugin for NineLives {
                 duck: 1.0,
                 peak: 0.0,
             }
-        });
-        let time = time_samples(host, rate);
+        }));
+        let taps = taps.into_boxed_slice();
+        let quarters = sync_quarters();
+        let time = time_samples(host, rate, &quarters);
         let (feedback, rebirth, mix, output, bypass) = Self::targets(host);
         Self {
             rate,
@@ -229,6 +248,8 @@ impl Plugin for NineLives {
             duck_step: 1.0 / (DUCK_SECONDS * rate),
             display: SharedBuffer::expose("echoes", DISPLAY_LEN).0,
             solo: None,
+            quarters,
+            latencies: Kind::ALL.map(|k| lives::latency(k, rate)),
         }
     }
 
@@ -260,7 +281,12 @@ impl Plugin for NineLives {
                 .enumerate()
             {
                 let processed = (dry[c] * dry_gain + wet[c] * wet_gain) * output;
-                let y = processed + bypass * (dry[c] - processed);
+                // Fully bypassed, the input itself, bit for bit.
+                let y = if bypass >= 1.0 {
+                    dry[c]
+                } else {
+                    processed + bypass * (dry[c] - processed)
+                };
                 // Never send the host a non-finite sample (it disables the device).
                 out[i] = if y.is_finite() { y } else { 0.0 };
             }
@@ -274,7 +300,9 @@ impl Plugin for NineLives {
         }
         let display = self.display.as_mut_slice();
         for (d, tap) in display.iter_mut().zip(&self.taps) {
-            *d = tap.peak;
+            // Below −120 dBFS a tail is silence: the display goes to exact zeros, so a
+            // quiet plugin stops sending changes.
+            *d = if tap.peak > 1e-6 { tap.peak } else { 0.0 };
         }
     }
 
@@ -348,7 +376,7 @@ impl NineLives {
         self.bypass.set_target(bypass);
 
         // A new time waits for the running crossfade, then fades in its own.
-        let time = time_samples(host, self.rate);
+        let time = time_samples(host, self.rate, &self.quarters);
         let latest = self.pending.unwrap_or(self.next_time);
         if time != latest {
             self.pending = Some(time);
@@ -403,13 +431,14 @@ impl NineLives {
         if fading_time {
             self.time_fade = (self.time_fade + self.fade_step).min(1.0);
         }
-        let read = |lines: &[DelayLine; 2], delay: f32| -> [f32; 2] {
-            [lines[0].read(delay), lines[1].read(delay)]
+        // Echo times and latencies are whole samples, so reads need no interpolation.
+        let read = |lines: &[DelayLine; 2], delay: usize| -> [f32; 2] {
+            [lines[0].at(delay), lines[1].at(delay)]
         };
-        let at = |lines: &[DelayLine; 2], n: f32, latency: usize, time: f32, next: f32| {
-            let new = read(lines, (n * next - latency as f32).max(1.0));
+        let at = |lines: &[DelayLine; 2], n: usize, latency: usize, time: usize, next: usize| {
+            let new = read(lines, (n * next).saturating_sub(latency).max(1));
             if fading_time {
-                let old = read(lines, (n * time - latency as f32).max(1.0));
+                let old = read(lines, (n * time).saturating_sub(latency).max(1));
                 [
                     old[0] * old_gain + new[0] * new_gain,
                     old[1] * old_gain + new[1] * new_gain,
@@ -421,12 +450,12 @@ impl NineLives {
 
         let feedback = self.feedback.tick();
         let rebirth = self.rebirth.tick();
-        let (time, next) = (self.time, self.next_time);
+        let (time, next) = (self.time as usize, self.next_time as usize);
         let mut level = 1.0;
         let mut wet = [0.0; 2];
         let solo = self.solo;
         for (index, tap) in self.taps.iter_mut().enumerate() {
-            let n = (index + 1) as f32;
+            let n = index + 1;
             level *= feedback;
             // Restart: a hit newer than what this tap reads sends it clean. "Newer"
             // means more than HIT_MARGIN after the read point, so a hit's own echo
@@ -445,16 +474,16 @@ impl NineLives {
 
             let clean = at(&self.lines, n, 0, time, next);
             let kind = tap.kind;
-            let life_input = at(&self.lines, n, lives::latency(kind, self.rate), time, next);
+            // Most lives have no latency: their input is the clean read itself.
+            let latency = self.latencies[kind as usize];
+            let life_input = if latency == 0 {
+                clean
+            } else {
+                at(&self.lines, n, latency, time, next)
+            };
             let mut reborn = tap.life(kind, life_input);
             if let Some(leaving) = tap.leaving {
-                let input = at(
-                    &self.lines,
-                    n,
-                    lives::latency(leaving, self.rate),
-                    time,
-                    next,
-                );
+                let input = at(&self.lines, n, self.latencies[leaving as usize], time, next);
                 let old = tap.life(leaving, input);
                 let a = tap.fade * core::f32::consts::FRAC_PI_2;
                 let (o, w) = (a.cos(), a.sin());
@@ -479,3 +508,28 @@ impl NineLives {
 }
 
 nxs::export_effect!(NineLives);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_sync_choice_is_a_shared_note_length_and_matches_plugin_json() {
+        for choice in SYNC_CHOICES {
+            assert!(
+                nxs::envelope::DIVISIONS.iter().any(|(l, _)| *l == choice),
+                "{choice}"
+            );
+        }
+        let json = include_str!("../plugin.json");
+        let line = json
+            .lines()
+            .find(|l| l.contains("\"Time (sync)\""))
+            .unwrap();
+        let listed = SYNC_CHOICES.map(|c| format!("\"{c}\"")).join(", ");
+        assert!(
+            line.contains(&listed),
+            "plugin.json's choices differ from SYNC_CHOICES"
+        );
+    }
+}
