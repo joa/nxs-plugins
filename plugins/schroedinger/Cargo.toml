@@ -7,8 +7,12 @@ license.workspace = true
 publish.workspace = true
 
 [lib]
-crate-type = ["cdylib"]
+# rlib too, so the native tests and tools can drive the plugin directly.
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 nxs.workspace = true
 nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true
