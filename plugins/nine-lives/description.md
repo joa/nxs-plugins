@@ -23,9 +23,8 @@ throw on the end of a phrase, or as a tail that keeps changing as it fades.
   - **Ghost:** a soft reverb wash.
 - **Time** is the gap between echoes, as a note length at the song's tempo with
   **Sync** on, or in seconds with it off.
-- **Feedback** sets how fast the echoes fade. Every echo keeps the loudness of the
-  one before it, whatever its life does to the sound, so Feedback alone shapes the
-  fade.
+- **Feedback** sets how fast the echoes fade. Each life is kept as loud as a plain
+  echo would be, whatever it does to the sound, so Feedback alone shapes the fade.
 - **Rebirth** blends each echo between plain (0 %) and its full life (100 %).
 - **Restart:** every new hit starts the journey again. On a busy part the echoes
   stay plain; in the gaps you hear the whole trip.

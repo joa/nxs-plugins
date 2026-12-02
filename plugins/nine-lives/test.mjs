@@ -76,6 +76,22 @@ test("echoes land on the beat at the song's tempo, one per tap, falling by Feedb
   assert.ok(Math.abs(l[10 * 12000]) < 1e-6, "a tenth echo")
 })
 
+test("lives with latency still land on the beat (Saturate's peak, Ghost's onset)", async () => {
+  // Rebirth 100 %, Mix 100 %: only the life is heard. Echo 1 at 12000 samples.
+  for (const life of ["Saturate", "Ghost"]) {
+    const values = { ...path(life), [idOf("Rebirth")]: 1, [idOf("Mix")]: 1, [idOf("Time (sync)")]: manifest.params[idOf("Time (sync)")].choices.indexOf("1/8") }
+    const plugin = await loadPlugin(fmx, { sampleRate: RATE, values, tempo: 120 })
+    const x = new Float32Array(RATE)
+    x[0] = 0.25
+    const [l] = plugin.render(x.length, x)
+    const window = l.subarray(11000, 20000)
+    const peak = window.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
+    // Saturate: where the impulse peaks. Ghost: where its first reflection starts.
+    const at = 11000 + (life === "Saturate" ? window.findIndex((v) => Math.abs(v) === peak) : window.findIndex((v) => Math.abs(v) > 1e-3 * peak))
+    assert.ok(Math.abs(at - 12000) <= 1, `${life}: echo 1 at ${at}, expected 12000 ± 1`)
+  }
+})
+
 test("every control at its extremes plays finite audio, on every life", async () => {
   const inputs = [hits(RATE), sweep(RATE), new Float32Array(RATE).fill(1)]
   for (const life of LIVES) {

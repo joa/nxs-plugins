@@ -696,7 +696,7 @@ Release builds, 48 kHz unless stated. **M** marks a miss or a gap.
 | Per-echo loudness | ±1.5 LU, median ≤ 1 | drums: worst 1.2, median 0.7. Voice: worst 1.4, median 0.7. | `proof.rs` |
 | Mono loss | broadband < 3 dB, bands < 6 dB | < 0.01 dB, both | `proof.rs` |
 | DC | ≤ −80 dBFS | worst life −86 dBFS (Wobble), then Crush −91 | `lives.rs` |
-| Echo timing | n·T ± 1 sample | holds, free and synced | `test.mjs` |
+| Echo timing | n·T ± 1 sample | holds, free and synced (all Clean); Saturate's peak and Ghost's onset also land on T ± 1 | `test.mjs` |
 | Dry latency | 0 | 0 | `test.mjs` (Bypass) |
 | Bypass | bit-exact once faded | bit-exact | `test.mjs` |
 | Null after each move | bit-exact | bit-exact, every plugin and setting | null table |
@@ -710,6 +710,15 @@ Release builds, 48 kHz unless stated. **M** marks a miss or a gap.
 | Memory | ≤ 48 MiB at 192 kHz | 33.6 MiB | `test.mjs` |
 | Init | ≤ 400 ms | 2.3 ms | `test.mjs` |
 | UI | no console errors; layout check `{ ok: true }` | no errors from the plugin; `{ ok: true }` at every extreme and Sync state | test host |
+
+**Output peaks.** Echoes add to the dry, as in any delay. On a drum loop peaking at
+0 dBFS, the defaults peak at +5.5 dBFS (a plain all-Clean delay at the same settings:
++6.0 dBFS), steady from the second second on, not a start-up transient; the test
+host warns "Output went above 0 dBFS". The worst case (a 0 dBFS sine whose period
+divides the echo time, so all nine echoes add in phase, Feedback 95 %, Mix 50 %)
+peaks at +17.3 dBFS (all Clean: +18.1). **M:** the registered "+6 dB over the input"
+was written for a loop; a nine-tap delay can't meet it at high Feedback, and no
+limiter was agreed. Output (−24 to +12 dB) is the user's control.
 
 **What the build changed on the way:**
 
