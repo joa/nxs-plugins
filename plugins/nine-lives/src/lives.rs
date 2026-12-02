@@ -10,7 +10,7 @@
 //! | Vowel    | the echo sung through a vocal tract on one vowel                    |
 //! | Whisker  | the echo plucking a string's modes at the Whisker Note              |
 //! | Thin     | a telephone band, 500–2500 Hz                                       |
-//! | Saturate | tanh, 24 dB of drive and back down, with ADAA at twice the rate    |
+//! | Saturate | a cubic soft clip, 24 dB of drive and back down, ADAA at 2×        |
 //! | Dark     | a 24 dB/oct ladder low-pass at 1.5 kHz                              |
 //! | Wobble   | the bucket-brigade chorus, mode I                                   |
 //! | Ghost    | a feedback-delay reverb, 1.5 s, washed from the echo's middle       |
