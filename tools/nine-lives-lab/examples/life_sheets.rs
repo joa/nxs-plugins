@@ -178,7 +178,6 @@ fn main() {
         );
     };
 
-
     let boxed = |f: Make, ir: f64| (f, ir);
 
     section("Clean", vec![boxed(Box::new(|| Box::new(Clean)), 0.1)]);
