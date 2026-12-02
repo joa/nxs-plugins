@@ -541,6 +541,11 @@ body {
   transform: translateX(-50%);
 }
 
+.nxs-menu-grid.is-above {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
 .nxs-menu-grid[hidden] {
   display: none;
 }
