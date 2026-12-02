@@ -2,8 +2,9 @@
 
 A glitch effect that waits for the right moment. A cat sits in its box and charges
 up while your track is calm. When the music jumps (the drop hits), the charged cat
-gets the zoomies on the next bar: stutters, tape stops, spin-ups and a sprint
-across the stereo field. Then it naps and charges again.
+gets the zoomies on the next bar: stutters, tape stops and spin-ups, a sprint
+across the stereo field, bitcrushing, flanger and chorus sweeps, or a chopped
+gate. Then it naps and charges again.
 
 Put it on a drum bus, a full beat or a whole mix in house, techno, trap or anything
 with drops. It adds fills where a producer would put them, after a build and not in
@@ -21,9 +22,16 @@ way every time you play it or bounce it.
   memory it only reacts to changes that are big next to a long stretch.
 - **On Jump:** when the song loops or you jump, **Keep** remembers what it heard,
   and **Restart** makes the cat start fresh.
-- **Zoomies:** switch **Stutter**, **Tape** (stops and spin-ups) and **Sprint** on
-  or off to choose what the bursts are made of. **Seed** picks a different set of
-  bursts for the same song.
+- **Zoomies:** choose what the bursts are made of:
+  - **Stutter:** a slice of the beat repeated.
+  - **Tape:** a tape stop, or a spin-up into the next bar.
+  - **Sprint:** the sound running left and right.
+  - **Gate:** the sound chopped on and off in 16th notes.
+  - **Crush:** gritty, lo-fi digital.
+  - **Flanger:** a jet-like sweep. With **Crush** on too, sometimes both at once.
+  - **Chorus:** a wide, wobbly doubling.
+
+  **Seed** picks a different set of bursts for the same song.
 - **Treats:** feed the sidechain (a kick, a clap) and every hit shortens the cat's
   nap, so it can burst more often.
 - **Beats/bar:** set this to your song's time signature, so bursts land on the
@@ -40,3 +48,5 @@ and every beat's jump against the Appetite line.
 - **Nervous Cat** on a drum loop that changes every few bars.
 - **Tape Cat** on a beat, for tape stops into the next section.
 - **Sprinter** on pads or a vocal, for a burst of movement after a change.
+- **Crushed Cat** or **Gate Cat** on a drum bus, for gritty or chopped fills.
+- **Wobbly Cat** on synths, for sweeps without chopping the rhythm.

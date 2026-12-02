@@ -11,7 +11,8 @@
        *   header   logo, name, presets, bypass
        *   lab      the glass: the cat in its box with its charge, what it is doing,
        *            and the beat strip (each beat's jump against the Appetite line)
-       *   panels   Appetite | Zoomies | Treats | Output
+       *   zoomies  the burst kinds, and Seed
+ *   panels   Appetite | Cat (treats, beats per bar) | Output
        * Every box has a fixed size, so nothing moves when a value or the cat's mood
        * changes.
        */
@@ -25,9 +26,9 @@
 
       .lab {
         flex: none;
-        height: 250px;
+        height: 200px;
         display: grid;
-        grid-template-columns: 200px 150px minmax(0, 1fr);
+        grid-template-columns: 170px 160px minmax(0, 1fr);
         column-gap: 16px;
         align-items: center;
         padding: 12px 18px;
@@ -35,8 +36,8 @@
         --energy: 0;
       }
       .box {
-        width: 200px;
-        height: 200px;
+        width: 170px;
+        height: 170px;
       }
       /* The cat: asleep it has closed eyes; charging its eyes open with the charge;
          bursting it rises out of the box. Only colour, opacity and transforms inside
@@ -113,16 +114,20 @@
       }
       .strip {
         width: 100%;
-        height: 200px;
+        height: 164px;
         display: block;
       }
 
       .panels {
         flex: 1;
         display: grid;
-        grid-template-columns: 1.6fr 1.1fr 0.8fr 1fr;
+        grid-template-columns: 1.6fr 1fr 1fr;
+        grid-template-rows: auto minmax(0, 1fr);
         gap: 10px;
         min-height: 0;
+      }
+      .panels > .zoomies {
+        grid-column: 1 / -1;
       }
       .panels > .nxs-panel {
         padding: 8px 14px;
@@ -142,6 +147,12 @@
         justify-content: space-evenly;
         gap: 10px;
         min-height: 0;
+      }
+      /* The burst kinds: two columns of compact toggles. */
+      .kinds {
+        display: grid;
+        grid-template-columns: repeat(4, max-content);
+        gap: 6px 8px;
       }
       .stack {
         display: grid;
@@ -186,6 +197,21 @@
       </section>
 
       <section class="panels">
+        <div class="nxs-panel zoomies">
+          <span class="section-name">Zoomies</span>
+          <div class="body">
+            <div class="kinds">
+              <button data-nxs-toggle="6"></button>
+              <button data-nxs-toggle="7"></button>
+              <button data-nxs-toggle="8"></button>
+              <button data-nxs-toggle="16"></button>
+              <button data-nxs-toggle="13"></button>
+              <button data-nxs-toggle="14"></button>
+              <button data-nxs-toggle="15"></button>
+            </div>
+            <div data-nxs-knob="5" data-nxs-size="small"></div>
+          </div>
+        </div>
         <div class="nxs-panel">
           <span class="section-name">Appetite</span>
           <div class="body">
@@ -199,23 +225,12 @@
           </div>
         </div>
         <div class="nxs-panel">
-          <span class="section-name">Zoomies</span>
-          <div class="body">
-            <div class="stack">
-              <button data-nxs-toggle="6"></button>
-              <button data-nxs-toggle="7"></button>
-              <button data-nxs-toggle="8"></button>
-            </div>
-            <div data-nxs-knob="5" data-nxs-size="small"></div>
-          </div>
-        </div>
-        <div class="nxs-panel">
-          <span class="section-name">Treats</span>
+          <span class="section-name">Cat</span>
           <div class="body">
             <div class="stack">
               <button data-nxs-toggle="4"></button>
-              <div data-nxs-knob="3" data-nxs-size="small" data-nxs-label="Beats/bar"></div>
             </div>
+            <div data-nxs-knob="3" data-nxs-size="small" data-nxs-label="Beats/bar"></div>
           </div>
         </div>
         <div class="nxs-panel">
@@ -234,7 +249,7 @@
       // ---------- The cat ----------
       // `cat`: [mood, energy, burst kind, beats in the strip, beats per bar, landing].
       const MOODS = ["asleep", "charging", "charged", "zoomies!"]
-      const KINDS = ["stutter", "tape stop", "spin-up", "sprint"]
+      const KINDS = ["stutter", "tape stop", "spin-up", "sprint", "crush", "flanger", "chorus", "gate", "crushed flanger"]
       const lab = document.getElementById("lab")
       const moodText = document.getElementById("mood")
       const hintText = document.getElementById("hint")

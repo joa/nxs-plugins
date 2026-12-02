@@ -30,6 +30,7 @@ fn only(stutter: bool, tape: bool, sprint: bool) -> Palette {
         stutter,
         tape,
         sprint,
+        ..Palette::NONE
     }
 }
 
@@ -86,6 +87,23 @@ fn burst(
     (l, r, len)
 }
 
+/// The crusher's own reading on the chord, with no seam anywhere: its quantisation
+/// noise comes and goes with the waveform, so the click analyser reads 4–6 dB on it
+/// in steady state. A seam in a crushing burst is judged by what it adds to that.
+fn crusher_baseline() -> f64 {
+    let mut worst = f64::MIN;
+    for hold in [4u64, 6, 8] {
+        for bits in [5u32, 6, 8] {
+            let levels = (1u32 << (bits - 1)) as f32;
+            let y: Vec<f32> = (0..48_000u64)
+                .map(|t| (chord(t / hold * hold)[0] * levels).round() / levels)
+                .collect();
+            worst = worst.max(worst_click(&y).0);
+        }
+    }
+    worst
+}
+
 fn worst_click(y: &[f32]) -> (f64, f64) {
     let frames = high_band_frames(y, RATE as f64);
     // Every millisecond but the first and last 20 (the analyser's neighbours).
@@ -107,17 +125,67 @@ fn seams_and_edges_do_not_click_on_a_sustained_chord() {
     assert!(worst_click(&y).0 > 40.0);
 
     let mut worst = (f64::MIN, 0.0, String::new());
+    let crushed = crusher_baseline();
+    println!("the crusher's own reading, no seams: {crushed:.2} dB");
     for (name, palette) in [
         ("stutter", only(true, false, false)),
         ("tape", only(false, true, false)),
-        ("all", only(true, true, true)),
+        (
+            "crush",
+            Palette {
+                crush: true,
+                ..Palette::NONE
+            },
+        ),
+        (
+            "flanger",
+            Palette {
+                flanger: true,
+                ..Palette::NONE
+            },
+        ),
+        (
+            "chorus",
+            Palette {
+                chorus: true,
+                ..Palette::NONE
+            },
+        ),
+        (
+            "gate",
+            Palette {
+                gate: true,
+                ..Palette::NONE
+            },
+        ),
+        (
+            "crushed flanger",
+            Palette {
+                crush: true,
+                flanger: true,
+                ..Palette::NONE
+            },
+        ),
+        (
+            "all clean",
+            Palette {
+                crush: false,
+                ..Palette::ALL
+            },
+        ),
+        ("all", Palette::ALL),
     ] {
+        // What the sound itself reads without a seam: 0 dB for clean kinds (the
+        // chord alone reads below 0), the crusher's baseline for crushing ones.
+        let own = if palette.crush { crushed.max(0.0) } else { 0.0 };
         for seed in 0..12 {
             for beat in [0, 4, 28] {
                 let (l, _, _) = burst(palette, seed, beat, &chord);
                 // From 20 ms before the landing (the lead's tail is not in `l`): the
                 // first frames compare the landing with what follows it.
                 let (db, at) = worst_click(&l);
+                // What the seams add over the sound's own reading.
+                let db = db - own;
                 if db > worst.0 {
                     worst = (db, at, format!("{name} seed {seed} beat {beat}"));
                 }
@@ -125,7 +193,7 @@ fn seams_and_edges_do_not_click_on_a_sustained_chord() {
         }
     }
     println!(
-        "worst transient excess: {:.2} dB at {:.3} s ({})",
+        "worst transient excess over the sound's own: {:.2} dB at {:.3} s ({})",
         worst.0, worst.1, worst.2
     );
     assert!(
@@ -220,8 +288,8 @@ fn a_tape_stop_follows_its_speed_curve_within_20_cents() {
 fn the_same_landing_plays_the_same_burst() {
     for seed in [0, 7, 42] {
         for beat in [0, 12, 64] {
-            let a = burst(only(true, true, true), seed, beat, &chord);
-            let b = burst(only(true, true, true), seed, beat, &chord);
+            let a = burst(Palette::ALL, seed, beat, &chord);
+            let b = burst(Palette::ALL, seed, beat, &chord);
             assert_eq!(a.0, b.0);
             assert_eq!(a.1, b.1);
         }
