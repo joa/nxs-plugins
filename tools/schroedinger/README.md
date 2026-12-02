@@ -20,15 +20,26 @@ node tools/schroedinger/sheet.mjs                           # writes <data>/shee
   local phase drifts by more than 40 ms (90th percentile over 16-beat windows) are
   swapped for a spare of their class. One no-drop track with a live drummer was
   swapped this way.
-- The sheet hides the split, so labels are made blind to it.
+- `grid.py` also scores the comb at ×2, ÷2, ×3/2 and ×2/3 of each fitted tempo. A
+  related tempo that collects at least 90 % of the score shows as a hint in the sheet.
+  Faster combs also pick up off-beats, so the hint is for the ears to settle.
+- The sheet hides the split, so labels are made blind to it. It also lists the spares
+  that fit a constant grid. If a track doesn't belong in its class, untick "belongs"
+  and label the first spare of that class (in id order) instead: it takes the
+  track's slot and its split.
+- Labels are times on the decoded copies in `<data>/audio/`, which is the timeline the
+  feature study must read (not the originals, whose decoders may pad differently).
 
 ### Labelling (about 3 minutes a track)
 
 Open `~/data/schroedinger/sheet.html` in Chrome.
 
 1. **Grid.** Press Space and listen for a few bars: the high click must land on
-   every "one". If it is off by a beat, use `[` or `]`; if the tempo is half or double,
-   use ÷2 or ×2. Then tick the box.
+   every "one". If it is off by a beat, use `[` or `]`. If the clicks are half or
+   double the beat, or feel like triplets against it, use ÷2, ×2, ×3/2 or ×2/3 (the
+   page says when one of those also fits). Then tick the box. Judge which beat is
+   the one, and the tempo; don't judge milliseconds. The grid's phase comes from the
+   analysis, and how the clicks sit depends on your audio output's latency.
 2. **Bars.** Click the loudness strip to jump around. Press **B** where a build
    starts, **D** on a drop, **E** where a build ends without a drop, and **G** where
    a hand-made glitch edit starts. For each edit, set its length in beats and its

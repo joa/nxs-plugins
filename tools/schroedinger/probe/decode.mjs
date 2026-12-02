@@ -125,17 +125,36 @@ export function summarise(records) {
   }
 }
 
-function readMono(path) {
-  const raw = execFileSync("ffmpeg", ["-v", "quiet", "-i", path, "-ac", "1", "-f", "f32le", "-"], { maxBuffer: 1 << 30 })
+function readMono(path, rate = null) {
+  const resample = rate ? ["-ar", String(rate)] : []
+  const raw = execFileSync("ffmpeg", ["-v", "quiet", "-i", path, "-ac", "1", ...resample, "-f", "f32le", "-"], {
+    maxBuffer: 1 << 30,
+  })
   return new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4)
 }
 
+/** Rates a bounce may have been converted from: the probe's symbols are counted in
+ * its own samples, so a file exported at another rate is resampled back first. */
+const RATES = [48000, 44100, 96000, 88200, 32000]
+
+/** Decodes a file: at its own rate, else at each common rate until records pass
+ * their CRC. Returns the records and the rate they were found at (null = as is). */
+export function decodeFile(path) {
+  for (const rate of [null, ...RATES]) {
+    const records = decode(readMono(path, rate))
+    if (records.length > 0) return { records, rate }
+  }
+  return { records: [], rate: null }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const records = decode(readMono(process.argv[2]))
+  const { records, rate } = decodeFile(process.argv[2])
   if (records.length === 0) {
-    console.log("No records found. Was Output set to Data, and the probe's channel unmuted?")
+    console.log("No records found, at the file's rate or resampled to " + RATES.join(", ") + " Hz.")
+    console.log("Was Output set to Data, the probe's track soloed, and nothing else on the master?")
     process.exit(1)
   }
+  if (rate) console.log(`(found after resampling the file to ${rate} Hz: the export rate differs from the engine's)`)
   console.log(JSON.stringify(summarise(records), null, 2))
   if (process.argv.includes("--all")) console.log(JSON.stringify(records, null, 1))
 }

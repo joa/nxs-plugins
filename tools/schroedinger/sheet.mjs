@@ -13,11 +13,15 @@ import { join } from "node:path"
 const data = process.env.SCHROEDINGER_DATA ?? join(homedir(), "data", "schroedinger")
 const corpus = JSON.parse(readFileSync(join(data, "corpus.json"), "utf8"))
 const grid = JSON.parse(readFileSync(join(data, "grid.json"), "utf8"))
-const tracks = corpus.tracks
-  .filter((t) => t.role === "tune" || t.role === "held-out")
-  // The role (tune or held out) stays out of the sheet: labels are made blind to the split.
-  .map(({ id, class: cls, genre, artist, title }) => ({ id, class: cls, genre, artist, title, grid: grid[id] }))
-  .sort((a, b) => a.id.localeCompare(b.id))
+// The slots, then the spares that fit a constant grid: if a slot's track doesn't
+// belong in its class, the first usable spare of that class (in id order) takes its
+// slot and its split. The role (tune or held out) stays out of the sheet: labels are
+// made blind to the split.
+const entry = ({ id, class: cls, genre, artist, title }, spare) => ({ id, class: cls, genre, artist, title, spare, grid: grid[id] })
+const tracks = [
+  ...corpus.tracks.filter((t) => t.role === "tune" || t.role === "held-out").map((t) => entry(t, false)),
+  ...corpus.tracks.filter((t) => t.role === "spare" && !grid[t.id].drifts).map((t) => entry(t, true)),
+]
 const template = readFileSync(new URL("sheet.html", import.meta.url), "utf8")
 const page = template.replace("/*@DATA*/ { tracks: [] }", JSON.stringify({ tracks }))
 writeFileSync(join(data, "sheet.html"), page)

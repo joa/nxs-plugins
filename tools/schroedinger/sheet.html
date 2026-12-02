@@ -19,6 +19,7 @@
                background: none; color: inherit; cursor: pointer; font: inherit; }
   nav button.on { background: var(--panel); }
   nav small { color: var(--dim); display: block; }
+  nav h4 { margin: 14px 12px 4px; color: var(--dim); font-weight: 500; font-size: 12px; text-transform: uppercase; }
   main { padding: 16px 20px; overflow: auto; }
   h1 { font-size: 18px; margin: 0 0 4px; }
   .meta { color: var(--dim); margin-bottom: 12px; }
@@ -53,13 +54,17 @@
   <div class="help">Loudness per beat; thin lines are bars, numbered every 8. Click to jump there. <kbd>←</kbd>/<kbd>→</kbd> one bar, with <kbd>Shift</kbd> eight.</div>
 
   <h3>1. Check the grid (a few seconds)</h3>
+  <div class="help" id="hints"></div>
   <div class="row">
     <span>BPM <input type="number" id="bpm" step="0.001" /></span>
     <button class="b" data-tempo="2">× 2</button>
     <button class="b" data-tempo="0.5">÷ 2</button>
+    <button class="b" data-tempo="1.5">× 3/2</button>
+    <button class="b" data-tempo="0.6666666666666666">× 2/3</button>
     <span>Beat 1 of bar 1 at <input type="number" id="first" step="0.001" /> s</span>
     <button class="b" data-shift="-1">◀ one beat <kbd>[</kbd></button>
     <button class="b" data-shift="1">one beat ▶ <kbd>]</kbd></button>
+    <button class="b" data-shift="0.5">half a beat</button>
     <button class="b" data-nudge="-0.005">−5 ms</button>
     <button class="b" data-nudge="0.005">+5 ms</button>
     <label><input type="checkbox" id="gridok" /> <b>the high click lands on every "one"</b></label>
@@ -93,6 +98,7 @@
 const DATA = /*@DATA*/ { tracks: [] }
 const KINDS = ["stutter / repeat", "tape stop", "tape spin-up", "reverse", "gate / chop", "pitch riser or drop", "other"]
 const STORE = "schroedinger-labels-v1"
+const RATIO_NAMES = { x2: "× 2", "/2": "÷ 2", "x3/2": "× 3/2", "x2/3": "× 2/3" }
 
 // Labels: per track id, the (possibly corrected) grid and the marks. Kept in
 // localStorage as you go; "Save" writes labels.json.
@@ -117,7 +123,11 @@ function select(id) {
   current = DATA.tracks.find((t) => t.id === id)
   audio.src = `audio/${id}.mp3`
   $("title").textContent = `${id} · ${current.artist ?? "?"} – ${current.title ?? "?"}`
-  $("meta").textContent = `${current.genre ?? ""} · ${current.class} · grid drift p90 ${current.grid.drift_p90_ms} ms`
+  $("meta").textContent = `${current.genre ?? ""} · ${current.class}${current.spare ? " · spare" : ""} · grid drift p90 ${current.grid.drift_p90_ms} ms`
+  const close = Object.entries(current.grid.contenders ?? {}).filter(([, v]) => v >= 0.9)
+  $("hints").textContent =
+    (close.length ? `Another tempo fits as well or better: ${close.map(([k, v]) => `${RATIO_NAMES[k]} (${v} of the fitted tempo's score)`).join(", ")}. If the clicks feel too fast or too slow, try that button. ` : "") +
+    (current.grid.downbeat_margin < 1.2 ? "The downbeat guess is weak here: check the high click is on the one." : "")
   $("cls").textContent = current.class === "drop" ? "has builds and drops" : "no drops"
   for (const k of ["gridok", "fits", "done"]) $(k).checked = L()[k]
   $("note").value = L().note
@@ -134,7 +144,15 @@ function showGrid() {
 
 function drawList() {
   $("list").innerHTML = ""
+  let heading = null
   for (const t of DATA.tracks) {
+    const want = t.spare ? "Spares: only if a track above doesn't fit" : "Tracks"
+    if (want !== heading) {
+      heading = want
+      const h = document.createElement("h4")
+      h.textContent = want
+      $("list").append(h)
+    }
     const b = document.createElement("button")
     const l = labels[t.id]
     b.className = t.id === current?.id ? "on" : ""
@@ -189,7 +207,7 @@ function drawMarks() {
 let stripBase = null
 function drawStrip() {
   const c = $("strip")
-  const g = c.getContext("2d")
+  const g = c.getContext("2d", { willReadFrequently: true })
   const strip = current.grid.strip // dB per beat, from the analysed first downbeat
   const beats = Math.ceil((current.grid.duration - L().first) / beatSec())
   g.clearRect(0, 0, c.width, c.height)
@@ -233,7 +251,7 @@ function tick() {
   const { bar, beat } = barBeat(b)
   $("pos").textContent = b < 0 ? "pre-roll" : `bar ${bar} · ${beat}`
   // Playhead.
-  const c = $("strip"), g = c.getContext("2d")
+  const c = $("strip"), g = c.getContext("2d", { willReadFrequently: true })
   if (stripBase) {
     g.putImageData(stripBase, 0, 0)
     g.fillStyle = "#fff"
