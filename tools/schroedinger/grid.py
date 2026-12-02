@@ -32,6 +32,8 @@ DATA = Path(os.environ.get("SCHROEDINGER_DATA", Path.home() / "data" / "schroedi
 RATE = 22050
 HOP = 128
 DRIFT_MS = 40.0
+# A related tempo whose comb collects this share of the best one is worth a listen.
+CLOSE = 0.9
 
 
 def decode(path):
@@ -65,7 +67,14 @@ def grid(y):
         score, phase = comb(env, fps * 60 / bpm)
         if score > best[0]:
             best = (score, bpm, phase)
-    _, bpm, phase = best
+    score, bpm, phase = best
+    # The comb also rings at related tempos (half, double, and 3:2 for a dotted or
+    # triplet feel). Score each, refined within ±0.5 %, so the sheet can show the
+    # close ones: the drift check can't tell a wrong ratio from a right one.
+    contenders = {}
+    for name, ratio in (("x2", 2.0), ("/2", 0.5), ("x3/2", 1.5), ("x2/3", 2 / 3)):
+        alt = max(comb(env, fps * 60 / b)[0] for b in np.linspace(bpm * ratio * 0.995, bpm * ratio * 1.005, 21))
+        contenders[name] = round(float(alt / score), 3)
     period = fps * 60 / bpm
     # Drift: the best local phase per 16 beats, against the global one (ms).
     offsets = []
@@ -96,6 +105,7 @@ def grid(y):
         "drift_ms": round(float(offsets.max()), 1),
         "drift_p90_ms": round(float(np.percentile(offsets, 90)), 1),
         "downbeat_margin": round(ranked[0] / max(ranked[1], 1e-9), 3),
+        "contenders": contenders,
     }
 
 
@@ -127,7 +137,8 @@ def main():
         g["drifts"] = g["drift_p90_ms"] > DRIFT_MS
         out[t["id"]] = g
         print(t["id"], g["bpm"], g["first_downbeat"], "drift p90", g["drift_p90_ms"], "max", g["drift_ms"],
-              "margin", g["downbeat_margin"], "DRIFTS" if g["drifts"] else "")
+              "margin", g["downbeat_margin"], "DRIFTS" if g["drifts"] else "",
+              " ".join(f"{k}:{v}" for k, v in g["contenders"].items() if v >= CLOSE))
     (DATA / "grid.json").write_text(json.dumps(out), encoding="utf8")
 
 

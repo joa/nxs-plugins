@@ -8,7 +8,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { loadPlugin } from "../../../scripts/harness.mjs"
-import { decode, summarise } from "./decode.mjs"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { decode, decodeFile, summarise } from "./decode.mjs"
 
 const FMX = new URL("../../../target/schroedinger-probe.fmx", import.meta.url)
 const RATE = 48000
@@ -88,4 +92,32 @@ test("the data records decode from the output, also after gain and inversion", a
     assert.equal(s.tempo, 128)
     assert.equal(records[0].samplesPerQuarter, spq)
   }
+})
+
+test("a bounce exported at another sample rate still decodes", async () => {
+  const p = await loadPlugin(FMX, { sampleRate: RATE, tempo: 128 })
+  p.stop()
+  p.play(64)
+  const [left] = p.render(RATE * 5)
+  const dir = mkdtempSync(join(tmpdir(), "probe-"))
+  writeFileSync(join(dir, "x.raw"), Buffer.from(left.buffer))
+  const wav = join(dir, "x44.wav")
+  execFileSync("ffmpeg", ["-v", "quiet", "-y", "-f", "f32le", "-ar", String(RATE), "-ac", "1", "-i", join(dir, "x.raw"), "-ar", "44100", wav])
+  const { records, rate } = decodeFile(wav)
+  assert.equal(rate, 48000)
+  assert.ok(records.length >= 3)
+  assert.equal(summarise(records)["… at song position (quarters)"], 64)
+})
+
+test("Clicks: one click on the first sample at or after every quarter, louder on every fourth", async () => {
+  const p = await loadPlugin(FMX, { sampleRate: RATE, tempo: 133, values: { 0: 1 } })
+  const spq = (RATE * 60) / 133
+  p.play(0.3)
+  const [left] = p.render(Math.ceil(spq * 9))
+  const clicks = []
+  left.forEach((x, i) => x !== 0 && clicks.push([i, x]))
+  // Quarter k starts at song time k: sample ceil((k − 0.3)·spq) of the render.
+  const want = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => Math.ceil((k - 0.3) * spq - 1e-9)).filter((i) => i < left.length)
+  assert.deepEqual(clicks.map((c) => c[0]), want)
+  assert.deepEqual(clicks.map((c) => c[1]), want.map((_, j) => ((j + 1) % 4 === 0 ? 0.5 : 0.25)))
 })
