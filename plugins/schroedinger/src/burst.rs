@@ -132,6 +132,15 @@ impl Draw {
     }
 }
 
+/// Every fade's shape: 0 → 1 with no corner at either end (smoothstep), so a seam
+/// spreads less energy into the top of the spectrum than a straight or quarter-sine
+/// ramp, whose slope jumps where it starts and stops.
+#[inline]
+fn smooth(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
 fn mix(mut z: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -321,7 +330,7 @@ impl Engine {
             return current;
         }
         let old = self.render(self.leaving, t, false);
-        let a = (self.fade as f32 + 0.5) / self.seam as f32 * core::f32::consts::FRAC_PI_2;
+        let a = smooth((self.fade as f32 + 0.5) / self.seam as f32) * core::f32::consts::FRAC_PI_2;
         let (o, n) = (a.cos(), a.sin());
         self.fade += 1;
         [old[0] * o + current[0] * n, old[1] * o + current[1] * n]
@@ -359,7 +368,7 @@ impl Engine {
                 };
                 // The repeat before goes on past its end while the head fades in.
                 let tail = self.capture.at(start + slice + into);
-                let x = (into as f32 + 0.5) / seam as f32;
+                let x = smooth((into as f32 + 0.5) / seam as f32);
                 let (o, n) = if equal_gain {
                     (1.0 - x, x)
                 } else {
@@ -386,10 +395,13 @@ impl Engine {
                 if t < from as i64 {
                     return [0.0; 2];
                 }
-                let tau = ((t - from as i64) as f64 / length as f64).min(1.0);
+                let since = (t - from as i64) as f64;
+                let tau = (since / length as f64).min(1.0);
                 let v = tau.powf(STOP_POWER);
+                // Up to speed, the head runs on at 1× (a seam may still be playing it).
                 let p = from as f64
                     + length as f64 * tau.powf(STOP_POWER + 1.0) / (STOP_POWER + 1.0)
+                    + (since - length as f64).max(0.0)
                     - HALF as f64;
                 let y = self.sinc.read(&self.capture, p);
                 [y[0] * v as f32, y[1] * v as f32]
@@ -403,7 +415,7 @@ impl Engine {
                 // Each step glides from the last over a seam, so a step never clicks.
                 let pan = if into < self.seam as u64 {
                     let from = if j == 0 { 0.0 } else { side(j - 1) };
-                    let k = (into as f32 + 0.5) / self.seam as f32;
+                    let k = smooth((into as f32 + 0.5) / self.seam as f32);
                     from + k * (side(j) - from)
                 } else {
                     side(j)

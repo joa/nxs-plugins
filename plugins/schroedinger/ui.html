@@ -5,24 +5,350 @@
     <meta name="viewport" content="width=800, height=600" />
     <title>Schroedinger</title>
     <!-- @nxs-kit -->
+    <style>
+      /*
+       * Layout, top to bottom:
+       *   header   logo, name, presets, bypass
+       *   lab      the glass: the cat in its box with its charge, what it is doing,
+       *            and the beat strip (each beat's jump against the Appetite line)
+       *   panels   Appetite | Zoomies | Treats | Output
+       * Every box has a fixed size, so nothing moves when a value or the cat's mood
+       * changes.
+       */
+      .nxs-plugin {
+        gap: 10px;
+        padding: 10px 22px 12px;
+      }
+      .nxs-header .spacer {
+        flex: 1;
+      }
+
+      .lab {
+        flex: none;
+        height: 250px;
+        display: grid;
+        grid-template-columns: 200px 150px minmax(0, 1fr);
+        column-gap: 16px;
+        align-items: center;
+        padding: 12px 18px;
+        border-radius: var(--nxs-radius);
+        --energy: 0;
+      }
+      .box {
+        width: 200px;
+        height: 200px;
+      }
+      /* The cat: asleep it has closed eyes; charging its eyes open with the charge;
+         bursting it rises out of the box. Only colour, opacity and transforms inside
+         the picture change. */
+      .box .cat {
+        transition: none;
+      }
+      .lab[data-mood="3"] .box .cat {
+        transform: translateY(-18px);
+      }
+      .box .open {
+        fill: var(--sg-eye);
+        opacity: calc(0.35 + var(--energy) * 0.65);
+      }
+      .box .shut {
+        stroke: var(--sg-eye);
+        opacity: 0;
+      }
+      .lab[data-mood="0"] .box .open {
+        opacity: 0;
+      }
+      .lab[data-mood="0"] .box .shut {
+        opacity: 0.8;
+      }
+      .box .halo {
+        fill: var(--sg-eye);
+        opacity: calc(var(--energy) * 0.22);
+      }
+      .lab[data-mood="3"] .box .halo {
+        fill: var(--sg-burst);
+        opacity: 0.35;
+      }
+
+      .status {
+        display: grid;
+        grid-template-rows: 16px 36px 20px 18px;
+        row-gap: 8px;
+        align-content: center;
+      }
+      .caption {
+        font: 700 12px/1 var(--nxs-font-display);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--nxs-ink-dim);
+      }
+      .mood {
+        font: 800 22px/36px var(--nxs-font-display);
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+        overflow: hidden;
+        color: var(--nxs-ink);
+      }
+      .meter {
+        height: 14px;
+        border-radius: 7px;
+        background: var(--nxs-track);
+        overflow: hidden;
+      }
+      .meter > div {
+        height: 100%;
+        width: 100%;
+        transform-origin: left;
+        transform: scaleX(var(--energy));
+        background: var(--sg-eye);
+      }
+      .lab[data-mood="3"] .meter > div {
+        background: var(--sg-burst);
+      }
+      .hint {
+        font: 600 12px/18px var(--nxs-font-display);
+        color: var(--nxs-ink-dim);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .strip {
+        width: 100%;
+        height: 200px;
+        display: block;
+      }
+
+      .panels {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1.6fr 1.1fr 0.8fr 1fr;
+        gap: 10px;
+        min-height: 0;
+      }
+      .panels > .nxs-panel {
+        padding: 8px 14px;
+        display: grid;
+        grid-template-rows: 15px minmax(0, 1fr);
+        row-gap: 8px;
+        min-width: 0;
+      }
+      .section-name {
+        font: 800 15px/1 var(--nxs-font-display);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+      }
+      .body {
+        display: flex;
+        align-items: center;
+        justify-content: space-evenly;
+        gap: 10px;
+        min-height: 0;
+      }
+      .stack {
+        display: grid;
+        gap: 8px;
+        justify-items: center;
+      }
+    </style>
   </head>
   <body>
     <main class="nxs-plugin">
       <header class="nxs-header">
-        <!-- Logo: replace with the plugin's own mark (inline SVG, theme colours). -->
-        <svg class="nxs-logo" viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="44" fill="var(--nxs-surface-raised)" stroke="var(--nxs-accent)" stroke-width="5" />
-        </svg>
+        <!-- @nxs-icon -->
         <h1 class="nxs-title" data-nxs-text="name"></h1>
+        <span class="spacer"></span>
+        <div data-nxs-menu="11"></div>
+        <button data-nxs-toggle="12"></button>
       </header>
 
-      <section class="nxs-row" style="flex: 1; align-items: center">
-        <div data-nxs-knob="0"></div>
+      <section class="nxs-panel nxs-display lab" id="lab" data-mood="0" aria-label="The cat: its charge, what it is doing, and each beat's jump against the Appetite">
+        <svg class="box" viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="halo" cx="100" cy="78" r="70" />
+          <g class="cat">
+            <path d="M44 132 Q38 96 50 76 L44 24 L88 54 Q100 50 112 54 L156 24 L150 76 Q162 96 156 132 Z" fill="var(--sg-fur)" />
+            <ellipse class="open" cx="80" cy="92" rx="12" ry="14" />
+            <ellipse class="open" cx="120" cy="92" rx="12" ry="14" />
+            <ellipse cx="80" cy="92" rx="3.5" ry="11" fill="var(--sg-fur)" class="open" style="fill: var(--sg-fur)" />
+            <ellipse cx="120" cy="92" rx="3.5" ry="11" fill="var(--sg-fur)" class="open" style="fill: var(--sg-fur)" />
+            <path class="shut" d="M68 94 Q80 102 92 94 M108 94 Q120 102 132 94" fill="none" stroke-width="4" stroke-linecap="round" />
+          </g>
+          <path d="M14 128 L36 116 L164 116 L186 128 Z" fill="#2b1a0c" />
+          <path d="M14 128 L0 98 L48 90 L58 128 Z M186 128 L200 98 L152 90 L142 128 Z" fill="var(--sg-box-dark)" />
+          <path d="M8 130 L192 130 L192 196 L8 196 Z" fill="var(--sg-box)" />
+          <rect x="86" y="130" width="28" height="66" fill="#f0d29e" fill-opacity="0.45" />
+        </svg>
+        <div class="status">
+          <span class="caption">The cat</span>
+          <span class="mood" id="mood">asleep</span>
+          <div class="meter"><div></div></div>
+          <span class="hint" id="hint">play to wake it</span>
+        </div>
+        <canvas class="strip" id="strip"></canvas>
+      </section>
+
+      <section class="panels">
+        <div class="nxs-panel">
+          <span class="section-name">Appetite</span>
+          <div class="body">
+            <div data-nxs-knob="0" data-nxs-size="small"></div>
+            <div class="stack">
+              <span class="caption">Memory</span>
+              <div data-nxs-choice="1" data-nxs-labels="4|8|16"></div>
+              <span class="caption">On jump</span>
+              <div data-nxs-choice="2"></div>
+            </div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Zoomies</span>
+          <div class="body">
+            <div class="stack">
+              <button data-nxs-toggle="6"></button>
+              <button data-nxs-toggle="7"></button>
+              <button data-nxs-toggle="8"></button>
+            </div>
+            <div data-nxs-knob="5" data-nxs-size="small"></div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Treats</span>
+          <div class="body">
+            <div class="stack">
+              <button data-nxs-toggle="4"></button>
+              <div data-nxs-knob="3" data-nxs-size="small" data-nxs-label="Beats/bar"></div>
+            </div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Output</span>
+          <div class="body">
+            <div data-nxs-knob="9" data-nxs-size="small"></div>
+            <div data-nxs-knob="10" data-nxs-size="small"></div>
+          </div>
+        </div>
       </section>
     </main>
 
     <script>
       NXS.mount()
+
+      // ---------- The cat ----------
+      // `cat`: [mood, energy, burst kind, beats in the strip, beats per bar, landing].
+      const MOODS = ["asleep", "charging", "charged", "zoomies!"]
+      const KINDS = ["stutter", "tape stop", "spin-up", "sprint"]
+      const lab = document.getElementById("lab")
+      const moodText = document.getElementById("mood")
+      const hintText = document.getElementById("hint")
+      let cat = [0, 0, -1, 0, 4, 0]
+      let shown = { mood: -1, energy: -1, hint: "" }
+      const drawCat = () => {
+        const [mood, energy, kind, , , landing] = cat
+        if (mood !== shown.mood) {
+          shown.mood = mood
+          lab.dataset.mood = String(mood)
+          moodText.textContent = MOODS[mood] ?? ""
+        }
+        const e = Math.round(Math.min(1, Math.max(0, mood === 3 ? 1 : energy)) * 50) / 50
+        if (e !== shown.energy) {
+          shown.energy = e
+          lab.style.setProperty("--energy", e)
+        }
+        const hint =
+          mood === 3 ? KINDS[kind] ?? "" : landing ? "landing on the next bar" : mood === 0 ? "listening, warming up" : mood === 2 ? "waiting for a jump" : "napping"
+        if (hint !== shown.hint) {
+          shown.hint = hint
+          hintText.textContent = hint
+        }
+      }
+      NXS.onBuffer("cat", (data) => {
+        cat = Array.from(data, (v) => Math.round(v * 1000) / 1000)
+        cat[0] = Math.round(cat[0])
+        cat[2] = Math.round(cat[2])
+        NXS.frame(drawCat)
+        NXS.frame(drawStrip)
+      })
+
+      // ---------- The beat strip ----------
+      // One bar per beat, oldest left: its jump over the window (dB), clipped to
+      // ±12 dB, against the Appetite line. Bar lines are faint; beats past the line
+      // glow. Drawn only when a beat ends or Appetite changes.
+      const canvas = document.getElementById("strip")
+      const ctx = canvas.getContext("2d")
+      let strip = new Float32Array(128).fill(-99)
+      let size = { w: 0, h: 0, dpr: 1 }
+      new ResizeObserver(() => {
+        const dpr = window.devicePixelRatio || 1
+        size = { w: canvas.clientWidth, h: canvas.clientHeight, dpr }
+        canvas.width = Math.round(size.w * dpr)
+        canvas.height = Math.round(size.h * dpr)
+        NXS.frame(drawStrip)
+      }).observe(canvas)
+      const css = getComputedStyle(document.documentElement)
+      const colour = (name) => css.getPropertyValue(name).trim()
+      const COLOURS = { calm: colour("--sg-calm"), trigger: colour("--sg-trigger"), line: colour("--nxs-accent"), dim: colour("--nxs-line"), ink: colour("--nxs-ink-dim") }
+      const RANGE = 12
+      const drawStrip = () => {
+        const { w, h, dpr } = size
+        if (!w) return
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+        ctx.clearRect(0, 0, w, h)
+        const beats = Math.max(1, Math.round(cat[3]))
+        const perBar = Math.max(1, Math.round(cat[4]))
+        const y = (db) => h / 2 - (Math.max(-RANGE, Math.min(RANGE, db)) / RANGE) * (h / 2 - 6)
+        const step = w / Math.max(beats, 16)
+        ctx.fillStyle = COLOURS.dim
+        ctx.fillRect(0, h / 2, w, 1)
+        const appetite = NXS.param(0).plain
+        for (let i = 0; i < beats; i++) {
+          const v = strip[i]
+          const x = i * step
+          if (i % perBar === 0) {
+            ctx.fillStyle = COLOURS.dim
+            ctx.fillRect(Math.round(x), 4, 1, h - 8)
+          }
+          if (v <= -98) {
+            ctx.fillStyle = COLOURS.ink
+            ctx.fillRect(x + step * 0.3, h / 2 - 1, step * 0.4, 2)
+            continue
+          }
+          ctx.fillStyle = v >= appetite ? COLOURS.trigger : COLOURS.calm
+          const top = Math.min(y(v), h / 2)
+          ctx.fillRect(x + step * 0.15, top, step * 0.7, Math.max(2, Math.abs(y(v) - h / 2)))
+        }
+        ctx.fillStyle = COLOURS.line
+        ctx.fillRect(0, Math.round(y(appetite)), w, 2)
+      }
+      NXS.onBuffer("strip", (data) => {
+        strip = Float32Array.from(data)
+        NXS.frame(drawStrip)
+      })
+      NXS.param(0).onChange(() => NXS.frame(drawStrip))
+
+      // ---------- Presets ----------
+      // A pick in the menu (a click, a key) arms `picking` for two seconds; the
+      // Preset param's own change then applies the preset as one edit per param.
+      // Changes from elsewhere (undo, automation) only change the name shown.
+      // Bypass is never touched.
+      const presetParam = NXS.param(11)
+      const presetMenu = document.querySelector('[data-nxs-menu="11"]')
+      let picking = -Infinity
+      let presetShown = Math.round(presetParam.plain)
+      for (const type of ["pointerdown", "keydown"]) {
+        presetMenu.addEventListener(type, () => (picking = performance.now()), true)
+      }
+      presetParam.onChange((p) => {
+        const index = Math.round(p.plain)
+        if (index === presetShown) return
+        presetShown = index
+        if (performance.now() - picking > 2000) return
+        picking = -Infinity
+        const preset = NXS.plugin.presets[index]
+        if (!preset) return
+        for (const spec of NXS.plugin.params) {
+          if (spec.name === "Preset" || spec.name === "Bypass") continue
+          const value = preset.values[spec.name] ?? spec.default
+          NXS.param(spec.id).set(NXS.toNormalized(spec, value))
+        }
+      })
     </script>
   </body>
 </html>
