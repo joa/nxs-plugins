@@ -12,8 +12,10 @@
 pub mod apu;
 pub mod biquad;
 pub mod blep;
+pub mod chorus;
 pub mod compressor;
 pub mod crossover;
+pub mod crush;
 pub mod delay;
 pub mod env;
 pub mod fdn;
@@ -25,6 +27,7 @@ pub mod lf;
 pub mod lfo;
 pub mod limiter;
 pub mod loudness;
+pub mod materials;
 pub mod math;
 pub mod minblep;
 pub mod modal;
@@ -39,6 +42,7 @@ pub mod soft_square;
 pub mod spectrum;
 pub mod svf;
 pub mod true_peak;
+pub mod vocal;
 
 pub use env::{Adsr, AdsrSettings, Envelope, Stage as EnvelopeStage};
 pub use glottal::GlottalTables;

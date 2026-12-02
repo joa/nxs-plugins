@@ -9,11 +9,7 @@ dependencies = [
  "nxs",
  "nxs-analysis",
  "nxs-cat-a-pult",
- "nxs-caticom",
  "nxs-dsp",
- "nxs-nyan-vocalist",
- "nxs-sedere-di-gatto",
- "nxs-whiskers",
 ]
 
 [[package]]

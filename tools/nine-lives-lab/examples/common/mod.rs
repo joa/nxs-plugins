@@ -53,7 +53,7 @@ impl Life for Clean {
 /// `plugins/caticom/src/effects.rs` `Crush`: a fixed grid of 2^(bits−1) levels per
 /// unit, rounded to nearest, then held for `factor` samples.
 pub struct CaticomCrush {
-    crush: nxs_caticom::effects::Crush,
+    crush: nxs_dsp::crush::Crush,
     pub bits: u32,
     pub factor: u32,
 }
@@ -146,16 +146,16 @@ impl Life for CatapultCrush {
 /// `plugins/nyan-vocalist/src/tract.rs`, fed the echo as its voiced source (breath and
 /// frication 0), set to one row of the shipped table at `f0` and tract length 1.
 pub struct Vowel {
-    tracts: [nxs_nyan_vocalist::tract::Tract; 2],
-    setting: nxs_nyan_vocalist::tract::TractSetting,
-    pub row: nxs_nyan_vocalist::phonemes::Row,
+    tracts: [nxs_dsp::vocal::tract::Tract; 2],
+    setting: nxs_dsp::vocal::tract::TractSetting,
+    pub row: nxs_dsp::vocal::phonemes::Row,
     rate: f32,
     counter: usize,
 }
 
 impl Vowel {
-    pub fn new(row: nxs_nyan_vocalist::phonemes::Row, f0: f32, rate: f32) -> Self {
-        let setting = nxs_nyan_vocalist::phonemes::Targets::builtin().setting(row, f0, 1.0);
+    pub fn new(row: nxs_dsp::vocal::phonemes::Row, f0: f32, rate: f32) -> Self {
+        let setting = nxs_dsp::vocal::phonemes::Targets::builtin().setting(row, f0, 1.0);
         Self {
             tracts: Default::default(),
             setting,
@@ -165,7 +165,7 @@ impl Vowel {
         }
     }
 
-    pub fn setting(&self) -> nxs_nyan_vocalist::tract::TractSetting {
+    pub fn setting(&self) -> nxs_dsp::vocal::tract::TractSetting {
         self.setting
     }
 }
@@ -175,7 +175,7 @@ impl Life for Vowel {
         format!("Vowel {}", self.row.name())
     }
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        use nxs_nyan_vocalist::tract::CONTROL_BLOCK;
+        use nxs_dsp::vocal::tract::CONTROL_BLOCK;
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             // The voice aims the tract once per control block; a steady vowel aims
             // at the same setting every time.
@@ -209,7 +209,7 @@ impl Life for Vowel {
 pub struct Whisker {
     banks: [ModalBank; 2],
     lanes: usize,
-    pub material: nxs_whiskers::materials::Material,
+    pub material: nxs_dsp::materials::Material,
     pub note_hz: f64,
     pub decay: f64,
     input: Vec<f32>,
@@ -217,7 +217,7 @@ pub struct Whisker {
 
 impl Whisker {
     pub fn new(
-        material: nxs_whiskers::materials::Material,
+        material: nxs_dsp::materials::Material,
         note_hz: f64,
         decay: f64,
         rate: f32,
@@ -542,16 +542,13 @@ impl Life for Ghost {
 
 /// `plugins/sedere-di-gatto/src/chorus.rs` in mode I (dry + wet, as shipped).
 pub struct Wobble {
-    chorus: nxs_sedere_di_gatto::chorus::Chorus,
+    chorus: nxs_dsp::chorus::Chorus,
 }
 
 impl Wobble {
     pub fn new(rate: f32) -> Self {
         Self {
-            chorus: nxs_sedere_di_gatto::chorus::Chorus::new(
-                rate,
-                nxs_sedere_di_gatto::chorus::Mode::One,
-            ),
+            chorus: nxs_dsp::chorus::Chorus::new(rate, nxs_dsp::chorus::Mode::One),
         }
     }
 }

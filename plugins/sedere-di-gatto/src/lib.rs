@@ -24,7 +24,8 @@
 //! - [`voice`]: one voice.
 //! - [`chorus`]: the BBD chorus.
 
-pub mod chorus;
+/// The chorus, shared with Nine Lives (it lives in `nxs-dsp`).
+pub use nxs_dsp::chorus;
 pub mod supersaw;
 pub mod voice;
 

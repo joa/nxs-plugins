@@ -13,8 +13,4 @@ publish.workspace = true
 nxs.workspace = true
 nxs-dsp.workspace = true
 nxs-analysis.workspace = true
-nxs-caticom = { path = "../../plugins/caticom" }
 nxs-cat-a-pult = { path = "../../plugins/cat-a-pult" }
-nxs-nyan-vocalist = { path = "../../plugins/nyan-vocalist" }
-nxs-whiskers = { path = "../../plugins/whiskers" }
-nxs-sedere-di-gatto = { path = "../../plugins/sedere-di-gatto" }

@@ -15,8 +15,8 @@ use nxs_analysis::loudness::integrated;
 use nxs_analysis::stereo::mono_loss_db;
 use nxs_analysis::synth::pink;
 use nxs_analysis::{read_wav_stereo, write_wav_stereo};
-use nxs_nyan_vocalist::phonemes::Row;
-use nxs_whiskers::materials::Material;
+use nxs_dsp::materials::Material;
+use nxs_dsp::vocal::phonemes::Row;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 

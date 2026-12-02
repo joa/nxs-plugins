@@ -18,8 +18,8 @@ use common::*;
 use nxs_analysis::echoes::window_loudness;
 use nxs_analysis::sweep::Sweep;
 use nxs_analysis::synth::pink;
-use nxs_nyan_vocalist::phonemes::Row;
-use nxs_whiskers::materials::Material;
+use nxs_dsp::materials::Material;
+use nxs_dsp::vocal::phonemes::Row;
 use std::fmt::Write as _;
 use std::time::Instant;
 
