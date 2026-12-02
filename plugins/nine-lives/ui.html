@@ -121,6 +121,12 @@
         row-gap: 6px;
         min-width: 0;
       }
+      /* The Lives menus open over the neighbouring panels: their grids are
+         overlays, and the panel must not cut them off at its edge. */
+      .panels > .lives {
+        overflow: visible;
+        z-index: 1;
+      }
       .section-name {
         font: 800 15px/1 var(--nxs-font-display);
         letter-spacing: 0.22em;
@@ -213,7 +219,7 @@
             <div data-nxs-knob="4" data-nxs-size="small"></div>
           </div>
         </div>
-        <div class="nxs-panel">
+        <div class="nxs-panel lives">
           <span class="section-name">Lives</span>
           <div class="controls"></div>
           <div class="body">
