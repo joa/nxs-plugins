@@ -580,3 +580,7 @@ Still to agree before building:
 - What follows echo 9 (proposed: silence, so nothing loops and Q6 holds trivially).
 - The crossfade length (proposed: 50 ms equal power, the best measured).
 - How "subtler" is set (proposed below).
+
+**Agreed (2026-12-02):** the build plan as proposed. After echo 9 comes silence;
+time changes use a 50 ms equal-power crossfade; Rebirth (0–100 %, default about
+60 %) blends each echo's clean copy with its life; Restart on hit is off by default.
