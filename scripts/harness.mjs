@@ -36,8 +36,10 @@ const HOST_RANGES = [
   [65536, 65792], // params 0..63
   [66048, 66108], // transport + reserved
   [69632, 73472], // params 64..1023
-  [98304, 131076], // sidechain left, right and the connected flag
 ]
+// The sidechain region: left, right and the connected flag. Checked like the others,
+// but copied only when the harness changes it, so tests pay little for it.
+const SIDECHAIN_REGION = [98304, 131076]
 const SIDECHAIN_LEFT = 98304
 const SIDECHAIN_RIGHT = 114688
 const SIDECHAIN_CONNECTED = 131072
@@ -99,20 +101,32 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
   // The sidechain for the next block: [left, right] slices, or null for unconnected.
   // Plugins whose memory doesn't cover the region never get one (contract §3).
   let sidechainBlock = null
-  const coversSidechain = () => dsp.memory.buffer.byteLength >= 131076
+  let sidechainPoisoned = false
+  let sidechainSnapshot = null
+  const coversSidechain = () => dsp.memory.buffer.byteLength >= SIDECHAIN_REGION[1]
+
+  function writeSidechain() {
+    if (!coversSidechain()) return
+    const [start, end] = SIDECHAIN_REGION
+    if (sidechainBlock) {
+      const mem = new Float32Array(dsp.memory.buffer)
+      mem.set(sidechainBlock[0], SIDECHAIN_LEFT / 4)
+      mem.set(sidechainBlock[1], SIDECHAIN_RIGHT / 4)
+      new DataView(dsp.memory.buffer).setInt32(SIDECHAIN_CONNECTED, 1, true)
+      sidechainPoisoned = false
+    } else if (!sidechainPoisoned) {
+      new Float32Array(dsp.memory.buffer).fill(NaN, SIDECHAIN_LEFT / 4, SIDECHAIN_CONNECTED / 4)
+      new DataView(dsp.memory.buffer).setInt32(SIDECHAIN_CONNECTED, 0, true)
+      sidechainPoisoned = true
+    } else if (sidechainSnapshot) {
+      return // unchanged since the last block, which was checked
+    }
+    sidechainSnapshot = Buffer.from(Buffer.from(dsp.memory.buffer).subarray(start, end))
+  }
 
   function writeHostMemory() {
     const view = new DataView(dsp.memory.buffer)
-    if (coversSidechain()) {
-      const mem = new Float32Array(dsp.memory.buffer)
-      view.setInt32(SIDECHAIN_CONNECTED, sidechainBlock ? 1 : 0, true)
-      if (sidechainBlock) {
-        mem.set(sidechainBlock[0], SIDECHAIN_LEFT / 4)
-        mem.set(sidechainBlock[1], SIDECHAIN_RIGHT / 4)
-      } else {
-        mem.fill(NaN, SIDECHAIN_LEFT / 4, SIDECHAIN_CONNECTED / 4)
-      }
-    }
+    writeSidechain()
     for (const p of params) {
       const address = p.id < 64 ? 65536 + 4 * p.id : 69632 + 4 * (p.id - 64)
       view.setFloat32(address, plainValues[p.id] ?? p.default, true)
@@ -132,11 +146,16 @@ export async function loadPlugin(path, { sampleRate = 48000, tempo = 120, values
     const bytes = Buffer.from(dsp.memory.buffer)
     for (const [start, end] of HOST_RANGES) {
       const before = snapshot.get(start)
-      if (!before || before.equals(bytes.subarray(start, end))) continue
-      for (let i = 0; i < end - start; i++) {
-        if (bytes[start + i] !== before[i]) {
-          throw new Error(`${when} wrote host memory at ${start + i} (NXS memory map)`)
-        }
+      if (before) compareRange(bytes, start, end, before, when)
+    }
+    if (sidechainSnapshot) compareRange(bytes, ...SIDECHAIN_REGION, sidechainSnapshot, when)
+  }
+
+  function compareRange(bytes, start, end, before, when) {
+    if (before.equals(bytes.subarray(start, end))) return
+    for (let i = 0; i < end - start; i++) {
+      if (bytes[start + i] !== before[i]) {
+        throw new Error(`${when} wrote host memory at ${start + i} (NXS memory map)`)
       }
     }
   }
