@@ -1,8 +1,7 @@
 # Schrödinger: where a burst belongs
 
-> **Status: plan, for agreement.** No plugin code exists yet. This page holds what was
-> measured, what is still open, and the choices to agree before building (marked
-> **To agree**). Every threshold in "Proof" is set here, before it is measured.
+> **Status: plan agreed on 2026-12-02**, with one change: the memory and what happens on a
+> jump are params (§5). Every threshold in "Proof" was set here before it was measured.
 
 Most glitch effects roll dice. Schrödinger runs on a cat's energy. While the music is
 calm, the cat charges up. When the music jumps, a charged cat gets the zoomies, locked to
@@ -150,9 +149,9 @@ What this says:
 The chance of any of these rates being off is large: 7 drops, 5 tracks. A single drop
 moves the hit rate by 0.14.
 
-**To agree (operating point).**
+**Agreed (operating point).**
 
-- *Proposed*: the loudness jump, W = 8 bars, θ = 4 dB, a stateless nap of R = 4 bars.
+- The loudness jump, W = 8 bars, θ = 4 dB, a stateless nap of R = 4 bars.
 - This is the point with no tramples and the most drops found at under 1 burst a minute.
 - θ becomes the **Appetite** knob (2–8 dB), so a producer can trade drops found against
   calm passages left alone.
@@ -198,11 +197,17 @@ everything counts samples and beats, never blocks.
   never agree between a live play started at bar 17 and a render from bar 1. The brief's
   null test (proof 4) would fail by design.
 
-**To agree.**
+**Agreed, and configurable.** The producer asked for the memory to be a setting:
 
-- The window form above (W = 8, R = 4).
+- **Memory** (W) of 4, 8 or 16 bars; the default is 8. Warm-up is W + 4 bars: 8, 12 or 20.
+  - On the tune set, 4 and 8 bars perform alike (hit 0.43, no tramples, 0.79 false/min
+    without drops).
+  - At 16 bars the cat finds fewer drops (0.14).
+- **On jump:** Keep (the default; a loop feeds its own history) or Restart (a fresh
+  warm-up after every loop or seek).
 - The cat sleeps through warm-up.
-- Loops keep the window rather than restarting.
+- Proofs 1 and 4 are measured at the defaults. Proof 4's "bar 17 + W + R" follows the
+  Memory setting.
 
 ## 6. Bursts (assumed vocabulary)
 
@@ -248,10 +253,9 @@ are marked **assumed** until real edits replace them.
 
 ## 8. Proof: thresholds, set before measuring
 
-**To agree: X, N, Y.** The proposals follow from §4 and from what 3 held-out drops can
-resolve.
+**Agreed: X, N, Y** as below, from §4 and from what 3 held-out drops can resolve.
 
-| # | Claim | Threshold (proposed) |
+| # | Claim | Threshold (agreed) |
 |---|---|---|
 | 1a | No burst starts inside a labelled build (held out) | 0 tramples |
 | 1b | Drops get a burst within N beats (held out, 3 drops) | X ≥ 1/3 within N = 8 beats, and at least 3× a random rule at the same burst rate |
