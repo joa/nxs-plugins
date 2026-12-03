@@ -221,20 +221,20 @@ fn seams_and_edges_do_not_click_on_a_sustained_chord() {
             },
         ),
         (
-            "gate 1/32 sharp sparse",
+            "gate 1/32 sharp, full chop",
             Controls {
                 gate_step: Some(0.125),
                 gate_edge: 0.002,
-                gate_density: 0.1,
+                gate_density: 0.0,
                 ..calm(GATE)
             },
         ),
         (
-            "gate 1/32 sharp dense",
+            "gate 1/32 sharp, 75 % through",
             Controls {
                 gate_step: Some(0.125),
                 gate_edge: 0.002,
-                gate_density: 1.0,
+                gate_density: 0.75,
                 ..calm(GATE)
             },
         ),

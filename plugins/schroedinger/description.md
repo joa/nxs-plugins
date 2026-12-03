@@ -37,9 +37,9 @@ that is playing lights up.
 - **Tape:** a tape stop, or a spin-up into the next bar. Choose stops, spin-ups or
   both, and how long one takes.
 - **Sprint:** the sound running left and right, at the **Rate** you pick.
-- **Gate:** the sound chopped on and off in even steps. **Rate** sets the steps,
-  **Density** how many of them are open (50 % is on, off, on, off; 75 % is on, on,
-  on, off), **Edge** how soft each cut is.
+- **Gate:** the sound chopped on, off, on, off. **Rate** sets the steps, **Density**
+  how much of the sound the off steps let through (0 % is a hard chop, 75 % a gentle
+  pulse), **Edge** how soft each cut is.
 - **Crush:** gritty, lo-fi digital. Fewer **Bits** is harsher, more **Downsample**
   is grainier.
 - **Flanger:** a jet-like sweep over a beat, two or a bar. With **Crush** on too,

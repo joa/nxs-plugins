@@ -25,8 +25,8 @@
     {"id": 19, "name": "Tape Mode", "min": 0, "max": 2, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Both", "Stop", "Spin-up"]},
     {"id": 20, "name": "Tape Length", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1/2 beat", "1 beat", "2 beats"]},
     {"id": 21, "name": "Sprint Rate", "min": 0, "max": 4, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1/4", "1/8", "1/16", "1/32"]},
-    {"id": 22, "name": "Gate Rate", "min": 0, "max": 3, "default": 3, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1/8", "1/16", "1/32"]},
-    {"id": 23, "name": "Gate Density", "min": 0.1, "max": 1, "default": 0.75, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 22, "name": "Gate Rate", "min": 0, "max": 3, "default": 2, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1/8", "1/16", "1/32"]},
+    {"id": 23, "name": "Gate Density", "min": 0, "max": 1, "default": 0.75, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
     {"id": 24, "name": "Gate Edge", "min": 2, "max": 20, "default": 2, "step": 0.1, "curve": "exponential", "unit": "none", "label": "ms"},
     {"id": 25, "name": "Crush Bits", "min": 2, "max": 12, "default": 6, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "bit"},
     {"id": 26, "name": "Crush Downsample", "min": 1, "max": 16, "default": 6, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "x"},
@@ -37,14 +37,14 @@
     {"id": 31, "name": "Burst Length", "min": 0, "max": 6, "default": 0, "step": 1, "curve": "linear", "stepped": true, "unit": "none", "label": "", "choices": ["Auto", "1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars"]}
   ],
   "presets": [
-    {"name": "Schrödinger", "about": "The cat as measured: wakes on a real drop, naps between. Every kind of burst but tape; a 1/16 stutter and a 1/32 gate.", "values": {}},
+    {"name": "Schrödinger", "about": "The cat as measured: wakes on a real drop, naps between. Every kind of burst but tape; a 1/16 stutter and a 1/16 gate.", "values": {}},
     {"name": "Nervous Cat", "about": "Smaller jumps wake it and it remembers less: more bursts.", "values": {"Appetite": 2.5, "Memory": 0}},
     {"name": "Old Cat", "about": "Only the big drops after long calm stretches.", "values": {"Appetite": 6, "Memory": 2}},
     {"name": "Tape Cat", "about": "Every burst is a tape stop or a spin-up.", "values": {"Stutter": 0, "Tape": 1, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 0}},
     {"name": "Stutter Cat", "about": "Every burst is a stutter.", "values": {"Stutter": 1, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 0}},
     {"name": "Sprinter", "about": "Every burst runs across the stereo field.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 1, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 0}},
     {"name": "Crushed Cat", "about": "Hard, lo-fi bitcrushed bursts, and a crushed flanger when both line up.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 0, "Crush": 1, "Flanger": 1, "Chorus": 0, "Gate": 0, "Crush Bits": 4, "Crush Downsample": 10}},
-    {"name": "Gate Cat", "about": "A chopped 1/16 trance gate, now and then a stutter.", "values": {"Stutter": 1, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 1, "Gate Rate": 2, "Gate Density": 0.7, "Uncertainty": 0.3}},
+    {"name": "Gate Cat", "about": "A hard 1/16 trance gate, now and then a stutter.", "values": {"Stutter": 1, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 0, "Chorus": 0, "Gate": 1, "Gate Rate": 2, "Gate Density": 0, "Uncertainty": 0.3}},
     {"name": "Wobbly Cat", "about": "Flanger and chorus sweeps: movement without chopping.", "values": {"Stutter": 0, "Tape": 0, "Sprint": 0, "Crush": 0, "Flanger": 1, "Chorus": 1, "Gate": 0}},
     {"name": "Clockwork Cat", "about": "No uncertainty: a new effect on every beat, in turn, exactly as set in the tabs.", "values": {"Uncertainty": 0}},
     {"name": "Wild Cat", "about": "Full uncertainty: any effect, any length, settings strayed far from the tabs.", "values": {"Uncertainty": 1}}
