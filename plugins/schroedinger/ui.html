@@ -40,8 +40,9 @@
       /* The cat. One pose shows per mood; within a pose only the lids, the glow
          and the pupils follow the charge. Nothing moves on its own. */
       .box {
+        /* The glass's height, less a margin: the floor shadow stays inside it. */
         width: 236px;
-        height: 196px;
+        height: 176px;
         display: block;
       }
       .box .pose,
@@ -303,6 +304,13 @@
 
           <!-- The box rocks while the cat bursts out of it. -->
           <g class="crate">
+            <!-- Back to front: the tail (charged) behind the box; the back flap and the dark
+                 inside; the left flap, folded out below the rim; the cat; the front, the side
+                 and the right flap; last, the paws hooked over the front rim. -->
+            <g class="charged">
+              <path d="M196 112 C214 96 206 72 220 58 C226 52 234 56 230 63 C220 76 228 98 206 118" fill="url(#sg-fur)" />
+              <path d="M206 118 C228 98 220 76 230 63" fill="none" stroke="url(#sg-rim)" stroke-width="1.6" />
+            </g>
             <!-- Back flap, standing, and the dark inside. -->
             <path d="M72 100 L208 104 L201 70 L80 66 Z" fill="url(#sg-flap-back)" />
             <path d="M80 66 L201 70" stroke="#f2cf98" stroke-opacity="0.5" stroke-width="1.2" />
@@ -310,6 +318,8 @@
             <path class="halo" d="M0 0" />
             <ellipse class="glow" cx="105" cy="84" rx="62" ry="50" fill="url(#sg-halo)" />
 
+            <path d="M36 116 L72 100 L46 84 L8 102 Z" fill="url(#sg-flap-front)" />
+            <path d="M8 102 L46 84" stroke="#fff3da" stroke-opacity="0.45" stroke-width="0.8" stroke-dasharray="2 2" />
             <!-- Poses: one is shown, by mood. -->
             <g class="pose pose-asleep" transform="translate(105 118) scale(1.2) translate(-105 -118)">
               <g transform="translate(0 22)">
@@ -351,14 +361,49 @@
               </g>
             </g>
 
-            <!-- Front, side and the flaps folded out, over the cat. -->
+            <!-- Bursting: up out of the box; the front wall hides its body. -->
+            <g class="pose pose-burst" transform="translate(0 7)">
+              <g class="streaks" stroke="#ff7aa8" stroke-linecap="round" stroke-width="2.4" stroke-opacity="0.75">
+                <path d="M30 60 l-16 -4 M34 80 l-22 0 M40 98 l-18 6 M184 30 l14 -10 M196 84 l22 -2 M190 104 l18 6" />
+              </g>
+              <g fill="#ffd166">
+                <path d="M26 24 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 l6 -2 Z" />
+                <path d="M196 10 l1.6 4.4 l4.4 1.6 l-4.4 1.6 l-1.6 4.4 l-1.6 -4.4 l-4.4 -1.6 l4.4 -1.6 Z" />
+              </g>
+              <ellipse cx="108" cy="70" rx="66" ry="56" fill="url(#sg-halo-burst)" />
+              <!-- Up out of the box: body, forelegs thrown wide, tail whipping. -->
+              <path d="M150 120 C176 104 190 70 212 54 C220 48 228 56 220 62 C200 78 188 112 160 128 Z" fill="url(#sg-fur)" />
+              <path d="M82 126 C76 104 80 84 90 70 L122 70 C132 84 136 104 130 126 Z" fill="url(#sg-fur)" />
+              <path d="M92 84 C76 76 60 62 48 44" stroke="url(#sg-fur)" stroke-width="13" stroke-linecap="round" fill="none" />
+              <path d="M120 84 C136 76 152 62 164 44" stroke="url(#sg-fur)" stroke-width="13" stroke-linecap="round" fill="none" />
+              <circle cx="47" cy="41" r="8.5" fill="#1a2428" />
+              <circle cx="165" cy="41" r="8.5" fill="#1a2428" />
+              <path d="M43 36 l-2 -4 M48 34 v-4 M53 36 l2 -4 M161 36 l-2 -4 M166 34 v-4 M171 36 l2 -4" stroke="#41535a" stroke-width="1.3" stroke-linecap="round" />
+              <g transform="translate(1 -40)">
+                <use href="#sg-head" fill="url(#sg-fur)" />
+                <use href="#sg-head" fill="none" stroke="url(#sg-rim)" stroke-width="1.6" />
+                <path d="M76 46 L90 58 L78 66 Z M134 46 L120 58 L132 66 Z" fill="#4a2636" />
+                <path d="M98 60 l2 9 M105 58 v11 M112 60 l-2 9" stroke="#2c3a40" stroke-width="2" stroke-linecap="round" />
+                <ellipse cx="92" cy="86" rx="10" ry="11" fill="url(#sg-iris-burst)" />
+                <ellipse cx="118" cy="86" rx="10" ry="11" fill="url(#sg-iris-burst)" />
+                <ellipse cx="92" cy="87" rx="5" ry="8" fill="#05080a" />
+                <ellipse cx="118" cy="87" rx="5" ry="8" fill="#05080a" />
+                <circle cx="95.5" cy="82" r="2.4" fill="#fff" />
+                <circle cx="121.5" cy="82" r="2.4" fill="#fff" />
+                <path d="M101.5 101 L108.5 101 L105 105 Z" fill="#d98aa4" />
+                <path d="M97 107 Q105 116 113 107 Q105 111 97 107 Z" fill="#2a0f18" />
+                <g stroke="#ffe0ec" stroke-opacity="0.6" stroke-width="0.9" stroke-linecap="round">
+                  <path d="M86 104 L56 96 M86 108 L54 108 M124 104 L154 96 M124 108 L156 108" />
+                </g>
+              </g>
+            </g>
+
+            <!-- The front, the side, the front flap folded down and the right flap. -->
             <path d="M36 116 L172 120 L172 192 L36 188 Z" fill="url(#sg-front)" />
             <path d="M172 120 L208 104 L208 174 L172 192 Z" fill="url(#sg-side)" />
             <path d="M36 116 L172 120 L168 137 L32 133 Z" fill="url(#sg-flap-front)" />
             <path d="M32 133 L168 137" stroke="#8a5a2a" stroke-opacity="0.55" stroke-width="1.2" />
             <path d="M34 131 L167 135" stroke="#fff3da" stroke-opacity="0.35" stroke-width="0.8" stroke-dasharray="2 2" />
-            <path d="M36 116 L72 100 L46 84 L8 102 Z" fill="url(#sg-flap-front)" />
-            <path d="M8 102 L46 84" stroke="#fff3da" stroke-opacity="0.45" stroke-width="0.8" stroke-dasharray="2 2" />
             <path d="M172 120 L208 104 L234 116 L198 134 Z" fill="url(#sg-flap-back)" />
             <!-- Tape down the front, and the lab's label. -->
             <path d="M94 135 L116 136 L116 191 L94 190 Z" fill="url(#sg-tape)" />
@@ -369,54 +414,14 @@
             </g>
             <path d="M46 150 v12 m-4 -8 l4 -4 l4 4 M56 150 v12 m-4 -8 l4 -4 l4 4" fill="none" stroke="#7a4c22" stroke-opacity="0.7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
             <path d="M172 120 L172 192" stroke="#5a3818" stroke-opacity="0.6" />
-            <!-- Charged: paws over the front flap, and the tail up behind the box. -->
-            <g class="charged">
-              <path d="M196 112 C214 96 206 72 220 58 C226 52 234 56 230 63 C220 76 228 98 206 118" fill="url(#sg-fur)" />
-              <path d="M206 118 C228 98 220 76 230 63" fill="none" stroke="url(#sg-rim)" stroke-width="1.6" />
+            <!-- Charged: paws hooked over the front rim, toes down its face. -->
+            <g class="charged" transform="translate(0 -11)">
               <path d="M70 128 C70 118 92 118 92 128 L92 136 C92 142 70 142 70 136 Z" fill="url(#sg-fur)" />
               <path d="M118 129 C118 119 140 119 140 129 L140 137 C140 143 118 143 118 137 Z" fill="url(#sg-fur)" />
               <path d="M77 136 v5 M85 136 v5 M125 137 v5 M133 137 v5" stroke="#41535a" stroke-width="1.3" stroke-linecap="round" />
             </g>
           </g>
 
-          <!-- Bursting: out of the box and up. -->
-          <g class="pose pose-burst">
-            <g class="streaks" stroke="#ff7aa8" stroke-linecap="round" stroke-width="2.4" stroke-opacity="0.75">
-              <path d="M30 60 l-16 -4 M34 80 l-22 0 M40 98 l-18 6 M184 30 l14 -10 M196 84 l22 -2 M190 104 l18 6" />
-            </g>
-            <g fill="#ffd166">
-              <path d="M26 24 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 l6 -2 Z" />
-              <path d="M196 10 l1.6 4.4 l4.4 1.6 l-4.4 1.6 l-1.6 4.4 l-1.6 -4.4 l-4.4 -1.6 l4.4 -1.6 Z" />
-            </g>
-            <ellipse cx="108" cy="70" rx="66" ry="56" fill="url(#sg-halo-burst)" />
-            <!-- Up out of the box: body, forelegs thrown wide, tail whipping. -->
-            <path d="M150 120 C176 104 190 70 212 54 C220 48 228 56 220 62 C200 78 188 112 160 128 Z" fill="url(#sg-fur)" />
-            <path d="M82 126 C76 104 80 84 90 70 L122 70 C132 84 136 104 130 126 Z" fill="url(#sg-fur)" />
-            <path d="M92 84 C76 76 60 62 48 44" stroke="url(#sg-fur)" stroke-width="13" stroke-linecap="round" fill="none" />
-            <path d="M120 84 C136 76 152 62 164 44" stroke="url(#sg-fur)" stroke-width="13" stroke-linecap="round" fill="none" />
-            <circle cx="47" cy="41" r="8.5" fill="#1a2428" />
-            <circle cx="165" cy="41" r="8.5" fill="#1a2428" />
-            <path d="M43 36 l-2 -4 M48 34 v-4 M53 36 l2 -4 M161 36 l-2 -4 M166 34 v-4 M171 36 l2 -4" stroke="#41535a" stroke-width="1.3" stroke-linecap="round" />
-            <g transform="translate(1 -40)">
-              <use href="#sg-head" fill="url(#sg-fur)" />
-              <use href="#sg-head" fill="none" stroke="url(#sg-rim)" stroke-width="1.6" />
-              <path d="M76 46 L90 58 L78 66 Z M134 46 L120 58 L132 66 Z" fill="#4a2636" />
-              <path d="M98 60 l2 9 M105 58 v11 M112 60 l-2 9" stroke="#2c3a40" stroke-width="2" stroke-linecap="round" />
-              <ellipse cx="92" cy="86" rx="10" ry="11" fill="url(#sg-iris-burst)" />
-              <ellipse cx="118" cy="86" rx="10" ry="11" fill="url(#sg-iris-burst)" />
-              <ellipse cx="92" cy="87" rx="5" ry="8" fill="#05080a" />
-              <ellipse cx="118" cy="87" rx="5" ry="8" fill="#05080a" />
-              <circle cx="95.5" cy="82" r="2.4" fill="#fff" />
-              <circle cx="121.5" cy="82" r="2.4" fill="#fff" />
-              <path d="M101.5 101 L108.5 101 L105 105 Z" fill="#d98aa4" />
-              <path d="M97 107 Q105 116 113 107 Q105 111 97 107 Z" fill="#2a0f18" />
-              <g stroke="#ffe0ec" stroke-opacity="0.6" stroke-width="0.9" stroke-linecap="round">
-                <path d="M86 104 L56 96 M86 108 L54 108 M124 104 L154 96 M124 108 L156 108" />
-              </g>
-            </g>
-            <!-- The front flap and box edge stay in front of the body. -->
-            <path d="M36 116 L172 120 L168 137 L32 133 Z" fill="url(#sg-flap-front)" transform="rotate(-4 120 150)" />
-          </g>
         </svg>
         <div class="status">
           <span class="caption">The cat</span>
@@ -499,7 +504,7 @@
                 <div data-nxs-knob="23" data-nxs-size="small" data-nxs-label="Density"></div>
                 <div data-nxs-knob="24" data-nxs-size="small" data-nxs-label="Edge"></div>
               </div>
-              <span class="about">Chops the sound on and off. Every beat starts open.</span>
+              <span class="about">Chops the sound in even steps, open on each beat.</span>
             </div>
           </div>
           <div data-nxs-pane data-nxs-live="live:4">
