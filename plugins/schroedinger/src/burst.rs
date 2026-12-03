@@ -137,15 +137,18 @@ pub const LENGTHS: [Length; 6] = [
 impl Controls {
     /// The plugin's defaults.
     pub const DEFAULT: Controls = Controls {
-        palette: Palette::ALL,
+        palette: Palette {
+            tape: false,
+            ..Palette::ALL
+        },
         uncertainty: 0.5,
-        stutter_slice: None,
+        stutter_slice: Some(0.25),
         tape: TapeMode::Both,
         tape_length: None,
         sprint_step: None,
-        gate_step: None,
-        gate_density: 0.6,
-        gate_edge: 0.003,
+        gate_step: Some(0.125),
+        gate_density: 0.75,
+        gate_edge: 0.002,
         crush_bits: 6.0,
         crush_downsample: 6.0,
         flanger_period: None,
@@ -276,13 +279,13 @@ enum Voice {
         rate: f32,
         depth: f32,
     },
-    /// Steps of `step` samples; step j is open when it starts a beat (every
-    /// `per_beat`th) or bit j % 16 of `pattern` is set. Edges glide over `edge` samples.
+    /// Steps of `step` samples, `per_beat` to a beat, of which `open` are open,
+    /// spread evenly (`gate_open`). Edges glide over `edge` samples.
     Gate {
         start: u64,
         step: u64,
         per_beat: u64,
-        pattern: u16,
+        open: u64,
         edge: u32,
     },
 }
@@ -297,7 +300,8 @@ struct Segment {
     /// in beats.
     size: f64,
     crush: Crush,
-    pattern: u16,
+    /// Gate: the share of steps open, 0.1–1.
+    density: f32,
     /// Flanger or chorus depth, 0–1.
     depth: f32,
     /// Chorus rate (Hz).
@@ -317,7 +321,7 @@ impl Segment {
             bits: 8,
             grid: 0,
         },
-        pattern: 0,
+        density: 1.0,
         depth: 0.0,
         rate: 0.0,
         edge: 0.0,
@@ -555,6 +559,13 @@ fn plan(
     count
 }
 
+/// Whether step `i` of a beat's `n` is open when `k` of them are: spread evenly,
+/// the first always open (1 of 4: x...; 2 of 4: x.x.; 3 of 4: xxx.).
+fn gate_open(i: u64, k: u64, n: u64) -> bool {
+    let ceil = |a: u64| a.div_ceil(n);
+    ceil((i + 1) * k) > ceil(i * k)
+}
+
 /// One segment of `kind` from beat `from` to `to`: its values, strayed by `u`.
 #[allow(clippy::too_many_arguments)]
 fn fill(
@@ -599,12 +610,7 @@ fn fill(
         bits: bits as u32,
         grid: 0,
     };
-    let density = (c.gate_density + 0.25 * u * draw.swing()).clamp(0.1, 1.0);
-    for k in 0..16 {
-        if draw.chance(density) {
-            s.pattern |= 1 << k;
-        }
-    }
+    s.density = (c.gate_density + 0.25 * u * draw.swing()).clamp(0.1, 1.0);
     s.edge = c.gate_edge;
     let depth = if kind == Kind::Chorus {
         c.chorus_depth
@@ -788,11 +794,12 @@ impl Engine {
                     .max(self.seam as u64)
                     .min(step / 2)
                     .max(1);
+                let per_beat = (1.0 / s.size).round().max(1.0) as u64;
                 Voice::Gate {
                     start: now,
                     step,
-                    per_beat: (1.0 / s.size).round().max(1.0) as u64,
-                    pattern: s.pattern,
+                    per_beat,
+                    open: ((s.density * per_beat as f32).round() as u64).clamp(1, per_beat),
                     edge: edge as u32,
                 }
             }
@@ -971,15 +978,14 @@ impl Engine {
                 start,
                 step,
                 per_beat,
-                pattern,
+                open,
                 edge,
             } => {
                 let x = self.capture.at(t);
                 let since = (t - start as i64) as u64;
                 let j = since / step;
                 let into = since % step;
-                let open =
-                    |j: u64| f32::from(j.is_multiple_of(per_beat) || pattern >> (j % 16) & 1 == 1);
+                let open = |j: u64| f32::from(gate_open(j % per_beat, open, per_beat));
                 // Each step glides from the last over its edge (from the input at j = 0).
                 let from = if j == 0 { 1.0 } else { open(j - 1) };
                 let g = if into < edge as u64 {
@@ -1059,6 +1065,21 @@ mod tests {
             .iter()
             .map(|s| (s.kind, s.from, s.to, s.size))
             .collect()
+    }
+
+    #[test]
+    fn a_gate_spreads_its_open_steps_evenly_from_the_beat() {
+        let pattern = |k, n| {
+            (0..n)
+                .map(|i| if super::gate_open(i, k, n) { 'x' } else { '.' })
+                .collect::<String>()
+        };
+        assert_eq!(pattern(1, 4), "x...");
+        assert_eq!(pattern(2, 4), "x.x.");
+        assert_eq!(pattern(3, 4), "xxx.");
+        assert_eq!(pattern(4, 4), "xxxx");
+        assert_eq!(pattern(6, 8), "xxx.xxx.");
+        assert_eq!(pattern(1, 2), "x.");
     }
 
     #[test]

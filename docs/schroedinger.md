@@ -247,7 +247,9 @@ are marked **assumed** until real edits replace them.
   - Flanger, 2: the input plus itself 0.3–4 ms later, swept over 1 or 2 beats, the right
     channel a quarter turn ahead.
   - Chorus, 1: two copies at 12 and 15 ms, each swinging ±3 ms at 0.7 and 0.9 Hz.
-  - Gate, 3: 1/16 steps from a 16-bit pattern; the first step of every beat stays open.
+  - Gate, 3: steps of 1/8, 1/16 or 1/32; Density is the share of each beat's steps that
+    are open, spread evenly from the beat (3 of 4: on, on, on, off). It was a random
+    16-bit pattern until the producer found it irregular (2026-12-03).
   - Crushed flanger, 1: the flanger, then the crusher; drawn only with both on.
   - Each kind has its own switch (the producer asked for crusher, flanger, chorus, gate
     and the crushed flanger on 2026-12-02). A burst chains 1–3 of the switched-on kinds.
