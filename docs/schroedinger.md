@@ -326,7 +326,8 @@ A miss is recorded in §9. No threshold is loosened to pass.
 - **Seams** (proof 3's use): 21 cases, every control at its extremes (mostly at no
   uncertainty, so a seam every beat) and the clean kinds at full uncertainty, 12 seeds
   and 3 landings each on a sustained chord. The worst excess over the sound's own reading
-  is 2.44 dB against 3 dB (all clean kinds, uncertain).
+  is 0.65 dB against 3 dB (stutter at 1/32), since the gate became an even pattern; it
+  was 2.44 dB (all clean kinds, uncertain) with the random one.
 - A crushing case is judged by what seams add over its own reading, measured on one
   segment played alone (`Engine::solo`) over the same moments as the burst: the crusher's
   quantisation noise comes and goes with the waveform, so the click analyser reads it as
