@@ -230,7 +230,7 @@ are marked **assumed** until real edits replace them.
     drawn per burst; every value is as set. If tape may spin up, a spin-up ends the burst.
   - u > 0: a segment's kind is drawn by weight with probability u; a segment lasts 2 beats
     with probability u/2, a bar with u/2 of that; knobs stray by u × spread (bits ±3u,
-    hold ×2^(±u), gate density ±0.25u, depths ±0.3u, chorus rate ×2^(±u)); a set choice
+    hold ×2^(±u), gate density (the off-step level) ±0.25u, depths ±0.3u, chorus rate ×2^(±u)); a set choice
     moves to a neighbour with probability u/3, and Auto lets the cat choose.
   - Consecutive segments never repeat a kind while another is on.
 - **Controls** (params 18–30, appended so saved projects keep their ids): stutter slice,
@@ -247,9 +247,9 @@ are marked **assumed** until real edits replace them.
   - Flanger, 2: the input plus itself 0.3–4 ms later, swept over 1 or 2 beats, the right
     channel a quarter turn ahead.
   - Chorus, 1: two copies at 12 and 15 ms, each swinging ±3 ms at 0.7 and 0.9 Hz.
-  - Gate, 3: steps of 1/8, 1/16 or 1/32; Density is the share of each beat's steps that
-    are open, spread evenly from the beat (3 of 4: on, on, on, off). It was a random
-    16-bit pattern until the producer found it irregular (2026-12-03).
+  - Gate, 3: steps of 1/8, 1/16 or 1/32, on and off in turn from the beat; an off step
+    passes Density (0–1) of the input. The producer asked for this predictable sequence
+    on 2026-12-03, after a random 16-bit pattern and then an even spread of open steps.
   - Crushed flanger, 1: the flanger, then the crusher; drawn only with both on.
   - Each kind has its own switch (the producer asked for crusher, flanger, chorus, gate
     and the crushed flanger on 2026-12-02). A burst chains 1–3 of the switched-on kinds.

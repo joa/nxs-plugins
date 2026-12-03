@@ -13,7 +13,7 @@
 //! | Crush | 2 | the input held for a few samples and cut to a few bits |
 //! | Flanger | 2 | the input plus itself 0.3–4 ms later, swept over 1 beat to 1 bar |
 //! | Chorus | 1 | the input with two slowly moving copies 8–19 ms later |
-//! | Gate | 3 | the input switched on and off in steps (1/8 … 1/32) |
+//! | Gate | 3 | the input on and off in turn, in steps (1/8 … 1/32); off lets Density through |
 //! | Crushed flanger | 1 | the flanger, then the crusher (only with both on) |
 //!
 //! **Uncertainty** (u, 0–1) is how far a burst strays from its controls:
@@ -95,7 +95,7 @@ pub struct Controls {
     pub sprint_step: Option<f64>,
     /// Quarters.
     pub gate_step: Option<f64>,
-    /// The share of steps open, 0.1–1.
+    /// How much of the input an off step lets through, 0–1.
     pub gate_density: f32,
     /// Seconds.
     pub gate_edge: f32,
@@ -146,7 +146,7 @@ impl Controls {
         tape: TapeMode::Both,
         tape_length: None,
         sprint_step: None,
-        gate_step: Some(0.125),
+        gate_step: Some(0.25),
         gate_density: 0.75,
         gate_edge: 0.002,
         crush_bits: 6.0,
@@ -279,13 +279,13 @@ enum Voice {
         rate: f32,
         depth: f32,
     },
-    /// Steps of `step` samples, `per_beat` to a beat, of which `open` are open,
-    /// spread evenly (`gate_open`). Edges glide over `edge` samples.
+    /// Steps of `step` samples, on and off in turn from the segment's start (a beat):
+    /// an on step passes the input, an off step passes `floor` of it. Edges glide
+    /// over `edge` samples.
     Gate {
         start: u64,
         step: u64,
-        per_beat: u64,
-        open: u64,
+        floor: f32,
         edge: u32,
     },
 }
@@ -300,7 +300,7 @@ struct Segment {
     /// in beats.
     size: f64,
     crush: Crush,
-    /// Gate: the share of steps open, 0.1–1.
+    /// Gate: the gain of its off steps, 0–1.
     density: f32,
     /// Flanger or chorus depth, 0–1.
     depth: f32,
@@ -559,13 +559,6 @@ fn plan(
     count
 }
 
-/// Whether step `i` of a beat's `n` is open when `k` of them are: spread evenly,
-/// the first always open (1 of 4: x...; 2 of 4: x.x.; 3 of 4: xxx.).
-fn gate_open(i: u64, k: u64, n: u64) -> bool {
-    let ceil = |a: u64| a.div_ceil(n);
-    ceil((i + 1) * k) > ceil(i * k)
-}
-
 /// One segment of `kind` from beat `from` to `to`: its values, strayed by `u`.
 #[allow(clippy::too_many_arguments)]
 fn fill(
@@ -610,7 +603,7 @@ fn fill(
         bits: bits as u32,
         grid: 0,
     };
-    s.density = (c.gate_density + 0.25 * u * draw.swing()).clamp(0.1, 1.0);
+    s.density = (c.gate_density + 0.25 * u * draw.swing()).clamp(0.0, 1.0);
     s.edge = c.gate_edge;
     let depth = if kind == Kind::Chorus {
         c.chorus_depth
@@ -794,12 +787,10 @@ impl Engine {
                     .max(self.seam as u64)
                     .min(step / 2)
                     .max(1);
-                let per_beat = (1.0 / s.size).round().max(1.0) as u64;
                 Voice::Gate {
                     start: now,
                     step,
-                    per_beat,
-                    open: ((s.density * per_beat as f32).round() as u64).clamp(1, per_beat),
+                    floor: s.density,
                     edge: edge as u32,
                 }
             }
@@ -977,15 +968,14 @@ impl Engine {
             Voice::Gate {
                 start,
                 step,
-                per_beat,
-                open,
+                floor,
                 edge,
             } => {
                 let x = self.capture.at(t);
                 let since = (t - start as i64) as u64;
                 let j = since / step;
                 let into = since % step;
-                let open = |j: u64| f32::from(gate_open(j % per_beat, open, per_beat));
+                let open = |j: u64| if j.is_multiple_of(2) { 1.0 } else { floor };
                 // Each step glides from the last over its edge (from the input at j = 0).
                 let from = if j == 0 { 1.0 } else { open(j - 1) };
                 let g = if into < edge as u64 {
@@ -1068,18 +1058,28 @@ mod tests {
     }
 
     #[test]
-    fn a_gate_spreads_its_open_steps_evenly_from_the_beat() {
-        let pattern = |k, n| {
-            (0..n)
-                .map(|i| if super::gate_open(i, k, n) { 'x' } else { '.' })
-                .collect::<String>()
+    fn a_gate_is_on_and_off_in_turn_and_its_off_steps_pass_the_density() {
+        let spq = 24_000.0;
+        let mut e = Engine::new(48_000.0);
+        let gate = Palette {
+            gate: true,
+            ..Palette::NONE
         };
-        assert_eq!(pattern(1, 4), "x...");
-        assert_eq!(pattern(2, 4), "x.x.");
-        assert_eq!(pattern(3, 4), "xxx.");
-        assert_eq!(pattern(4, 4), "xxxx");
-        assert_eq!(pattern(6, 8), "xxx.xxx.");
-        assert_eq!(pattern(1, 2), "x.");
+        let c = Controls {
+            uncertainty: 0.0,
+            gate_step: Some(0.25),
+            gate_density: 0.75,
+            ..Controls::with(gate)
+        };
+        e.land(0, 0, spq, 4, 0, &c);
+        // A steady input: the output is the gate's gain.
+        let y: Vec<f32> = (0..spq as u64).map(|t| e.tick([1.0, 1.0], t)[0]).collect();
+        let step = (0.25 * spq) as usize;
+        // Read each step past its edge: on, off, on, off.
+        for (k, want) in [1.0, 0.75, 1.0, 0.75].into_iter().enumerate() {
+            let at = k * step + step / 2;
+            assert!((y[at] - want).abs() < 1e-6, "step {k}: {}", y[at]);
+        }
     }
 
     #[test]

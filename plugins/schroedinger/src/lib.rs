@@ -168,7 +168,7 @@ fn controls(host: &Host) -> Controls {
         tape_length: choice(host, params::TAPE_LENGTH, &burst::TAPE_LENGTHS),
         sprint_step: choice(host, params::SPRINT_RATE, &burst::SPRINT_STEPS),
         gate_step: choice(host, params::GATE_RATE, &burst::GATE_STEPS),
-        gate_density: host.param(params::GATE_DENSITY).clamp(0.1, 1.0),
+        gate_density: host.param(params::GATE_DENSITY).clamp(0.0, 1.0),
         gate_edge: host.param(params::GATE_EDGE).clamp(2.0, 20.0) / 1000.0,
         crush_bits: host.param(params::CRUSH_BITS).clamp(2.0, 12.0),
         crush_downsample: host.param(params::CRUSH_DOWNSAMPLE).clamp(1.0, 16.0),
