@@ -48,6 +48,13 @@ that is playing lights up.
 
 **Auto** lets the cat choose that setting for each burst.
 
+## No dice
+
+The cat doesn't play dice, and neither do you. Switch **No dice** on and the plugin
+bursts from the next beat, for as long as the switch is on; switch it off and it
+stops on the next beat, and the cat decides again. Automate it to put a glitch
+exactly where you want one.
+
 ## The burst
 
 **Length** sets how long a burst lasts, in musical time: from a quick 1/16 hit to

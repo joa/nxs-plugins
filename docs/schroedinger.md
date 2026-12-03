@@ -238,6 +238,12 @@ are marked **assumed** until real edits replace them.
   crush bits and downsample, flanger rate and depth, chorus rate and depth. A choice of
   Auto keeps the cat's weighted pick. The controls are read when a burst lands, so a plan
   is a function of (Seed, landing beat, controls) and a looped section replays it.
+- **No dice** (param 32, 2026-12-03). The producer's override: while on, the plugin
+  bursts. At each beat line with nothing playing a burst lands there (1 bar, the
+  controls as set), so bursts run back to back; the cat's planned landings are
+  dropped. Off, a burst it started is cut at the next beat line (2 ms). Presets never
+  change it. A plan is still a function of (Seed, beat, controls), so a render follows
+  the automation exactly.
 - **Kinds and weights.**
   - Stutter, 4: slices of 1/4, 1/8 or 1/16 note, repeated to fill.
   - Tape stop, 2: over 1–2 beats, on the fitted curve of §7.

@@ -469,7 +469,7 @@ fn the_same_landing_plays_the_same_burst() {
 /// The plugin with its defaults, Memory 4, playing `input` from position 0 at 120 BPM
 /// in blocks of 128; `bypass_at` turns Bypass on at that sample.
 fn play(input: &[[f32; 2]], bypass_at: Option<usize>) -> Vec<f32> {
-    let mut values = vec![0.0f32; params::BURST_LENGTH as usize + 1];
+    let mut values = vec![0.0f32; params::NO_DICE as usize + 1];
     for (id, v) in [
         (params::APPETITE, 4.0),
         (params::MEMORY, 0.0),
