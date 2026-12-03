@@ -37,8 +37,9 @@ that is playing lights up.
 - **Tape:** a tape stop, or a spin-up into the next bar. Choose stops, spin-ups or
   both, and how long one takes.
 - **Sprint:** the sound running left and right, at the **Rate** you pick.
-- **Gate:** the sound chopped on and off. **Rate** sets the steps, **Density** how
-  many are open, **Edge** how soft each cut is.
+- **Gate:** the sound chopped on and off in even steps. **Rate** sets the steps,
+  **Density** how many of them are open (50 % is on, off, on, off; 75 % is on, on,
+  on, off), **Edge** how soft each cut is.
 - **Crush:** gritty, lo-fi digital. Fewer **Bits** is harsher, more **Downsample**
   is grainier.
 - **Flanger:** a jet-like sweep over a beat, two or a bar. With **Crush** on too,
@@ -66,7 +67,8 @@ every beat's jump against the Appetite line.
 
 ## Try first
 
-- **Schrödinger**, the default, on a full track with a drop: wait for the drop.
+- **Schrödinger**, the default (stutter, sprint, gate, crush, flanger and chorus; tape
+  off), on a full track with a drop: wait for the drop.
 - **Nervous Cat** on a drum loop that changes every few bars.
 - **Clockwork Cat** to hear each effect in turn, then **Wild Cat** for chaos.
 - **Tape Cat** on a beat, for tape stops into the next section.
