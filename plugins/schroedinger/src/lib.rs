@@ -66,6 +66,8 @@ pub mod params {
     pub const CHORUS_RATE: u32 = 29;
     pub const CHORUS_DEPTH: u32 = 30;
     pub const BURST_LENGTH: u32 = 31;
+    /// The producer, not the cat, decides: while on, the plugin bursts.
+    pub const NO_DICE: u32 = 32;
 }
 
 /// Memory's choices, bars.
@@ -91,6 +93,8 @@ pub struct Schroedinger {
     seed: u32,
     /// The downbeat (song beat index) a burst will land on.
     landing: Option<i64>,
+    /// The running burst was started by No dice.
+    forced: bool,
     mix: Smoothed,
     output: Smoothed,
     bypass: Smoothed,
@@ -202,7 +206,7 @@ fn on(x: f32) -> f32 {
 }
 
 impl Plugin for Schroedinger {
-    const NUM_PARAMS: i32 = params::BURST_LENGTH as i32 + 1;
+    const NUM_PARAMS: i32 = params::NO_DICE as i32 + 1;
 
     fn new(sample_rate: f32, host: &Host) -> Self {
         Self {
@@ -212,6 +216,7 @@ impl Plugin for Schroedinger {
             settings: settings(host),
             seed: host.param(params::SEED).round().max(0.0) as u32,
             landing: None,
+            forced: false,
             mix: Smoothed::new(host.param(params::MIX).clamp(0.0, 1.0), 0.02, sample_rate),
             output: Smoothed::new(db_to_gain(host.param(params::OUTPUT)), 0.02, sample_rate),
             bypass: Smoothed::new(
@@ -241,6 +246,7 @@ impl Plugin for Schroedinger {
         self.output
             .set_target(db_to_gain(host.param(params::OUTPUT)));
         self.bypass.set_target(on(host.param(params::BYPASS)));
+        let no_dice = host.param(params::NO_DICE) >= 0.5;
 
         let frames = audio.frames();
         let line_due = self.clock.line_due();
@@ -273,6 +279,25 @@ impl Plugin for Schroedinger {
                     let length = self.clock.next_line() - now;
                     if let Some(v) = self.detector.line(beat, length, &self.settings) {
                         self.heard(v, Some(beat));
+                        changed = true;
+                    }
+                    if no_dice {
+                        // No dice: the cat's plans don't count, and a burst runs
+                        // from this beat on, one after another, until it is off.
+                        self.landing = None;
+                        if self.engine.kind().is_none() {
+                            let held = Controls {
+                                length: burst::Length::Bars(1),
+                                ..controls(host)
+                            };
+                            let bpb = self.settings.beats_per_bar;
+                            self.engine.land(beat, now, spq, bpb, self.seed, &held);
+                            self.forced = true;
+                            changed = true;
+                        }
+                    } else if core::mem::take(&mut self.forced) {
+                        // Off again: the burst it started ends on this beat.
+                        self.engine.cut();
                         changed = true;
                     }
                     if self.landing == Some(beat) {
@@ -325,6 +350,7 @@ impl Plugin for Schroedinger {
         self.detector.reset();
         self.engine.reset();
         self.landing = None;
+        self.forced = false;
         for s in [&mut self.mix, &mut self.output, &mut self.bypass] {
             s.settle();
         }

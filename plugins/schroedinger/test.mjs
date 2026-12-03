@@ -140,6 +140,30 @@ test("Bypass plays the input itself, sample for sample, even through a drop", as
   assert.equal(firstDifference(l, x), -1)
 })
 
+test("No dice bursts from the next beat while it is on, and stops on a beat when it is off", async () => {
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, tempo: TEMPO, values: FAST })
+  plugin.play(0)
+  // Calm bars: the cat alone would sleep (it is still listening) and never burst.
+  const x = SONG.subarray(0, 8 * BAR)
+  const half = 2 * BAR + SPQ / 2 // halfway into a beat
+  plugin.set(idOf("No Dice"), 1)
+  const [a] = plugin.render(half, x.subarray(0, half))
+  plugin.set(idOf("No Dice"), 0)
+  const [b] = plugin.render(x.length - half, x.subarray(half))
+  const y = new Float32Array(x.length)
+  y.set(a)
+  y.set(b, half)
+  // It bursts from the first beat line on (the transport starts on one).
+  assert.ok(firstDifference(y, x) < SPQ / 4, `first change at ${firstDifference(y, x)}`)
+  assert.notEqual(plugin.buffer("cat")[0], 3, "not bursting once No dice is off")
+  // Switched off mid-beat: the burst runs to the next beat line, then (after one 2 ms
+  // seam) the output is the input again.
+  const back = 3 * SPQ + Math.ceil(0.002 * RATE) + 1
+  let last = -1
+  for (let i = half; i < x.length; i++) if (y[i] !== x[i]) last = i
+  assert.ok(last >= 2 * BAR + SPQ - 1 && last < 2 * BAR + back - SPQ, `last change at ${last}`)
+})
+
 test("the block size doesn't change the sound", async () => {
   const run = async (blockSize) => {
     const plugin = await loadPlugin(fmx, { sampleRate: RATE, tempo: TEMPO, values: FAST, blockSize })
@@ -171,7 +195,7 @@ test("every preset names real params, leaves Bypass alone and plays finite audio
   const names = new Set(manifest.params.map((p) => p.name))
   for (const preset of manifest.presets) {
     for (const name of Object.keys(preset.values)) assert.ok(names.has(name), `${preset.name}: ${name}`)
-    assert.ok(!("Bypass" in preset.values) && !("Preset" in preset.values), preset.name)
+    assert.ok(!("Bypass" in preset.values) && !("Preset" in preset.values) && !("No Dice" in preset.values), preset.name)
     const values = Object.fromEntries(Object.entries(preset.values).map(([n, v]) => [idOf(n), v]))
     const plugin = await loadPlugin(fmx, { sampleRate: RATE, tempo: TEMPO, values })
     plugin.play(0)
