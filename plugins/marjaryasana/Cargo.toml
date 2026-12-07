@@ -1,0 +1,23 @@
+[package]
+name = "nxs-marjaryasana"
+description = "Marjaryasana: an exact, crossfaded delay for lining tracks up by hand."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# rlib too, so the native tests in tests/ can drive it.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nxs.workspace = true
+nxs-dsp.workspace = true
+
+[dev-dependencies]
+nxs-analysis.workspace = true
+# The plugins whose latency Marjaryasana matches: the tests null against them. Only
+# native test builds link them (their wasm exports exist only in the wasm build).
+nxs-floof = { path = "../floof" }
+nxs-final-cat-pro = { path = "../final-cat-pro" }
+nxs-cat-a-pult = { path = "../cat-a-pult" }

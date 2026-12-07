@@ -1,0 +1,12 @@
+{
+  "name": "Marjaryasana",
+  "type": "vst_effect",
+  "theme": "marjaryasana",
+  "params": [
+    {"id": 0, "name": "Bypass", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
+    {"id": 1, "name": "Unit", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Time", "Samples"]},
+    {"id": 2, "name": "Time", "min": 0, "max": 2000, "default": 0, "step": 0.001, "stepped": true, "curve": "linear", "unit": "ms", "label": "ms"},
+    {"id": 3, "name": "Samples", "min": 0, "max": 384000, "default": 0, "step": 1, "stepped": true, "curve": "linear", "unit": "samples", "label": "smp"},
+    {"id": 4, "name": "Match", "min": 0, "max": 3, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "Floof", "Final Cat Pro", "Cat-a-pult"]}
+  ]
+}

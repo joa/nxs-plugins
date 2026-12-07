@@ -13,6 +13,7 @@
 //!   intermodulation, crest factor and DC.
 //! - [`sweep`]: frequency response and harmonic distortion from one exponential sweep.
 //! - [`echoes`]: the loudness of each echo of a delay, and the depth of a null.
+//! - [`lag`]: how many samples one signal trails another, by cross-correlation.
 //! - [`clicks`]: how far broadband transients rise above the steady sound (dB).
 //! - [`loudness`]: loudness (LUFS), loudness range and true peak (dBTP), validated
 //!   against EBU Tech 3341 and 3342.
@@ -31,6 +32,7 @@ pub use nxs_dsp::fft;
 pub mod formants;
 pub mod harmonics;
 pub mod key;
+pub mod lag;
 pub mod loudness;
 pub mod lpc;
 pub mod modes;

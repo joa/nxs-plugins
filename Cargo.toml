@@ -51,3 +51,5 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.nxs-floof]
 opt-level = 3
+[profile.dev.package.nxs-marjaryasana]
+opt-level = 3

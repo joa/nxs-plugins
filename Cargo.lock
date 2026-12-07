@@ -94,6 +94,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "nxs-marjaryasana"
+version = "0.1.0"
+dependencies = [
+ "nxs",
+ "nxs-analysis",
+ "nxs-cat-a-pult",
+ "nxs-dsp",
+ "nxs-final-cat-pro",
+ "nxs-floof",
+]
+
+[[package]]
 name = "nxs-nine-lives"
 version = "0.1.0"
 dependencies = [
