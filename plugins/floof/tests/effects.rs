@@ -38,7 +38,7 @@ fn r1_r2_stable_under_everything() {
     ]);
     // −6 dBFS RMS, Gaussian. (The corpus's uniform noise has a crest factor of only
     // 4.8 dB, and any spectral resynthesis turns noise Gaussian: its peaks would
-    // rise at the same RMS. Reported separately below.)
+    // rise at the same RMS. Measured as well, below.)
     let loud = samples(300.0);
     let mut x = gaussian(300.0, 0.501, 11);
     x.extend(vec![0.0; samples(300.0)]);
@@ -74,6 +74,28 @@ fn r1_r2_stable_under_everything() {
     );
     assert!(rise <= 6.0, "R1: {rise}");
     assert!(below <= 62.0 && zero <= 122.0, "R2: {below} {zero}");
+
+    // MISSED with uniform white noise (the corpus's generator) at the same −6 dBFS
+    // RMS: its peaks sit only 4.8 dB over its RMS, and the resynthesis gives the
+    // output a Gaussian crest, so the peak rises by more than +6 dB though the RMS
+    // does not. The guard only stops it getting worse; design.md §17 records it.
+    const R1_UNIFORM_GUARD: f64 = 8.5;
+    let amp = 0.501 * 3f32.sqrt();
+    let (ul, ur) = (noise(300.0, amp, 21), noise(300.0, amp, 22));
+    let (vl, vr) = render_with(&p, &ul, &ur, 1024, |at, q| {
+        q[params::FREEZE as usize] = ((at / toggle) % 2) as f32;
+    });
+    assert!(
+        vl.iter().chain(&vr).all(|v| v.is_finite()),
+        "R1 uniform: non-finite output"
+    );
+    let uniform = db(peak(&vl).max(peak(&vr)) as f64) - db(peak(&ul).max(peak(&ur)) as f64);
+    let uniform_rms = db(rms(&vl[LATENCY..])) - db(rms(&ul[..ul.len() - LATENCY]));
+    say!(
+        report,
+        "R1 uniform noise: output peak {uniform:+.2} dB re input peak (MISSED ≤ +6, guard {R1_UNIFORM_GUARD}); RMS {uniform_rms:+.2} dB"
+    );
+    assert!(uniform <= R1_UNIFORM_GUARD, "R1 uniform: {uniform}");
 }
 
 /// W1, W2: a hard-left sine stays left (right ≤ −60 dB re left) and an anti-phase

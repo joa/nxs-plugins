@@ -31,6 +31,14 @@ const idOf = (name) => {
 const BUDGET = { 4096: 4, 1: 8 }
 const WORST_CALL_BUDGET = 15
 const WORST_CALL_RATIO = 2
+/*
+ * MISSED on the literal reading: the single slowest call at block 128 is 2.3–4.5×
+ * the average call (163–325 µs against about 73 µs, from run to run), over
+ * WORST_CALL_RATIO. The judged reading takes each call kind's median (a call runs
+ * two of a frame's eight jobs); the literal one is the clock's and the OS's
+ * slowest moment, so it is reported, with the 99th percentile, and not guarded: a
+ * guard on it would fail at random. docs/floof/design.md §17 records the miss.
+ */
 const INIT_BUDGET_MS = 200
 const MEMORY_BUDGET_MIB = 8
 /** R3: silence late in a tail costs within 10 % of a fresh instance's silence. */
@@ -242,6 +250,11 @@ test("CPU, init time and memory stay within budget (design §14 C)", async () =>
   )
   if (!(share < cpuLimit(WORST_CALL_BUDGET))) failures.push(`worst call at block 128: ${share.toFixed(1)} %`)
   if (!(worstCall / average <= WORST_CALL_RATIO)) failures.push(`worst call at block 128: ${(worstCall / average).toFixed(2)}× the average`)
+  const rawShare = (rawWorst / blockMs) * 100
+  const p99 = [...t128].sort((a, b) => a - b)[Math.floor(t128.length * 0.99)]
+  lines.push(
+    `  block 128, literal: the single slowest call ${(rawWorst * 1000).toFixed(0)} µs, ${rawShare.toFixed(1)} % of the block, ${(rawWorst / average).toFixed(2)}× the average call (${(average * 1000).toFixed(0)} µs; ${rawWorst / average <= WORST_CALL_RATIO ? `≤ ${WORST_CALL_RATIO}` : `MISSED ≤ ${WORST_CALL_RATIO}, reported`}); 99th percentile ${(p99 * 1000).toFixed(0)} µs, ${(p99 / average).toFixed(2)}×`,
+  )
 
   // Block 1 (reported): the largest job, and the worst 128 consecutive calls.
   // A job runs at the end of every 64th sample; job j of a frame when the count
