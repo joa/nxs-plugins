@@ -65,6 +65,15 @@ pub const DIVISIONS: [(&str, f64); 17] = [
     ("4/1", 16.0),
 ];
 
+/// The length in seconds, at the song tempo, of the note length a param holds: its
+/// plain value is an index into [`DIVISIONS`] (a param with `"choices": "divisions"`
+/// in `plugin.json`, or an envelope's synced time).
+pub fn note_seconds(index: f32, host: &Host, sample_rate: f32) -> f32 {
+    let seconds_per_quarter = host.transport().samples_per_quarter / sample_rate as f64;
+    let index = (index.round().max(0.0) as usize).min(DIVISIONS.len() - 1);
+    (DIVISIONS[index].1 * seconds_per_quarter) as f32
+}
+
 /// Where a plugin's envelope params start. Must match `envelope.base` in `plugin.json`.
 #[derive(Clone, Copy, Debug)]
 pub struct EnvelopeParams {
@@ -110,11 +119,7 @@ impl EnvelopeParams {
             };
         }
 
-        let seconds_per_quarter = host.transport().samples_per_quarter / sample_rate as f64;
-        let synced = |offset: u32| {
-            let index = (param(offset).round().max(0.0) as usize).min(DIVISIONS.len() - 1);
-            (DIVISIONS[index].1 * seconds_per_quarter) as f32
-        };
+        let synced = |offset: u32| note_seconds(param(offset), host, sample_rate);
         AdsrSettings {
             attack: synced(ATTACK_SYNC),
             decay: synced(DECAY_SYNC),
@@ -191,5 +196,18 @@ mod tests {
         assert_eq!(settings.attack, 0.5);
         assert_eq!(settings.sustain, 0.5);
         assert_eq!(settings.decay, 0.0);
+    }
+
+    #[test]
+    fn a_whole_note_at_120_bpm_is_two_seconds_and_indices_are_clamped() {
+        let transport = Transport {
+            tempo_bpm: 120.0,
+            samples_per_quarter: 24000.0,
+            position_quarters: None,
+        };
+        let host = Host::from_values(&[], transport);
+        assert_eq!(note_seconds(14.0, &host, 48000.0), 2.0);
+        assert_eq!(note_seconds(-3.0, &host, 48000.0), 0.0);
+        assert_eq!(note_seconds(99.0, &host, 48000.0), 8.0);
     }
 }
