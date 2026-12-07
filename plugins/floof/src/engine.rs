@@ -1075,6 +1075,69 @@ impl<K: Kernels> Engine<K> {
 }
 
 impl State {
+    /// How many f32 values in each array of the state are subnormal (§14 R3): wasm
+    /// has no flush-to-zero mode, so one there costs CPU in every frame that reads it.
+    /// For tests; it allocates.
+    pub fn subnormals(&self) -> Vec<(&'static str, usize)> {
+        fn count(xs: &[f32]) -> usize {
+            xs.iter().filter(|v| v.is_subnormal()).count()
+        }
+        fn params(p: &PhaseParams) -> usize {
+            count(&p.omega)
+                + count(&p.to_peak)
+                + p.to_reference.iter().map(|x| count(x)).sum::<usize>()
+        }
+        let two = |xs: &[Box<[f32]>; 2]| count(&xs[0]) + count(&xs[1]);
+        let history: usize = self
+            .history
+            .iter()
+            .map(|h| two(&h.mag) + count(&h.deviation) + count(&h.to_peak) + two(&h.to_reference))
+            .sum();
+        let scalars = [
+            self.freeze_amount,
+            self.trim_db,
+            self.smear.value,
+            self.tilt.value,
+            self.blur_time.value,
+            self.shatter.value,
+        ];
+        vec![
+            ("input", two(&self.input)),
+            ("overlap-add", two(&self.ola)),
+            ("frame", two(&self.frame)),
+            ("spectrum", two(&self.re) + two(&self.im)),
+            ("power and magnitude", two(&self.power) + two(&self.mag)),
+            ("phase", two(&self.phase) + two(&self.previous_phase)),
+            ("blur", two(&self.blur)),
+            ("hold", two(&self.hold)),
+            ("source", two(&self.source)),
+            ("target", two(&self.target) + two(&self.live_power)),
+            (
+                "freeze",
+                two(&self.freeze_mag) + params(&self.freeze_params),
+            ),
+            ("history", history),
+            (
+                "phase params",
+                params(&self.now_params) + params(&self.stored),
+            ),
+            (
+                "synthesis",
+                two(&self.synth_phase) + count(&self.last_phase),
+            ),
+            (
+                "shatter",
+                two(&self.shatter_power) + count(&self.best) + count(&self.original_share),
+            ),
+            (
+                "onsets",
+                count(&self.previous_power) + count(&self.flux_history),
+            ),
+            ("deviation", count(&self.deviation)),
+            ("scalars", count(&scalars)),
+        ]
+    }
+
     /// This frame's spectral peaks, as bins (§14 P1 compares them).
     pub fn peaks(&self) -> &[u16] {
         &self.peaks[..self.peak_count]
