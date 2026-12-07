@@ -1,0 +1,27 @@
+{
+  "name": "Floof",
+  "type": "vst_effect",
+  "theme": "floof",
+  "params": [
+    {"id": 0, "name": "Bypass", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
+    {"id": 1, "name": "Freeze", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
+    {"id": 2, "name": "Smear", "min": 0, "max": 30, "default": 2, "step": 0.01, "curve": "squared", "unit": "seconds", "label": "s"},
+    {"id": 3, "name": "Smear Sync", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Off", "On"]},
+    {"id": 4, "name": "Smear (sync)", "default": "1/1", "choices": "divisions", "unit": "none", "label": ""},
+    {"id": 5, "name": "Tilt", "min": -1, "max": 1, "default": -0.3, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 6, "name": "Blur", "min": 0, "max": 2, "default": 0, "step": 0.001, "curve": "squared", "unit": "seconds", "label": "s"},
+    {"id": 7, "name": "Shatter", "min": 0, "max": 1, "default": 0, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 8, "name": "Transients", "min": 0, "max": 1, "default": 0, "step": 1, "curve": "linear", "unit": "none", "label": "", "choices": ["Keep", "Smear"]},
+    {"id": 9, "name": "Mix", "min": 0, "max": 1, "default": 1, "step": 0.01, "curve": "linear", "unit": "percent", "label": "%"},
+    {"id": 10, "name": "Output", "min": -24, "max": 12, "default": 0, "step": 0.1, "curve": "linear", "unit": "db", "label": "dB"},
+    {"id": 11, "name": "Preset", "min": 0, "max": 5, "default": 0, "step": 1, "curve": "linear", "stepped": true, "automatable": false, "choices": ["Melting Keys", "Glass Choir", "Endless Breath", "Snow Globe", "Slow Bloom", "Velvet Tail"]}
+  ],
+  "presets": [
+    {"name": "Melting Keys", "about": "Chords out of a piano line: each note rings on and melts darker as it fades.", "values": {"Freeze": 0, "Smear": 4, "Smear Sync": 0, "Tilt": -0.4, "Blur": 0.05, "Shatter": 0, "Transients": 0, "Mix": 1, "Output": 0}},
+    {"name": "Glass Choir", "about": "Bright, ringing chords with a metallic shimmer on top.", "values": {"Freeze": 0, "Smear": 6, "Smear Sync": 0, "Tilt": 0.2, "Blur": 0, "Shatter": 0.35, "Transients": 0, "Mix": 1, "Output": 0}},
+    {"name": "Endless Breath", "about": "Press Freeze on a held note: it becomes a soft pad that never ends.", "values": {"Freeze": 1, "Smear": 0, "Smear Sync": 0, "Tilt": 0, "Blur": 0.5, "Shatter": 0, "Transients": 0, "Mix": 0.7, "Output": 0}},
+    {"name": "Snow Globe", "about": "Every tail turns into glittering metal, ringing for a bar.", "values": {"Freeze": 0, "Smear Sync": 1, "Smear (sync)": 14, "Tilt": 0, "Blur": 0, "Shatter": 0.8, "Transients": 0, "Mix": 1, "Output": 0}},
+    {"name": "Slow Bloom", "about": "Sounds swell in softly instead of striking.", "values": {"Freeze": 0, "Smear": 2, "Smear Sync": 0, "Tilt": -0.3, "Blur": 1.5, "Shatter": 0, "Transients": 1, "Mix": 1, "Output": 0}},
+    {"name": "Velvet Tail", "about": "Long, dark washes that sit under a mix.", "values": {"Freeze": 0, "Smear": 10, "Smear Sync": 0, "Tilt": -0.8, "Blur": 0, "Shatter": 0, "Transients": 0, "Mix": 1, "Output": 0}}
+  ]
+}

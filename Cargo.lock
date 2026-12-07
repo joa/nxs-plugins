@@ -85,6 +85,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nxs-floof"
+version = "0.1.0"
+dependencies = [
+ "nxs",
+ "nxs-analysis",
+ "nxs-dsp",
+]
+
+[[package]]
 name = "nxs-nine-lives"
 version = "0.1.0"
 dependencies = [
