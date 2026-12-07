@@ -128,10 +128,8 @@ pub mod meters {
     pub const LEN: usize = 15;
 }
 
-/// The plugin's total latency in samples at `sample_rate`.
-pub fn latency(sample_rate: f32) -> usize {
-    warmth::LATENCY + Limiter::new(sample_rate).latency()
-}
+/// The plugin's total latency in samples at `sample_rate` (warmth plus limiter).
+pub use nxs_dsp::latency::final_cat_pro::latency;
 
 /// One side (mid or side) of the matching EQ.
 ///

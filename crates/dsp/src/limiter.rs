@@ -75,9 +75,20 @@ pub struct Limiter {
 }
 
 impl Limiter {
+    /// The lookahead window W, samples.
+    fn window_at(sample_rate: f32) -> usize {
+        ((LOOKAHEAD_SECONDS * sample_rate as f64).round() as usize).max(8)
+    }
+
+    /// Latency at `sample_rate`, samples, without building a limiter:
+    /// D = W + K + PRECISE_DELAY − 1 (see the module notes).
+    pub fn latency_at(sample_rate: f32) -> usize {
+        Self::window_at(sample_rate) + GUARD + true_peak::PRECISE_DELAY - 1
+    }
+
     pub fn new(sample_rate: f32) -> Self {
-        let window = ((LOOKAHEAD_SECONDS * sample_rate as f64).round() as usize).max(8);
-        let delay = window + GUARD + true_peak::PRECISE_DELAY - 1;
+        let window = Self::window_at(sample_rate);
+        let delay = Self::latency_at(sample_rate);
         Self {
             detectors: [TruePeak::new(), TruePeak::new()],
             precise: [TruePeak::precise(), TruePeak::precise()],

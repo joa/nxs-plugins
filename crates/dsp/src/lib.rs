@@ -25,6 +25,7 @@ pub mod fft;
 pub mod glottal;
 pub mod halfband;
 pub mod ladder;
+pub mod latency;
 pub mod level_match;
 pub mod lf;
 pub mod lfo;

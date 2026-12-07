@@ -289,23 +289,9 @@ pub struct Engine<K: Kernels> {
     kernels: K,
 }
 
-/// FFT size for a sample rate: 2048 up to 48 kHz, scaled with the rate above, so a
-/// hop stays about 10.7 ms (§2).
-pub fn fft_size(sample_rate: f32) -> usize {
-    if sample_rate <= 50_000.0 {
-        2048
-    } else if sample_rate <= 100_000.0 {
-        4096
-    } else {
-        8192
-    }
-}
-
-/// The latency, samples: N + R (§10).
-pub fn latency(sample_rate: f32) -> usize {
-    let n = fft_size(sample_rate);
-    n + n / 4
-}
+/// FFT size (§2) and latency N + R (§10) by sample rate. They live in `nxs-dsp`, so
+/// Marjaryasana's Floof setting reads the same numbers.
+pub use nxs_dsp::latency::floof::{fft_size, latency};
 
 impl<K: Kernels> Engine<K> {
     pub fn new(sample_rate: f32, settings: Settings) -> Self {

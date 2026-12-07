@@ -23,6 +23,10 @@
 /// Filter length. N = 4K + 3, the shape for which a halfband's end taps are non-zero.
 pub const TAPS: usize = 79;
 const HALF: usize = (TAPS - 1) / 2;
+/// Interpolating then decimating delays by this many high-rate samples (77): 39 for
+/// the interpolator, 39 for the decimator, less the one its output index skips.
+/// Half of it, 38.5, at the low rate.
+pub const ROUND_TRIP_DELAY: usize = 2 * HALF - 1;
 /// The non-zero taps either side of the centre: offsets 1, 3, 5, ..., HALF.
 const PAIRS: usize = HALF.div_ceil(2);
 

@@ -43,7 +43,7 @@ use nxs_dsp::{Smoothed, db_to_gain};
 use band::{Band, BandIo, BandParams, LevelRamp};
 use display::Display;
 use level::LevelMatch;
-use types::{Curves, Kind, STAGE_DELAY};
+use types::{Curves, Kind};
 
 /// Param ids. They must match `plugin.json`.
 pub mod params {
@@ -64,11 +64,7 @@ pub mod params {
 }
 
 /// Total latency in host samples: halfband pair (77 high-rate samples) + a stage (15).
-pub const LATENCY: usize = (77 + STAGE_DELAY) / 2;
-const _: () = assert!(
-    (77 + STAGE_DELAY).is_multiple_of(2),
-    "the latency must be whole host samples"
-);
+pub use nxs_dsp::latency::cat_a_pult::LATENCY;
 
 /// Bypass crossfade, seconds.
 const BYPASS_FADE_SECONDS: f32 = 0.02;

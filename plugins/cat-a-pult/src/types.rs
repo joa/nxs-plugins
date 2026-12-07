@@ -242,14 +242,10 @@ const ENVELOPE_SECONDS: f64 = 0.02;
 /// and transients overshoot it, and Chebyshev polynomials grow fast beyond ±1.
 const EXCITER_HEADROOM: f64 = 1.1;
 
-/// The inner halfband (2× → 4×): 27 taps, 98.6 dB.
-pub const INNER_TAPS: usize = 27;
-/// Delay of a 4× stage at 2×: the inner pair (27 − 2)/2 = 12.5, plus emphasis and ADAA
-/// at 4× (5 samples there, 2.5 here).
-const QUAD_DELAY: usize = (INNER_TAPS - 2 + EMPHASIS_DELAY) / 2;
-const _: () = assert!((INNER_TAPS - 2 + EMPHASIS_DELAY).is_multiple_of(2));
-/// Every stage's delay at 2×: the slower path's, the other one padded to it.
-pub const STAGE_DELAY: usize = QUAD_DELAY;
+/// The inner halfband's length, and every stage's delay at 2× (the 4× path's; the
+/// 2× path is padded to it). They set the plugin's latency, so they live in `nxs-dsp`,
+/// where Marjaryasana's Cat-a-pult setting reads them too.
+pub use nxs_dsp::latency::cat_a_pult::{INNER_TAPS, STAGE_DELAY};
 /// Padding of the 2× path.
 const PAD: usize = STAGE_DELAY - EMPHASIS_DELAY;
 

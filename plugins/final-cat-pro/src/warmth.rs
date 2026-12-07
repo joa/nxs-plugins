@@ -30,8 +30,9 @@
 use nxs_dsp::halfband::{Decimator, Interpolator};
 use nxs_dsp::{Smoothed, TanhAdaa};
 
-/// Integer latency the rest of the plugin aligns to (39.75 rounded).
-pub const LATENCY: usize = 40;
+/// Integer latency the rest of the plugin aligns to (39.75 rounded). It lives in
+/// `nxs-dsp`, so Marjaryasana's Final Cat Pro setting reads the same number.
+pub const LATENCY: usize = nxs_dsp::latency::final_cat_pro::WARMTH;
 const SMOOTHING_SECONDS: f32 = 0.05;
 
 /// Symmetric 5-tap FIR [h2, h1, h0, h1, h2] at 2× the sample rate whose response
