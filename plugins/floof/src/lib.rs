@@ -75,6 +75,7 @@ pub fn settings(host: &Host, sample_rate: f32) -> Settings {
         blur: host.param(params::BLUR).clamp(0.0, 2.0),
         shatter: host.param(params::SHATTER).clamp(0.0, 1.0),
         keep_transients: host.param(params::TRANSIENTS) < 0.5,
+        spread_semitones: engine::SPREAD_SEMITONES,
     }
 }
 

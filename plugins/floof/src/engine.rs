@@ -84,6 +84,9 @@ pub struct Settings {
     pub shatter: f32,
     /// Transients: true is Keep, false is Smear.
     pub keep_transients: bool,
+    /// Shatter's largest distance at 100 %, semitones. Not a param: the plugin uses
+    /// [`SPREAD_SEMITONES`]; the listening check (§15, pair 3) compares 2 and 5.
+    pub spread_semitones: f32,
 }
 
 impl Default for Settings {
@@ -95,6 +98,7 @@ impl Default for Settings {
             blur: 0.0,
             shatter: 0.0,
             keep_transients: true,
+            spread_semitones: SPREAD_SEMITONES,
         }
     }
 }
@@ -655,6 +659,7 @@ impl<K: Kernels> Engine<K> {
                 s.shatter.tick()
             },
             keep_transients: t.keep_transients,
+            spread_semitones: t.spread_semitones,
         };
         let settings = s.settings;
         s.update_decay();
@@ -950,7 +955,7 @@ impl<K: Kernels> Engine<K> {
                     s.best[k] = s.shatter_power[0][k] + s.shatter_power[1][k];
                 }
             }
-            let spread = a * SPREAD_SEMITONES;
+            let spread = a * s.settings.spread_semitones;
             let copy = a / COPIES as f32;
             if spread != s.copy_spread {
                 s.copy_spread = spread;
