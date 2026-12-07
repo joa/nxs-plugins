@@ -10,9 +10,6 @@ use nxs_floof::engine::{Engine, JOBS, Settings};
 use nxs_floof::kernels::{Fast, Reference};
 
 const CHUNK: usize = 64;
-/// Every how many frames P1a compares its stages (each comparison clones the state
-/// once per job).
-const EVERY: usize = 4;
 
 fn settings_set() -> Vec<(&'static str, Settings)> {
     let null = Settings::default();
@@ -97,11 +94,7 @@ fn stages(l: &[f32], r: &[f32], settings: Settings) -> ([f64; JOBS], usize, usiz
         let at = chunk * CHUNK;
         let input = [&l[at..at + CHUNK], &r[at..at + CHUNK]];
         let job = chunk % JOBS;
-        if (chunk / JOBS) % EVERY != EVERY - 1 {
-            let [a, b] = &mut out;
-            fast.process(input, [a, b]);
-            continue;
-        }
+        // Every stage of every frame: the state is cloned once per job.
         let mut reference = fast.with_state::<Reference>();
         {
             let [a, b] = &mut out;

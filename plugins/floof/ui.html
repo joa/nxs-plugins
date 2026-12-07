@@ -195,6 +195,7 @@
       let frozen = 0
       let size = { w: 0, h: 0, ratio: 1 }
       const xs = new Float32Array(BANDS)
+      const paints = {}
       const xOf = (hz) => Math.log(hz / 20) / Math.log(1000)
       const yOf = (db) => Math.min(1, Math.max(0, (TOP_DB - db) / RANGE_DB))
 
@@ -227,6 +228,15 @@
         }
         for (let b = 0; b < BANDS; b++) xs[b] = ((b + 0.5) / BANDS) * w
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+        // The curves' paints, made once per size: the glow (lavender, ice while
+        // frozen) and the bright line.
+        for (const [key, name] of [["thawed", "--nxs-accent-2"], ["frozen", "--floof-ice"]]) {
+          const fill = ctx.createLinearGradient(0, 0, 0, h)
+          fill.addColorStop(0, rgba(name, 0.38))
+          fill.addColorStop(1, rgba(name, 0.04))
+          paints[key] = { fill, edge: rgba(name, 0.55) }
+        }
+        paints.line = colour("--nxs-accent")
       }
 
       function curve(values) {
@@ -241,23 +251,20 @@
         if (!w) return
         ctx.clearRect(0, 0, w, h)
         // The wet sound: a soft glow, filled to the floor. Ice while frozen.
-        const glow = frozen >= 0.5 ? "--floof-ice" : "--nxs-accent-2"
+        const glow = frozen >= 0.5 ? paints.frozen : paints.thawed
         curve(wet)
         ctx.lineTo(w, h)
         ctx.lineTo(0, h)
         ctx.closePath()
-        const fill = ctx.createLinearGradient(0, 0, 0, h)
-        fill.addColorStop(0, rgba(glow, 0.38))
-        fill.addColorStop(1, rgba(glow, 0.04))
-        ctx.fillStyle = fill
+        ctx.fillStyle = glow.fill
         ctx.fill()
         curve(wet)
-        ctx.strokeStyle = rgba(glow, 0.55)
+        ctx.strokeStyle = glow.edge
         ctx.lineWidth = 2
         ctx.stroke()
         // What comes in: a bright line in front.
         curve(live)
-        ctx.strokeStyle = colour("--nxs-accent")
+        ctx.strokeStyle = paints.line
         ctx.lineWidth = 2.5
         ctx.stroke()
       }

@@ -585,18 +585,20 @@ threshold was changed.
    - B's clicks, which were missing.
    - A subnormal census of the whole state for R3.
    - Blur max added to P1c.
+   - C's literal slowest call, next to the per-kind reading.
 
 **Misses** (each test keeps a guard that only stops it getting worse):
 
 | # | Threshold | Measured | Why |
 |---|---|---|---|
 | F3 | ≤ −60 dBc | 110 Hz: **−56.9 dBc** (440 and 1760 Hz: −138, −148) | A single 16.3 Hz line, four bins below the tone: the negative-frequency image near DC, locked to the peak, comes out a hop's phase away |
-| R1 | peak ≤ +6 dB | Gaussian noise +2.80 dB; **uniform noise +9.06 dB** | Uniform noise's low crest factor: the synthesised phases give the output a Gaussian crest |
+| R1 | peak ≤ +6 dB | Gaussian noise +2.80 dB; **uniform noise +7.80 dB** | Uniform noise's low crest factor: the synthesised phases give the output a Gaussian crest |
 | T | Keep ≤ −30 dB | Full band **−11.4 dB**; above 8 kHz −37.1 dB | Once phases are synthesised, the hit changes the held pad's phase for good, so `with − without` differs everywhere (−35 dB 0.5 s after the hit too). Above the pad's top, only the hit's own early energy counts |
 | P1b | ≤ −80 dB | Blur max **−37.2 dB** (magnitudes −140.9) | Blurred bins are synthesised, so their phase is held: §14 had Blur among the settings without held phase. P1c on Blur max: 0.00000 cents |
 | R3 | ≤ 1.1× | 10 s **1.45×**, 30 s **1.46×**; 90 s 1.02× | At 10 and 30 s a 30 s tail still sounds (−20, −60 dB), and synthesising it is real work. The state holds no subnormal value at any frame of the tail |
 | S1 | strictly rises | Pad: 75 → 100 % falls (1.26e-7 → 1.18e-7). **Piano: peaks at 25 %** | At 100 % the original keeps nothing. Where no copy lands, a bin is left empty, and the holes weigh more in the flatness than the copies' lines |
 | W4 | ≤ dry + 1.5 dB | Freeze **+4.33 dB** (500 Hz); Shatter 50 % **+1.87 dB** | A frozen wide sound keeps its capture frame's channel phase differences, so its fold-down holds those notches still (§10, "What it accepts"). A copy carries its source's offsets to another bin |
+| C | worst call at block 128 ≤ 2× the average | Per call kind (median): 1.70×. **The single slowest call: 1.9–4.5× from run to run** (137–325 µs, against 72 µs); 99th percentile 1.8× | A call runs two of a frame's eight jobs; the slowest single call is the clock's and the OS's worst moment. Reported, not guarded: a guard would fail at random |
 | L | ±1.5 LU | Pluck at 30 s **−1.60 LU** (piano −0.81, melody −0.93) | The level tracker only turns down (§7), so a tail quieter than the dry plucks is not brought up |
 
 **Still to confirm, by hand:** C in Audiotool Studio (the CPU meter, no dropouts, and
