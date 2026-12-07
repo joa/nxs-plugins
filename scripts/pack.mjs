@@ -18,7 +18,7 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { gzipSync } from "node:zlib"
 
-import { envelopeBlocks, envelopeParams } from "./envelope.mjs"
+import { DIVISIONS, envelopeBlocks, envelopeParams } from "./envelope.mjs"
 import { lfoParams } from "./lfo.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
@@ -84,7 +84,7 @@ function expandParams(name, manifest) {
   const own = manifest.params ?? []
   const envelopes = envelopeBlocks(manifest).flatMap((block) => envelopeParams(block))
   const lfos = (manifest.lfos ?? []).flatMap((block) => lfoParams(block))
-  const params = [...own, ...envelopes, ...lfos].map((p) => ({ ...PARAM_DEFAULTS, ...p }))
+  const params = [...own.map((p) => noteLengths(name, p)), ...envelopes, ...lfos].map((p) => ({ ...PARAM_DEFAULTS, ...p }))
   const ids = new Set()
   const names = new Set()
   for (const p of params) {
@@ -94,6 +94,15 @@ function expandParams(name, manifest) {
     names.add(p.name)
   }
   return params.sort((a, b) => a.id - b.id)
+}
+
+// `"choices": "divisions"` is a note length from the shared DIVISIONS (the envelope's
+// list), so a plugin never copies the list. The default is a label ("1/1").
+function noteLengths(name, p) {
+  if (p.choices !== "divisions") return p
+  const index = DIVISIONS.indexOf(p.default)
+  if (index < 0) fail(`${name}: "${p.name}" default "${p.default}" is not a note length (${DIVISIONS.join(", ")})`)
+  return { ...p, min: 0, max: DIVISIONS.length - 1, default: index, step: 1, curve: "linear", stepped: true, choices: DIVISIONS }
 }
 
 // gzip (RFC 1952) then single-line standard base64, as the .fmx format requires.
