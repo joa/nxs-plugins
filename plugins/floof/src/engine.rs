@@ -43,12 +43,20 @@ pub const TRIM_RANGE_DB: f32 = 12.0;
 pub const COPIES: usize = 3;
 pub const SPREAD_SEMITONES: f32 = 5.0;
 const SHATTER_SEED: u32 = 0x5EED_F100;
-/// Onsets (§9): frames in the moving median, its factor, a floor on the flux (in
-/// powers where a full-scale sine reads 1), the rise that flags a bin (6 dB) and the
-/// quietest bin that can be flagged.
+/// Frozen bins whose neighbours' frequencies differ by this many bins on average
+/// start to be dithered, and are fully dithered (±½ bin) from the second (§6).
+const NOISY_FROM: f32 = 0.1;
+const NOISY_AT: f32 = 0.4;
+/// Seeds the frequency dither of incoherent frozen bins (§6).
+const DITHER_SEED: u32 = 0xF4EE_2E00;
+/// Onsets (§9): frames in the moving median, its factor, a floor on the flux (the
+/// mean rise per bin, dB), the rise that flags a bin (6 dB), the quietest bin that
+/// can be flagged, and the floor added to every power before taking its log
+/// (−100 dB; powers where a full-scale sine reads 1).
 const MEDIAN_FRAMES: usize = 8;
 const ONSET_RATIO: f32 = 1.5;
-const ONSET_FLOOR: f32 = 1e-6;
+const ONSET_FLOOR: f32 = 1.0;
+const LOG_FLOOR: f32 = 1e-10;
 const FLAG_RISE: f32 = 4.0;
 const FLAG_FLOOR: f32 = 1e-9;
 /// A frame is loud enough to capture above −60 dBFS mean square (both channels).
@@ -641,11 +649,18 @@ impl<K: Kernels> Engine<K> {
 
         // Onsets: rectified spectral flux on the reference power, against a moving
         // median (Bello eq. 21, causal), flagging bins that rose by 6 dB (Röbel).
+        // The flux is taken in dB (the mean rise per bin): in linear power the
+        // beating between a pad's partials outweighs a click, and every frame of a
+        // steady pad read as an onset. In dB a steady pad rises 0.1–0.2 dB per
+        // frame, a new note 2–3 dB and a click 14–30 dB; steady noise (2.5 dB)
+        // is what the moving median absorbs.
         let mut flux = 0.0;
         for k in 0..bins {
             let p = s.power[0][k].max(s.power[1][k]) / fs2;
-            flux += (p - s.previous_power[k]).max(0.0);
+            let rise = 10.0 * ((p + LOG_FLOOR) / (s.previous_power[k] + LOG_FLOOR)).log10();
+            flux += rise.max(0.0);
         }
+        flux /= bins as f32;
         let threshold = ONSET_RATIO * median(&s.flux_history) + ONSET_FLOOR;
         let onset = flux > threshold;
         s.flux_history[s.flux_pos] = flux;
@@ -660,6 +675,10 @@ impl<K: Kernels> Engine<K> {
         }
         if onset {
             s.onset_hold = hold;
+            // The frame before may hold the onset in its window's quiet tail, too
+            // weak to trip the detector: it is no longer clean either.
+            let previous = (s.history_pos + HISTORY - 1) % HISTORY;
+            s.history[previous].clean = false;
         }
 
         // The freeze history: this frame, marked clean when no onset is in its window.
@@ -1072,21 +1091,45 @@ fn capture<K: Kernels>(s: &mut State) -> bool {
             s.freeze_mag[c][k] = (p / count as f32).sqrt();
         }
         // ω: the circular mean of the chosen frames' deviations.
-        let (mut sin, mut cos) = (0.0, 0.0);
-        for &i in chosen {
-            let (sn, cs) = K::sin_cos(s.history[i].deviation[k]);
-            sin += sn;
-            cos += cs;
-        }
-        let d = K::atan2(sin, cos);
+        let d = circular_mean::<K>(chosen.iter().map(|&i| s.history[i].deviation[k]));
         s.freeze_params.omega[k] = k as f32 * bin_turn + d / s.hop as f32;
-        let newest = &s.history[chosen[0]];
-        s.freeze_params.to_peak[k] = newest.to_peak[k];
+        // The phase offsets, as circular means over the same frames: one frame's
+        // can be off where another partial's skirt moves through it.
+        s.freeze_params.to_peak[k] =
+            circular_mean::<K>(chosen.iter().map(|&i| s.history[i].to_peak[k]));
         for c in 0..2 {
-            s.freeze_params.to_reference[c][k] = newest.to_reference[c][k];
+            s.freeze_params.to_reference[c][k] =
+                circular_mean::<K>(chosen.iter().map(|&i| s.history[i].to_reference[c][k]));
         }
     }
+    // Noise, frozen, must not repeat. Its bins measure frequencies close to their
+    // bin centres, and a sum of bin-centred sinusoids repeats every N samples
+    // (§14 F4 found 0.38 at lag N). A partial is told apart from noise by its
+    // neighbours: every bin of a sinusoid's main lobe measures the same frequency,
+    // while neighbouring noise bins disagree by about a bin. Where they disagree,
+    // the frequency is moved within its bin by a seeded amount; a partial's stays
+    // exact. (`best` is free scratch until job 5.)
+    for k in 1..bins - 1 {
+        let w = &s.freeze_params.omega;
+        let spread = 0.5 * ((w[k - 1] - w[k]).abs() + (w[k + 1] - w[k]).abs()) / bin_turn;
+        let noisy = ((spread - NOISY_FROM) / (NOISY_AT - NOISY_FROM)).clamp(0.0, 1.0);
+        s.best[k] = 0.5 * unit_hash(DITHER_SEED, k as u32, 0) * noisy * bin_turn;
+    }
+    for k in 1..bins - 1 {
+        s.freeze_params.omega[k] += s.best[k];
+    }
     true
+}
+
+/// The mean direction of some angles.
+fn circular_mean<K: Kernels>(angles: impl Iterator<Item = f32>) -> f32 {
+    let (mut sin, mut cos) = (0.0, 0.0);
+    for a in angles {
+        let (s, c) = K::sin_cos(a);
+        sin += s;
+        cos += c;
+    }
+    K::atan2(sin, cos)
 }
 
 /// Peaks (a bin above its four nearest neighbours, LD97) and their regions, which
