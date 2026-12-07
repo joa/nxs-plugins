@@ -43,45 +43,117 @@ pub const UP_DB_PER_S: f32 = 6.0;
 /// (−60 dB).
 pub const GATE: f64 = 1e-6;
 
+/// The trim's control loop on its own: both powers averaged over [`TAU`], the trim
+/// slewed toward their ratio, gated on the input. [`LevelMatch`] feeds it K-weighted
+/// sample powers every [`CHUNK`] samples; a spectral process can feed it per frame
+/// (K-weighted by bin) at its own step.
+#[derive(Clone, Debug)]
+pub struct LevelTracker {
+    avg_in: f64,
+    avg_out: f64,
+    coefficient: f64,
+    start_db: f32,
+    trim_db: f32,
+    range_down: f32,
+    range_up: f32,
+    step_down: f32,
+    step_up: f32,
+}
+
+impl LevelTracker {
+    /// A tracker stepped every `step_samples` samples, starting at `start_db`, kept
+    /// within `start_db` − `range_down` … `start_db` + `range_up`.
+    pub fn new(
+        sample_rate: f32,
+        step_samples: usize,
+        start_db: f32,
+        range_down: f32,
+        range_up: f32,
+    ) -> Self {
+        let rate = sample_rate as f64;
+        let dt = step_samples as f32 / sample_rate;
+        Self {
+            avg_in: 0.0,
+            avg_out: 0.0,
+            coefficient: 1.0 - (-(step_samples as f64) / (TAU * rate)).exp(),
+            start_db,
+            trim_db: start_db,
+            range_down,
+            range_up,
+            step_down: DOWN_DB_PER_S * dt,
+            step_up: UP_DB_PER_S * dt,
+        }
+    }
+
+    /// The trim in dB.
+    pub fn trim_db(&self) -> f32 {
+        self.trim_db
+    }
+
+    /// One step: `input` and `output` are the mean power per sample over the step,
+    /// both channels summed (so the gate compares with twice a channel's).
+    pub fn step(&mut self, input: f64, output: f64) -> f32 {
+        let k = self.coefficient;
+        self.avg_in += k * (input - self.avg_in);
+        self.avg_out += k * (output - self.avg_out);
+        // A long silence would take the averages into the slow subnormal range (and
+        // a one-pole there can stick at the smallest subnormal): snap them to zero.
+        for avg in [&mut self.avg_in, &mut self.avg_out] {
+            if *avg < 1e-30 {
+                *avg = 0.0;
+            }
+        }
+        if input > 2.0 * GATE && self.avg_out > 1e-15 {
+            let target = (10.0 * (self.avg_in / self.avg_out).log10()) as f32;
+            let target = target.clamp(
+                self.start_db - self.range_down,
+                self.start_db + self.range_up,
+            );
+            self.trim_db += (target - self.trim_db).clamp(-self.step_down, self.step_up);
+        }
+        self.trim_db
+    }
+
+    /// Back to what `new` built.
+    pub fn reset(&mut self) {
+        self.avg_in = 0.0;
+        self.avg_out = 0.0;
+        self.trim_db = self.start_db;
+    }
+
+    /// A new start trim: the trim starts over from it.
+    pub fn restart(&mut self, start_db: f32) {
+        self.start_db = start_db;
+        self.reset();
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct LevelMatch {
     k_in: [KWeighting; 2],
     k_out: [KWeighting; 2],
     p_in: f64,
     p_out: f64,
-    avg_in: f64,
-    avg_out: f64,
-    coefficient: f64,
     count: usize,
-    start_db: f32,
-    trim_db: f32,
-    step_down: f32,
-    step_up: f32,
+    tracker: LevelTracker,
 }
 
 impl LevelMatch {
     pub fn new(sample_rate: f32, start_db: f32) -> Self {
         let rate = sample_rate as f64;
-        let dt = CHUNK as f32 / sample_rate;
         Self {
             k_in: [KWeighting::new(rate), KWeighting::new(rate)],
             k_out: [KWeighting::new(rate), KWeighting::new(rate)],
             p_in: 0.0,
             p_out: 0.0,
-            avg_in: 0.0,
-            avg_out: 0.0,
-            coefficient: 1.0 - (-(CHUNK as f64) / (TAU * rate)).exp(),
             count: 0,
-            start_db,
-            trim_db: start_db,
-            step_down: DOWN_DB_PER_S * dt,
-            step_up: UP_DB_PER_S * dt,
+            tracker: LevelTracker::new(sample_rate, CHUNK, start_db, RANGE_DOWN, RANGE_UP),
         }
     }
 
     /// The trim in dB, for the output sample just measured.
     pub fn trim_db(&self) -> f32 {
-        self.trim_db
+        self.tracker.trim_db()
     }
 
     /// Measures one stereo sample of the input and of the (untrimmed) output.
@@ -96,33 +168,13 @@ impl LevelMatch {
         }
         self.count += 1;
         if self.count == CHUNK {
-            self.step();
+            let n = CHUNK as f64;
+            self.tracker.step(self.p_in / n, self.p_out / n);
+            self.p_in = 0.0;
+            self.p_out = 0.0;
+            self.count = 0;
         }
-        self.trim_db
-    }
-
-    fn step(&mut self) {
-        let n = CHUNK as f64;
-        let (input, output) = (self.p_in / n, self.p_out / n);
-        self.p_in = 0.0;
-        self.p_out = 0.0;
-        self.count = 0;
-        let k = self.coefficient;
-        self.avg_in += k * (input - self.avg_in);
-        self.avg_out += k * (output - self.avg_out);
-        // A long silence would take the averages into the slow subnormal range (and
-        // a one-pole there can stick at the smallest subnormal): snap them to zero.
-        for avg in [&mut self.avg_in, &mut self.avg_out] {
-            if *avg < 1e-30 {
-                *avg = 0.0;
-            }
-        }
-        // Channels are summed, so the gate compares with twice a channel's power.
-        if input > 2.0 * GATE && self.avg_out > 1e-15 {
-            let target = (10.0 * (self.avg_in / self.avg_out).log10()) as f32;
-            let target = target.clamp(self.start_db - RANGE_DOWN, self.start_db + RANGE_UP);
-            self.trim_db += (target - self.trim_db).clamp(-self.step_down, self.step_up);
-        }
+        self.tracker.trim_db()
     }
 
     /// Back to what `new` built.
@@ -132,15 +184,13 @@ impl LevelMatch {
         }
         self.p_in = 0.0;
         self.p_out = 0.0;
-        self.avg_in = 0.0;
-        self.avg_out = 0.0;
         self.count = 0;
-        self.trim_db = self.start_db;
+        self.tracker.reset();
     }
 
     /// A new start trim (another process): the trim starts over from it.
     pub fn restart(&mut self, start_db: f32) {
-        self.start_db = start_db;
+        self.tracker.restart(start_db);
         self.reset();
     }
 }
@@ -214,5 +264,21 @@ mod tests {
         assert!(m.trim_db() > -4.0);
         m.reset();
         assert_eq!(m.trim_db(), -4.0);
+    }
+
+    #[test]
+    fn a_tracker_with_no_room_up_only_reduces() {
+        // Floof's use: stepped per frame, from 0 dB, down by 12 dB at most.
+        let mut t = LevelTracker::new(RATE, 512, 0.0, 12.0, 0.0);
+        for _ in 0..2000 {
+            t.step(1e-2, 1e-3); // output 10 dB quieter: no boost
+        }
+        assert_eq!(t.trim_db(), 0.0);
+        for _ in 0..2000 {
+            t.step(1e-2, 1.0); // output 20 dB louder: down to the 12 dB floor
+        }
+        assert!((t.trim_db() + 12.0).abs() < 1e-4, "{}", t.trim_db());
+        t.reset();
+        assert_eq!(t.trim_db(), 0.0);
     }
 }
