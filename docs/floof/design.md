@@ -550,3 +550,54 @@ Three pairs in total. A skipped pair is recorded as your decision, not as a null
    (§10).
 5. **Stems:** picked from the local source into a data folder outside the repo.
 6. **Thresholds:** §14 accepted as set.
+
+## 17. After approval: changes and misses
+
+Every number below is measured by the tests named in §14. They write their results to
+`target/budgets/floof-*.txt`, and the full report is in `docs/floof/report.md`. No
+threshold was changed.
+
+**Changes to the design, each made because a measurement asked for it.**
+
+1. **Onsets in dB** (§9). Linear spectral flux fired on every frame of a steady pad,
+   and F5 read +1.09 dB. Flux is now the mean dB rise per bin, against 1.5 × its
+   moving median + 1 dB. F5 now reads −0.00 dB.
+2. **The frame before an onset is unclean too** (§6). Its window already holds the
+   start of the hit.
+3. **Noisy bins are dithered within their bin** (§6). Under Freeze, a bin whose
+   neighbours disagree on ω (it holds noise, not a partial) gets a seeded phase offset.
+   F4 went from 0.38 to 0.22.
+4. **Freeze offsets come from the newest chosen frame**, not averaged over the capture.
+   Averaging mixed offsets measured against different reference channels, and W3 read
+   0.48.
+5. **Transients: Keep keeps whole frames out of the recursion** (§9). On an onset
+   frame, nothing is written into Blur or the hold. The bins the onset raised pass
+   whole, and through Shatter too. With per-bin flags alone, T read −8 dB.
+6. **Shatter rotations run every hop** (§8). Each (peak, copy) accumulates its quarter
+   turns every hop, sounding or not. Before, a copy's phase jumped when its shift
+   changed: Z read 5.9 dB on the Shatter sweep, now 0.29.
+7. **The `state` buffer has 3 floats** (freeze amount, trim, transient), with no frame
+   counter. The kit already drops a buffer equal to the last one.
+8. **Endless Breath does not turn Freeze on.** A preset that froze whatever happened
+   to be playing would be a trap, so its description says to press Freeze.
+9. **Added readings**, next to the design's (whose thresholds are unchanged):
+   - T above 8 kHz.
+   - B's clicks, which were missing.
+   - A subnormal census of the whole state for R3.
+   - Blur max added to P1c.
+
+**Misses** (each test keeps a guard that only stops it getting worse):
+
+| # | Threshold | Measured | Why |
+|---|---|---|---|
+| F3 | ≤ −60 dBc | 110 Hz: **−56.9 dBc** (440 and 1760 Hz: −138, −148) | A single 16.3 Hz line, four bins below the tone: the negative-frequency image near DC, locked to the peak, comes out a hop's phase away |
+| R1 | peak ≤ +6 dB | Gaussian noise +2.80 dB; **uniform noise +9.06 dB** | Uniform noise's low crest factor: the synthesised phases give the output a Gaussian crest |
+| T | Keep ≤ −30 dB | Full band **−11.4 dB**; above 8 kHz −37.1 dB | Once phases are synthesised, the hit changes the held pad's phase for good, so `with − without` differs everywhere (−35 dB 0.5 s after the hit too). Above the pad's top, only the hit's own early energy counts |
+| P1b | ≤ −80 dB | Blur max **−37.2 dB** (magnitudes −140.9) | Blurred bins are synthesised, so their phase is held: §14 had Blur among the settings without held phase. P1c on Blur max: 0.00000 cents |
+| R3 | ≤ 1.1× | 10 s **1.45×**, 30 s **1.46×**; 90 s 1.02× | At 10 and 30 s a 30 s tail still sounds (−20, −60 dB), and synthesising it is real work. The state holds no subnormal value at any frame of the tail |
+| S1 | strictly rises | Pad: 75 → 100 % falls (1.26e-7 → 1.18e-7). **Piano: peaks at 25 %** | At 100 % the original keeps nothing. Where no copy lands, a bin is left empty, and the holes weigh more in the flatness than the copies' lines |
+| W4 | ≤ dry + 1.5 dB | Freeze **+4.33 dB** (500 Hz); Shatter 50 % **+1.87 dB** | A frozen wide sound keeps its capture frame's channel phase differences, so its fold-down holds those notches still (§10, "What it accepts"). A copy carries its source's offsets to another bin |
+| L | ±1.5 LU | Pluck at 30 s **−1.60 LU** (piano −0.81, melody −0.93) | The level tracker only turns down (§7), so a tail quieter than the dry plucks is not brought up |
+
+**Still to confirm, by hand:** C in Audiotool Studio (the CPU meter, no dropouts, and
+an impulse to measure the 2560-sample latency), and the three listening pairs (§15).

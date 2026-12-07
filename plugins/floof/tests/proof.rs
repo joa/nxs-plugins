@@ -65,6 +65,39 @@ fn b_bypass_is_the_delayed_input() {
     }
 }
 
+/// B: switching Bypass on and off, with the effect clearly audible (Smear 10 s,
+/// Shatter 100 %), is click-free: the click analyser reads ≤ 3 dB over the steady
+/// stretches, on the sustained pad and on noise.
+#[test]
+fn b_bypass_switches_without_clicks() {
+    use nxs_analysis::clicks::clicks;
+    let mut report = Report::new("b_bypass_clicks");
+    let mut p = null_params();
+    p[params::SMEAR as usize] = 10.0;
+    p[params::SHATTER as usize] = 1.0;
+    let mut worst = f64::MIN;
+    for (name, x) in [("pad", pad(8.0, 0.5)), ("noise", noise(8.0, 0.3, 4))] {
+        let (y, _) = render_with(&p, &x, &x, 512, |at, q| {
+            q[params::BYPASS as usize] = (at >= samples(4.0) && at < samples(6.0)) as u8 as f32;
+        });
+        // The switches sound at once (the dry path and the wet share the latency;
+        // the crossfade happens at the output), so the windows are at 4 and 6 s.
+        let c = clicks(
+            &y,
+            RATE as f64,
+            &[(3.95, 4.1), (5.95, 6.1)],
+            &[(2.5, 3.8), (4.3, 5.8), (6.3, 7.8)],
+        );
+        say!(
+            report,
+            "B {name:5} bypass switches: click excess {:.2} dB (≤ 3)",
+            c.excess_db
+        );
+        worst = worst.max(c.excess_db);
+    }
+    assert!(worst <= 3.0, "B clicks: {worst}");
+}
+
 /// D: reset() returns to a fresh instance, and any block sizes give the same output.
 #[test]
 fn d_determinism() {
