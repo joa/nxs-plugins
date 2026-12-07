@@ -6,7 +6,8 @@ the dreamy, melting side of electronic music: ambient, chillwave, lo-fi, the lon
 breakdown before a drop.
 
 Put it on keys, plucks, vocals and pads, as an insert or on a send. It adds a short
-delay (about 53 ms), so nudge the track earlier if timing matters.
+delay (about 53 ms): beside a dry copy, put Marjaryasana (Match: Floof) on the dry
+track to keep the two in time.
 
 ## How to use it
 

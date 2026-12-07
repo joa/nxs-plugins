@@ -274,8 +274,8 @@ fn changing_the_delay_crossfades_without_a_click() {
     for (k, &s) in switches.iter().enumerate() {
         let end = switches.get(k + 1).copied().unwrap_or(x.len());
         // A change lands at the block that starts at `s`, and fades for `fade` samples.
-        for n in s + fade..end {
-            assert_eq!(y[n], shifted(&x, n, delays[k] as usize), "{n}");
+        for (n, &out) in y.iter().enumerate().take(end).skip(s + fade) {
+            assert_eq!(out, shifted(&x, n, delays[k] as usize), "{n}");
         }
     }
 }
