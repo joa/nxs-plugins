@@ -1075,6 +1075,11 @@ impl<K: Kernels> Engine<K> {
 }
 
 impl State {
+    /// This frame's spectral peaks, as bins (§14 P1 compares them).
+    pub fn peaks(&self) -> &[u16] {
+        &self.peaks[..self.peak_count]
+    }
+
     /// A kept onset is sounding (for the display).
     pub fn transient(&self) -> bool {
         self.onset_hold > 0
