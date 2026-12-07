@@ -5,24 +5,310 @@
     <meta name="viewport" content="width=800, height=600" />
     <title>Floof</title>
     <!-- @nxs-kit -->
+    <style>
+      /*
+       * Layout, top to bottom (design §13):
+       *   header   logo, name, presets, bypass
+       *   glass    the spectrum: what comes in (a bright line) and the wet sound
+       *            (a soft glow behind it), 192 log bands, 20 Hz – 20 kHz
+       *   panels   Freeze | Smear | Texture | Out
+       * Every box has a fixed size, so nothing moves when a value, Sync or a preset
+       * changes.
+       */
+      .nxs-plugin {
+        gap: 12px;
+        padding: 10px 22px 14px;
+      }
+      .nxs-header .spacer {
+        flex: 1;
+      }
+      .nxs-header .nxs-menu-face {
+        min-width: 210px;
+      }
+
+      .glass {
+        position: relative;
+        flex: none;
+        height: 250px;
+        padding: 0;
+        border-radius: var(--nxs-radius);
+        overflow: hidden;
+      }
+      .glass canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      .panels {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1.05fr 1.35fr 1.15fr 1.15fr;
+        gap: 10px;
+        min-height: 0;
+      }
+      .panels > .nxs-panel {
+        padding: 10px 14px 12px;
+        display: grid;
+        grid-template-rows: 16px minmax(0, 1fr);
+        row-gap: 8px;
+        min-width: 0;
+      }
+      .section-name {
+        font: 800 15px/1 var(--nxs-font-display);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+      }
+      .body {
+        display: flex;
+        align-items: center;
+        justify-content: space-evenly;
+        gap: 10px;
+        min-height: 0;
+      }
+      .column {
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        gap: 12px;
+      }
+
+      /* Freeze: the one big button. */
+      .freeze .nxs-toggle {
+        min-width: 132px;
+        min-height: 64px;
+        font-size: 20px;
+        letter-spacing: 0.2em;
+      }
+      .caption {
+        font: 700 12px/1 var(--nxs-font-display);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--nxs-ink-dim);
+      }
+
+      /* Free and synced Smear share one cell; the one not in use is hidden by
+         visibility, so nothing moves when Sync changes. */
+      .swap {
+        display: grid;
+      }
+      .swap > * {
+        grid-area: 1 / 1;
+      }
+      .swap > .off,
+      .swap > .off * {
+        visibility: hidden !important;
+      }
+    </style>
   </head>
   <body>
     <main class="nxs-plugin">
       <header class="nxs-header">
-        <!-- Logo: replace with the plugin's own mark (inline SVG, theme colours). -->
-        <svg class="nxs-logo" viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="44" fill="var(--nxs-surface-raised)" stroke="var(--nxs-accent)" stroke-width="5" />
-        </svg>
+        <!-- @nxs-icon -->
         <h1 class="nxs-title" data-nxs-text="name"></h1>
+        <span class="spacer"></span>
+        <div data-nxs-menu="11"></div>
+        <button data-nxs-toggle="0"></button>
       </header>
 
-      <section class="nxs-row" style="flex: 1; align-items: center">
-        <div data-nxs-knob="0"></div>
+      <section class="nxs-panel nxs-display glass" aria-label="Spectrum: the input as a bright line, the wet sound as a glow behind it">
+        <canvas id="grid"></canvas>
+        <canvas id="spectrum"></canvas>
+      </section>
+
+      <section class="panels">
+        <div class="nxs-panel freeze">
+          <span class="section-name">Freeze</span>
+          <div class="body">
+            <div class="column">
+              <button data-nxs-toggle="1" data-nxs-label="Freeze"></button>
+              <span class="caption">Transients</span>
+              <div data-nxs-choice="8"></div>
+            </div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Smear</span>
+          <div class="body">
+            <div class="column">
+              <div class="swap">
+                <div data-nxs-knob="2" id="smear-free" data-nxs-size="small"></div>
+                <div data-nxs-knob="4" id="smear-sync" data-nxs-label="Smear" data-nxs-size="small"></div>
+              </div>
+              <button data-nxs-toggle="3" data-nxs-label="Sync"></button>
+            </div>
+            <div data-nxs-knob="5" data-nxs-size="small"></div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Texture</span>
+          <div class="body">
+            <div data-nxs-knob="6" data-nxs-size="small"></div>
+            <div data-nxs-knob="7" data-nxs-size="small"></div>
+          </div>
+        </div>
+        <div class="nxs-panel">
+          <span class="section-name">Out</span>
+          <div class="body">
+            <div data-nxs-knob="9" data-nxs-size="small"></div>
+            <div data-nxs-knob="10" data-nxs-size="small"></div>
+          </div>
+        </div>
       </section>
     </main>
 
     <script>
       NXS.mount()
+
+      // ---------- Smear: free or synced, swapped in place ----------
+      const free = document.getElementById("smear-free")
+      const synced = document.getElementById("smear-sync")
+      const showSync = () => {
+        const on = NXS.param(3).plain >= 0.5
+        free.classList.toggle("off", on)
+        synced.classList.toggle("off", !on)
+      }
+      NXS.param(3).onChange(() => NXS.frame(showSync))
+      showSync()
+
+      // ---------- The spectrum ----------
+      // 192 log bands, 20 Hz – 20 kHz, in dB re a full-scale sine; the floor is
+      // −120. The glass shows −96 … 0 dB. The grid (octaves and 12 dB steps) is
+      // drawn once per size into its own canvas; a buffer redraws the curves only.
+      const BANDS = 192
+      const TOP_DB = 0
+      const RANGE_DB = 96
+      const gridCanvas = document.getElementById("grid")
+      const canvas = document.getElementById("spectrum")
+      const ctx = canvas.getContext("2d")
+      const css = getComputedStyle(document.documentElement)
+      const colour = (name) => css.getPropertyValue(name).trim()
+      // A theme colour (#rrggbb) at an opacity, for the canvas.
+      const rgba = (name, alpha) => {
+        const hex = colour(name).replace("#", "")
+        const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16))
+        return `rgb(${r} ${g} ${b} / ${alpha})`
+      }
+      let live = new Float32Array(BANDS).fill(-120)
+      let wet = new Float32Array(BANDS).fill(-120)
+      let frozen = 0
+      let size = { w: 0, h: 0, ratio: 1 }
+      const xs = new Float32Array(BANDS)
+      const xOf = (hz) => Math.log(hz / 20) / Math.log(1000)
+      const yOf = (db) => Math.min(1, Math.max(0, (TOP_DB - db) / RANGE_DB))
+
+      function drawGrid() {
+        const { w, h, ratio } = size
+        gridCanvas.width = canvas.width = Math.round(w * ratio)
+        gridCanvas.height = canvas.height = Math.round(h * ratio)
+        const g = gridCanvas.getContext("2d")
+        g.scale(ratio, ratio)
+        g.strokeStyle = rgba("--nxs-ink-dim", 0.12)
+        g.fillStyle = colour("--nxs-ink-dim")
+        g.lineWidth = 1
+        g.font = `600 13px ${colour("--nxs-font-display") || "sans-serif"}`
+        for (const hz of [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]) {
+          const x = Math.round(xOf(hz) * w) + 0.5
+          g.beginPath()
+          g.moveTo(x, 0)
+          g.lineTo(x, h)
+          g.stroke()
+          g.globalAlpha = 0.7
+          g.fillText(hz >= 1000 ? `${hz / 1000}k` : `${hz}`, x + 4, h - 8)
+          g.globalAlpha = 1
+        }
+        for (let db = -12; db > -RANGE_DB; db -= 12) {
+          const y = Math.round(yOf(db) * h) + 0.5
+          g.beginPath()
+          g.moveTo(0, y)
+          g.lineTo(w, y)
+          g.stroke()
+        }
+        for (let b = 0; b < BANDS; b++) xs[b] = ((b + 0.5) / BANDS) * w
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+      }
+
+      function curve(values) {
+        const { h } = size
+        ctx.beginPath()
+        ctx.moveTo(xs[0], yOf(values[0]) * h)
+        for (let b = 1; b < BANDS; b++) ctx.lineTo(xs[b], yOf(values[b]) * h)
+      }
+
+      function draw() {
+        const { w, h } = size
+        if (!w) return
+        ctx.clearRect(0, 0, w, h)
+        // The wet sound: a soft glow, filled to the floor. Ice while frozen.
+        const glow = frozen >= 0.5 ? "--floof-ice" : "--nxs-accent-2"
+        curve(wet)
+        ctx.lineTo(w, h)
+        ctx.lineTo(0, h)
+        ctx.closePath()
+        const fill = ctx.createLinearGradient(0, 0, 0, h)
+        fill.addColorStop(0, rgba(glow, 0.38))
+        fill.addColorStop(1, rgba(glow, 0.04))
+        ctx.fillStyle = fill
+        ctx.fill()
+        curve(wet)
+        ctx.strokeStyle = rgba(glow, 0.55)
+        ctx.lineWidth = 2
+        ctx.stroke()
+        // What comes in: a bright line in front.
+        curve(live)
+        ctx.strokeStyle = colour("--nxs-accent")
+        ctx.lineWidth = 2.5
+        ctx.stroke()
+      }
+
+      new ResizeObserver(([entry]) => {
+        const { width, height } = entry.contentRect
+        size = { w: width, h: height, ratio: window.devicePixelRatio || 1 }
+        drawGrid()
+        draw()
+      }).observe(canvas)
+
+      NXS.onBuffer("live", (data) => {
+        live = Float32Array.from(data)
+        NXS.frame(draw)
+      })
+      NXS.onBuffer("wet", (data) => {
+        wet = Float32Array.from(data)
+        NXS.frame(draw)
+      })
+      NXS.onBuffer("state", (data) => {
+        if (data[0] === frozen) return
+        frozen = data[0]
+        NXS.frame(draw)
+      })
+
+      // ---------- Presets ----------
+      // A pick in the menu (a click, a key) arms `picking` for two seconds; the
+      // Preset param's own change then applies the preset as one edit per param.
+      // Changes from elsewhere (undo, automation) only change the name shown.
+      // Bypass is never touched.
+      const presetParam = NXS.param(11)
+      const presetMenu = document.querySelector('[data-nxs-menu="11"]')
+      let picking = -Infinity
+      let shown = Math.round(presetParam.plain)
+      for (const type of ["pointerdown", "keydown"]) {
+        presetMenu.addEventListener(type, () => (picking = performance.now()), true)
+      }
+      presetParam.onChange((p) => {
+        const index = Math.round(p.plain)
+        if (index === shown) return
+        shown = index
+        if (performance.now() - picking > 2000) return
+        picking = -Infinity
+        const preset = NXS.plugin.presets[index]
+        if (!preset) return
+        for (const spec of NXS.plugin.params) {
+          if (spec.name === "Preset" || spec.name === "Bypass") continue
+          const value = preset.values[spec.name] ?? spec.default
+          NXS.param(spec.id).set(NXS.toNormalized(spec, value))
+        }
+      })
     </script>
   </body>
 </html>

@@ -1,9 +1,57 @@
 /*
- * Theme: floof. Starts from the kit defaults; override any custom property from
- * ui/nxs-ui.css here, and put decoration under `.nxs-theme-floof`.
+ * Theme: floof. A midnight faceplate with fur-soft light: lavender and candy pink
+ * glowing on dark glass, and ice cyan for what is frozen. Line art, softly neon.
+ *
+ * Colours live only in custom properties; the page reads --floof-ice by name.
  */
 
 :root {
-  --nxs-accent: #9fd3ff;
-  --nxs-accent-2: #ffb38a;
+  --nxs-bg: #120f22;
+  --nxs-surface: #1b1731;
+  --nxs-surface-raised: #262042;
+  --nxs-line: rgb(214 200 255 / 0.09);
+
+  --nxs-ink: #f4efff;
+  --nxs-ink-dim: #a89dc8;
+
+  --nxs-accent: #ff9ed2; /* candy pink */
+  --nxs-accent-2: #b9a4ff; /* lavender */
+  --floof-ice: #8ff0ff; /* frozen */
+  --nxs-track: #322a54;
+
+  /* Knob caps: soft violet, like a lit fluff ball. */
+  --nxs-cap-light: #4b3f78;
+  --nxs-cap-dark: #15112a;
+  --nxs-highlight: rgb(240 228 255 / 0.12);
+  --nxs-shadow: rgb(5 3 14 / 0.6);
+  --nxs-glass: rgb(230 220 255 / 0.05);
+
+  --nxs-radius: 22px;
+  --nxs-radius-small: 12px;
+
+  /* Displays: night glass with a lavender haze. */
+  --nxs-display-bg: #0a0816;
+  --nxs-display-tint: color-mix(in srgb, #b9a4ff 7%, transparent);
+}
+
+.nxs-theme-floof {
+  background:
+    radial-gradient(60% 55% at 12% 0%, color-mix(in srgb, var(--nxs-accent) 10%, transparent), transparent 65%),
+    radial-gradient(70% 60% at 100% 100%, color-mix(in srgb, var(--nxs-accent-2) 10%, transparent), transparent 62%),
+    var(--nxs-bg);
+}
+
+/* Section names, silkscreened in lavender. */
+.nxs-theme-floof .section-name {
+  color: var(--nxs-accent-2);
+}
+
+/* Freeze lights ice, not pink: what it holds is frozen. */
+.nxs-theme-floof .freeze .nxs-toggle[aria-pressed="true"] {
+  color: var(--floof-ice);
+  border-color: color-mix(in srgb, var(--floof-ice) 35%, transparent);
+}
+.nxs-theme-floof .freeze .nxs-toggle[aria-pressed="true"]::before {
+  background: var(--floof-ice);
+  box-shadow: 0 0 10px var(--floof-ice);
 }
