@@ -325,3 +325,90 @@ fn z_zipper_and_seams() {
     assert!(worst <= 3.0, "Z clicks: {worst}");
     assert!(side <= -50.0, "Z line: {side}");
 }
+
+/// R3, read directly: wasm has no flush-to-zero mode, so a subnormal value anywhere
+/// in the state costs CPU in every frame that reads it. Across a whole 30-second
+/// tail of each effect, from loud noise to exact silence (120 s), no array of the
+/// engine's state ever holds one. (test.mjs times the same tail.)
+#[test]
+fn r3_no_subnormals_in_a_tail() {
+    use nxs_floof::engine::{Engine, Settings};
+    use nxs_floof::kernels::Fast;
+    let mut report = Report::new("r3_subnormals");
+    let null = Settings::default();
+    let mut found = Vec::new();
+    for (name, st) in [
+        (
+            "Smear 30 s",
+            Settings {
+                smear: 30.0,
+                ..null
+            },
+        ),
+        (
+            "Smear 30 s, Tilt +1",
+            Settings {
+                smear: 30.0,
+                tilt: 1.0,
+                ..null
+            },
+        ),
+        ("Blur 2 s", Settings { blur: 2.0, ..null }),
+        (
+            "Smear 30 s + Shatter 100 % + Blur 2 s",
+            Settings {
+                smear: 30.0,
+                shatter: 1.0,
+                blur: 2.0,
+                ..null
+            },
+        ),
+    ] {
+        let mut engine: Engine<Fast> = Engine::new(RATE, st);
+        let loud = noise(2.0, 0.9, 11);
+        let n = samples(122.0) / 512 * 512;
+        let (mut out_l, mut out_r) = (vec![0.0f32; 512], vec![0.0f32; 512]);
+        let silence = vec![0.0f32; 512];
+        let mut worst = 0usize;
+        let mut last_heard = 0.0;
+        for at in (0..n).step_by(512) {
+            let x = if at + 512 <= loud.len() {
+                &loud[at..at + 512]
+            } else {
+                &silence[..]
+            };
+            engine.process([x, x], [&mut out_l, &mut out_r]);
+            let total: usize = engine.state.subnormals().iter().map(|(_, c)| c).sum();
+            if total > worst {
+                worst = total;
+                if found.len() < 8 {
+                    let arrays: Vec<String> = engine
+                        .state
+                        .subnormals()
+                        .into_iter()
+                        .filter(|(_, c)| *c > 0)
+                        .map(|(a, c)| format!("{a} {c}"))
+                        .collect();
+                    found.push(format!(
+                        "{name} at {:.1} s: {}",
+                        at as f64 / RATE as f64,
+                        arrays.join(", ")
+                    ));
+                }
+            }
+            if out_l.iter().any(|&v| v != 0.0) {
+                last_heard = (at + 512) as f64 / RATE as f64;
+            }
+            for &v in out_l.iter().chain(&out_r) {
+                if v.is_subnormal() {
+                    worst = worst.max(1);
+                }
+            }
+        }
+        say!(
+            report,
+            "R3 {name:40} largest subnormal count in the state over 120 s: {worst}; output exactly zero from {last_heard:.1} s"
+        );
+    }
+    assert!(found.is_empty(), "R3: {found:?}");
+}
