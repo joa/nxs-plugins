@@ -16,6 +16,8 @@
 //! - [`clicks`]: how far broadband transients rise above the steady sound (dB).
 //! - [`loudness`]: loudness (LUFS), loudness range and true peak (dBTP), validated
 //!   against EBU Tech 3341 and 3342.
+//! - [`tone`]: one steady tone's frequency in cents, its AM and its sidebands.
+//! - [`texture`]: spectral flatness, autocorrelation (repetition) and pre-echo.
 //! - [`wav`]: reading and writing WAV files, so renders can be listened to and
 //!   cross-checked in other tools.
 //!
@@ -39,6 +41,8 @@ pub mod spectral;
 pub mod stereo;
 pub mod sweep;
 pub mod synth;
+pub mod texture;
+pub mod tone;
 pub mod wav;
 
 pub use aliasing::{Aliasing, aliasing};
