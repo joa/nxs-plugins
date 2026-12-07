@@ -4,7 +4,7 @@ Keeps your tracks in time. Some effects make a track play a little late: Floof b
 about 53 ms, Final Cat Pro by about 3 ms. That's fine on its own, but when you layer
 an effected copy with a dry one (a parallel chain, a doubled vocal, a drum bus
 beside its dry drums), the two no longer line up, and the sound smears or flams.
-Audiotool can't fix this for you, because the effects have no way to tell it. Marjaryasana does: put it on the dry track, and
+Audiotool doesn't fix this for you. Marjaryasana does: put it on the dry track, and
 it waits exactly as long as the effect does, to the sample.
 
 It changes nothing else. No colour, no level, no filtering. With the right setting,

@@ -9,26 +9,21 @@ the code (with the file), or marked **D** (a decision) or **open**.
 
 ## 1. Facts
 
-### 1.1 Does Audiotool compensate plugin latency? **Open: not measured yet**
+### 1.1 Does Audiotool compensate plugin latency? **No (checked in Studio)**
 
-The measurement needs Audiotool Studio, and it hasn't been made. Studio was open
-and signed in, but driving it from here (dev-mode plugin loading, cabling, export)
-was judged too fiddly to automate safely in the user's account, so it is left as a
-short kit (§5.4). Until it is made, nothing below claims a Studio result.
+The user checked it in Audiotool Studio on 2026-12-07 and reported that Studio does
+not compensate plugin latency. The report gave no offset figure, so the exact number
+(2560 samples at 44.1 or 48 kHz expected, Test A in §5.4) isn't recorded here.
 
-What the contract says, which predicts the answer but doesn't measure it:
+The contract explains why:
 
 - An NXS plugin has **no way to report latency**. The contract (§2, Exports) lists
   every export the host calls; none reports latency. Plugin code says the same
   (`plugins/cat-a-pult/src/lib.rs`: "NXS can't report latency to the host").
-- So Studio cannot know an NXS plugin's latency. Any compensation it did would have
-  to be measured on the fly, which no host is known to do.
+- So Studio cannot know an NXS plugin's latency.
 
-**Prediction:** Test A (§5.4) shows Floof's full latency between the dry and the
-processed copy. **Design consequence (D):** Marjaryasana is built for a host that
-compensates nothing, so it cannot compensate twice: it only acts where the user puts
-it. If Test A shows 0 instead, the Match settings are wrong in Studio and must not
-be used there; this document then gets a correction.
+**Design consequence (D):** Marjaryasana is built for a host that compensates
+nothing, so nothing is compensated twice: it only acts where the user puts it.
 
 ### 1.2 The latency of every plugin in this repo
 
@@ -191,10 +186,10 @@ two or three undo steps (the contract has no grouped edit across params).
 
 ## 4. Misses
 
-- **Studio not measured** (§1.1, §5.4): both Audiotool checks (Test A, whether
-  Studio compensates; Test B, the polarity-flipped null of a drum loop through
-  Floof against Marjaryasana's Floof setting) are still to be run by hand. Nothing
-  here was heard or measured in Studio.
+- **Studio null not measured** (§5.4): Test A is answered (Studio doesn't
+  compensate, §1.1), but Test B (the polarity-flipped null of a drum loop through
+  Floof against Marjaryasana's Floof setting) and Test C (typed values survive a
+  reload) are still to be run. No Studio null was heard or measured.
 - **Cat-a-pult's processing path never nulls against a delay.** At Drive 0 its
   three bands sum through the crossovers' allpasses, which shift phase around the
   split frequencies; the residual against the input delayed by 46 samples is
