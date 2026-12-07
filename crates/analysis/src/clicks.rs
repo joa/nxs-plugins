@@ -127,7 +127,9 @@ fn frame_range(frames: &[f64], (a, b): (f64, f64)) -> std::ops::Range<usize> {
 }
 
 /// Fourth-order Butterworth high-pass (two biquads, Q 0.541 and 1.307).
-fn high_pass(x: &[f32], sample_rate: f64, corner: f64) -> Vec<f64> {
+/// Causal, so nothing reaches the output before it reaches the input (a brick-wall
+/// FFT filter would ring ahead of an impulse).
+pub fn high_pass(x: &[f32], sample_rate: f64, corner: f64) -> Vec<f64> {
     let mut y: Vec<f64> = x.iter().map(|&s| s as f64).collect();
     for q in [0.541_196_1, 1.306_563] {
         let w = 2.0 * PI * corner / sample_rate;

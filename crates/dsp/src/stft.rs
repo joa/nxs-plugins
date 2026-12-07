@@ -29,7 +29,10 @@ pub fn hann(n: usize) -> Vec<f64> {
 /// not power complementary).
 pub fn wola_gain(window: &[f64], hop: usize, tolerance: f64) -> Option<(f64, f64)> {
     let n = window.len();
-    assert!(hop > 0 && n.is_multiple_of(hop), "the hop must divide the frame");
+    assert!(
+        hop > 0 && n.is_multiple_of(hop),
+        "the hop must divide the frame"
+    );
     let sums: Vec<f64> = (0..hop)
         .map(|i| (i..n).step_by(hop).map(|j| window[j].powi(2)).sum())
         .collect();
