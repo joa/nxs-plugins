@@ -1,5 +1,6 @@
 //! Floof's proof (design §14): each claim, its threshold, its number.
 
+#[macro_use]
 mod common;
 use common::*;
 use nxs::Plugin;
@@ -9,6 +10,7 @@ use nxs_floof::{Floof, params};
 /// 2560 samples: residual ≤ −100 dB re input RMS and peak ≤ −90 dBFS, whole corpus.
 #[test]
 fn n_null() {
+    let mut report = Report::new("n_null");
     let p = null_params();
     let mut worst: (f64, f64) = (f64::MIN, f64::MIN);
     let mut cases: Vec<(&str, Vec<f32>, Vec<f32>)> = mono_corpus()
@@ -22,21 +24,28 @@ fn n_null() {
             let res = residual(x, y, LATENCY, 0);
             let peak = res.iter().fold(0.0f64, |m, &v| m.max(v.abs() as f64));
             if rms(x) == 0.0 {
-                println!("N {name:20} silent in, peak out {:8.1} dBFS", db(peak));
+                say!(
+                    report,
+                    "N {name:20} silent in, peak out {:8.1} dBFS",
+                    db(peak)
+                );
                 worst.1 = worst.1.max(db(peak));
                 continue;
             }
             let rel = db(rms(&res)) - db(rms(x));
-            println!(
+            say!(
+                report,
                 "N {name:20} residual {rel:8.1} dB re input, peak {:8.1} dBFS",
                 db(peak)
             );
             worst = (worst.0.max(rel), worst.1.max(db(peak)));
         }
     }
-    println!(
+    say!(
+        report,
         "N worst: {:.1} dB re input, peak {:.1} dBFS",
-        worst.0, worst.1
+        worst.0,
+        worst.1
     );
     assert!(worst.0 <= -100.0 && worst.1 <= -90.0, "{worst:?}");
 }

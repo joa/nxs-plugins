@@ -6,6 +6,50 @@ use nxs::{Audio, Host, Plugin, Transport};
 use nxs_dsp::Noise;
 use nxs_floof::{Floof, params};
 use std::f64::consts::PI;
+use std::path::PathBuf;
+
+/// Measured values, printed and kept in target/budgets/floof-<name>.txt, so
+/// `make check` shows them although cargo hides the output of passing tests. Written
+/// when dropped, so a failing test's numbers are kept too.
+pub struct Report {
+    name: &'static str,
+    lines: Vec<String>,
+}
+
+impl Report {
+    pub fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            lines: Vec::new(),
+        }
+    }
+    pub fn line(&mut self, text: String) {
+        println!("{text}");
+        self.lines.push(text);
+    }
+}
+
+impl Drop for Report {
+    fn drop(&mut self) {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/budgets");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(
+            dir.join(format!("floof-{}.txt", self.name)),
+            self.lines.join(
+                "
+",
+            ) + "
+",
+        );
+    }
+}
+
+/// `say!(report, "...", args)`: a line of the report.
+macro_rules! say {
+    ($r:expr, $($t:tt)*) => {
+        $r.line(format!($($t)*))
+    };
+}
 
 pub const RATE: f32 = 48_000.0;
 pub const LATENCY: usize = 2560;
@@ -129,6 +173,12 @@ pub fn chirp(f0: f64, f1: f64, seconds: f64, amp: f32) -> Vec<f32> {
 pub fn noise(seconds: f64, amp: f32, seed: u32) -> Vec<f32> {
     let mut g = Noise::new(seed);
     (0..samples(seconds)).map(|_| amp * g.white()).collect()
+}
+
+/// Gaussian white noise with RMS `rms`.
+pub fn gaussian(seconds: f64, rms: f32, seed: u32) -> Vec<f32> {
+    let mut g = Noise::new(seed);
+    (0..samples(seconds)).map(|_| rms * g.gaussian()).collect()
 }
 
 pub fn impulse(seconds: f64, at: f64) -> Vec<f32> {

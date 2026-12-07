@@ -224,6 +224,8 @@ pub struct State {
     flux_history: [f32; MEDIAN_FRAMES],
     flux_pos: usize,
     flag: Box<[u8]>,
+    /// This frame's kept transient bins (Transients: Keep), which pass untouched.
+    kept: Box<[u8]>,
     onset_hold: u8,
 
     // Freeze (§6).
@@ -257,6 +259,13 @@ pub struct State {
     source_bin: Box<[u16]>,
     quarter_turns: Box<[u8]>,
     original_share: Box<[f32]>,
+    /// Each copy's shift in bins and rotation in quarter turns, per (peak bin,
+    /// copy). Every rotation advances by its shift every hop, whether its peak is
+    /// sounding or not: so a copy whose shift changes keeps its phase, and the
+    /// rotations never depend on what played before (§8).
+    copy_shift: Box<[i16]>,
+    copy_turns: Box<[u8]>,
+    copy_spread: f32,
 
     // Params.
     targets: Settings,
@@ -361,6 +370,7 @@ impl<K: Kernels> Engine<K> {
             flux_history: [0.0; MEDIAN_FRAMES],
             flux_pos: 0,
             flag: vec![0; bins].into(),
+            kept: vec![0; bins].into(),
             onset_hold: 0,
             history: (0..HISTORY).map(|_| snapshot()).collect(),
             history_pos: 0,
@@ -387,6 +397,9 @@ impl<K: Kernels> Engine<K> {
             source_bin: vec![0; bins].into(),
             quarter_turns: vec![0; bins].into(),
             original_share: zeros(bins),
+            copy_shift: vec![0; bins * COPIES].into(),
+            copy_turns: vec![0; bins * COPIES].into(),
+            copy_spread: 0.0,
             targets: settings,
             smear: FrameSmoother::new(settings.smear, frame_rate),
             tilt: FrameSmoother::new(settings.tilt, frame_rate),
@@ -464,6 +477,7 @@ impl<K: Kernels> Engine<K> {
         s.flux_history = [0.0; MEDIAN_FRAMES];
         s.flux_pos = 0;
         s.flag.fill(0);
+        s.kept.fill(0);
         s.onset_hold = 0;
         for h in s.history.iter_mut() {
             for b in h.mag.iter_mut().chain(h.to_reference.iter_mut()) {
@@ -490,6 +504,9 @@ impl<K: Kernels> Engine<K> {
         s.source_bin.fill(0);
         s.quarter_turns.fill(0);
         s.original_share.fill(0.0);
+        s.copy_shift.fill(0);
+        s.copy_turns.fill(0);
+        s.copy_spread = 0.0;
         let frame_rate = rate / s.hop as f32;
         s.smear = FrameSmoother::new(targets.smear, frame_rate);
         s.tilt = FrameSmoother::new(targets.tilt, frame_rate);
@@ -719,20 +736,33 @@ impl<K: Kernels> Engine<K> {
         s.freeze_amount += (x_target - s.freeze_amount).clamp(-step, step);
         let x = s.freeze_amount;
 
-        // Source, Blur, Smear.
+        // Source, Blur, Smear. With Transients on Keep, the bins an onset raised pass
+        // unblurred, and an onset frame (every frame whose window holds the onset)
+        // writes nothing into Blur or the hold: its other bins keep the blur they
+        // had and the hold only decays. Writing a hit's energy into the bins it did
+        // not flag (where a held partial is louder) reshaped whole frames around it
+        // (§14 T: −21 dB of pre-echo from Smear alone). Each bin still decides live
+        // or synthesised on its own, so held partials keep their phase, which is
+        // what Röbel's per-bin argument protects.
         let keep = settings.keep_transients;
+        let onset_frame = keep && s.onset_hold > 0;
         let floor_power = FLUSH * FLUSH * fs2;
         let floor_mag = FLUSH * s.full_scale;
         let (mut level_in, mut level_out) = (0.0f64, 0.0f64);
         for c in 0..2 {
             let (mut sum_in, mut sum_out) = (0.0f32, 0.0f32);
             for k in 0..bins {
-                let flagged = keep && s.flag[k] > 0;
+                let flagged = onset_frame;
+                // The bins the onset raised pass whole, through Shatter too.
+                let kept = keep && s.flag[k] > 0;
+                s.kept[k] = kept as u8;
                 let live = (1.0 - x) * s.power[c][k];
                 let frozen = s.freeze_mag[c][k];
                 let q = live + x * frozen * frozen;
-                let source = if flagged {
+                let source = if kept {
                     q
+                } else if onset_frame && beta < 1.0 {
+                    s.blur[c][k]
                 } else {
                     let b = if beta >= 1.0 {
                         q
@@ -787,10 +817,13 @@ impl<K: Kernels> Engine<K> {
             let trim = 10f32.powf(s.trim_db / 20.0);
             for c in 0..2 {
                 for k in 0..bins {
-                    let flagged = keep && s.flag[k] > 0;
                     let t = s.target[c][k] * trim;
                     // A kept transient passes at its own level.
-                    s.target[c][k] = if flagged { t.max(s.source[c][k]) } else { t };
+                    s.target[c][k] = if s.kept[k] != 0 {
+                        t.max(s.source[c][k])
+                    } else {
+                        t
+                    };
                 }
             }
         }
@@ -907,21 +940,48 @@ impl<K: Kernels> Engine<K> {
             s.original_share[k] = 1.0;
         }
         if a > 0.0 {
+            // What is not moved stays whole: DC, Nyquist and kept transients (§9:
+            // they pass untouched).
+            for k in 0..bins {
+                if k == 0 || k == bins - 1 || s.kept[k] != 0 {
+                    for c in 0..2 {
+                        s.shatter_power[c][k] = s.target[c][k] * s.target[c][k];
+                    }
+                    s.best[k] = s.shatter_power[0][k] + s.shatter_power[1][k];
+                }
+            }
             let spread = a * SPREAD_SEMITONES;
-            let frame_turn = (s.frames % 4) as i64;
+            let copy = a / COPIES as f32;
+            if spread != s.copy_spread {
+                s.copy_spread = spread;
+                for p in 0..bins {
+                    for j in 0..COPIES {
+                        let d = spread * unit_hash(SHATTER_SEED, p as u32, j as u32);
+                        s.copy_shift[p * COPIES + j] =
+                            (p as f32 * ((d / 12.0).exp2() - 1.0)).round() as i16;
+                    }
+                }
+            }
+            for (t, &shift) in s.copy_turns.iter_mut().zip(s.copy_shift.iter()) {
+                *t = ((*t as i32 + shift as i32).rem_euclid(4)) as u8;
+            }
             for i in 0..s.peak_count {
                 let p = s.peaks[i] as usize;
                 let (start, end) = (s.region_start[i] as usize, s.region_end[i] as usize);
                 let mut shifts = [0i32; COPIES];
+                let mut turns = [0u8; COPIES];
                 let mut share = 1.0 - a;
                 for (j, shift) in shifts.iter_mut().enumerate() {
-                    let d = spread * unit_hash(SHATTER_SEED, p as u32, j as u32);
-                    *shift = (p as f32 * ((d / 12.0).exp2() - 1.0)).round() as i32;
+                    *shift = s.copy_shift[p * COPIES + j] as i32;
                     if *shift == 0 {
-                        share += a / COPIES as f32;
+                        share += copy;
                     }
+                    turns[j] = s.copy_turns[p * COPIES + j];
                 }
                 for k in start..end {
+                    if s.kept[k] != 0 {
+                        continue;
+                    }
                     s.original_share[k] = share;
                     let w0 = s.target[0][k] * s.target[0][k];
                     let w1 = s.target[1][k] * s.target[1][k];
@@ -934,15 +994,13 @@ impl<K: Kernels> Engine<K> {
                         s.quarter_turns[k] = 0;
                     }
                 }
-                for &shift in &shifts {
+                for (j, &shift) in shifts.iter().enumerate() {
                     if shift == 0 {
                         continue;
                     }
-                    let turns = ((shift as i64 * frame_turn).rem_euclid(4)) as u8;
-                    let copy = a / COPIES as f32;
                     for k in start..end {
                         let d = k as i64 + shift as i64;
-                        if d < 1 || d >= bins as i64 - 1 {
+                        if s.kept[k] != 0 || d < 1 || d >= bins as i64 - 1 {
                             continue;
                         }
                         let d = d as usize;
@@ -953,7 +1011,7 @@ impl<K: Kernels> Engine<K> {
                         if w0 + w1 > s.best[d] {
                             s.best[d] = w0 + w1;
                             s.source_bin[d] = k as u16;
-                            s.quarter_turns[d] = turns;
+                            s.quarter_turns[d] = turns[j];
                         }
                     }
                 }
@@ -1093,13 +1151,13 @@ fn capture<K: Kernels>(s: &mut State) -> bool {
         // ω: the circular mean of the chosen frames' deviations.
         let d = circular_mean::<K>(chosen.iter().map(|&i| s.history[i].deviation[k]));
         s.freeze_params.omega[k] = k as f32 * bin_turn + d / s.hop as f32;
-        // The phase offsets, as circular means over the same frames: one frame's
-        // can be off where another partial's skirt moves through it.
-        s.freeze_params.to_peak[k] =
-            circular_mean::<K>(chosen.iter().map(|&i| s.history[i].to_peak[k]));
+        // The phase offsets from the newest chosen frame (§6). They are relative to
+        // each frame's louder channel, which can differ from frame to frame, so
+        // they are not averaged.
+        let newest = &s.history[chosen[0]];
+        s.freeze_params.to_peak[k] = newest.to_peak[k];
         for c in 0..2 {
-            s.freeze_params.to_reference[c][k] =
-                circular_mean::<K>(chosen.iter().map(|&i| s.history[i].to_reference[c][k]));
+            s.freeze_params.to_reference[c][k] = newest.to_reference[c][k];
         }
     }
     // Noise, frozen, must not repeat. Its bins measure frequencies close to their
