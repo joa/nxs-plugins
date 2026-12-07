@@ -95,11 +95,14 @@
     NXS.frame(draw)
   })
 
-  /** The delay in samples as the user set it, if the rate is known. */
+  /**
+   * The delay in samples as it plays, once the DSP has said. A time is rounded to
+   * the sample by the DSP only, so the UI never disagrees with what is heard.
+   */
   function samplesNow() {
     if (match() > 0) return matches[match() - 1]
     if (unit() === "samples") return samplesParam.plain
-    return rate === null ? null : Math.round((timeParam.plain * rate) / 1000)
+    return delay
   }
 
   // The field: what the user meant, in their unit; a Match shows its latency.

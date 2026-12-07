@@ -1537,8 +1537,9 @@
    * commit or nudge is one edit (one undo step per param it sets).
    *
    * Enter or leaving the field commits; Escape puts the value back. Text the plugin
-   * refuses stays in the field, marked, with the reason as its title, until it is
-   * fixed or Escape is pressed. `refresh()` redraws the value (on the next frame);
+   * refuses on Enter stays in the field, marked, with the reason as its title, to be
+   * fixed; leaving the field instead puts the value back, still marked until the
+   * next draw. `refresh()` redraws the value (on the next frame);
    * the field isn't redrawn while it is being typed in.
    */
   function field(element, { text, commit, step, label = "Value" }) {

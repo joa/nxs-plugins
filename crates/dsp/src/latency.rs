@@ -1,7 +1,7 @@
 //! The latency of every plugin in this repo that has one, in one place.
 //!
-//! NXS gives a plugin no way to report its latency, and Audiotool doesn't compensate
-//! it (docs/marjaryasana.md). Marjaryasana delays the other tracks by hand, and its
+//! NXS gives a plugin no way to report its latency, so Audiotool can't compensate
+//! it (docs/marjaryasana.md; not yet measured in Studio). Marjaryasana delays the other tracks by hand, and its
 //! Match settings must equal what each plugin really does at the current sample rate.
 //! So the numbers live here, and both sides read them: Floof sizes its FFT with
 //! [`floof::fft_size`], Final Cat Pro's warmth stage pads to [`final_cat_pro::WARMTH`],

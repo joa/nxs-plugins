@@ -106,7 +106,8 @@ any rate. The module ends `init` at 82 pages (5.1 MiB), far under the 64 MiB cap
 rates above 192 kHz a 2000 ms Time is clamped to the line.
 
 Time is rounded to the nearest sample in the DSP; the UI shows the rounded result
-from the DSP's own report (buffer `delay`), so it never rounds anything itself.
+from the DSP's own report (buffer `delay`), and converts with the DSP's sample
+count, so it never rounds a time to samples itself.
 
 ### 2.4 Whole samples only (D)
 
@@ -184,7 +185,7 @@ two or three undo steps (the contract has no grouped edit across params).
 | After a fade, exact again; a change during a fade waits; the latest wins | `src/line.rs` tests, `proof.rs` | bit-exact after the fade | **pass** |
 | Bypass: undelayed, 20 ms fade, exact at rest | `test.mjs` | equal after 960 samples; between the two signals during the fade | **pass** |
 | Typed values survive UI → normalized → host (f32) → plain → snapped | `test.mjs`: every sample count 0–384000, times on a 7 µs grid over 0–2000 ms | every value back as typed | **pass** |
-| The readout never jumps | `scripts/ui-layout-check.js` (min, mid, max), and a sweep of 96 states: 44.1, 48 and 192 kHz × Match × Unit × {0, max, 1234.567 ms / 98765 smp, 0.021 ms / 1 smp}, with the DSP's buffer simulated | nothing moves or resizes; no text overflows | **pass** (after fixing: Match cards widened at 192 kHz; readout lines were 0 high before the first buffer) |
+| The readout never jumps | `scripts/ui-layout-check.js` (min, mid, max; it now skips empty readouts, which it measured as a zero box at the page's corner), and `tools/marjaryasana/layout-sweep.js`, 96 states: 44.1, 48 and 192 kHz × Match × Unit × {0, max, 1234.567 ms / 98765 smp, 0.021 ms / 1 smp}, with the DSP's buffer simulated | nothing moves or resizes; no text overflows | **pass** (after fixing: Match cards widened at 192 kHz; readout lines were 0 high before the first buffer) |
 | Reset ≡ fresh | `proof.rs` `reset_plays_like_a_fresh_instance`, `scripts/determinism.test.mjs` | equal | **pass** |
 | CPU | `test.mjs`, bare wasm at 48 kHz, 1 s delay | ≤ 0.5 % of real time at block 4096, ≤ 3 % at block 1; init ≤ 50 ms | **pass**: 0.03 %, 0.37 %, 0.6 ms |
 
@@ -203,7 +204,7 @@ two or three undo steps (the contract has no grouped edit across params).
   drums will still show the crossovers' phase, as it does inside Cat-a-pult's own
   Mix.
 - **Final Cat Pro with Warmth up** is a quarter sample early relative to its Match
-  (§2.4); measured effect on a 50/50 blend at most −0.47 dB at 20 kHz.
+  (§2.4); computed effect on a 50/50 blend at most −0.47 dB at 20 kHz.
 - **No Learn** (§2.5).
 
 ## 5. Running it again
@@ -220,8 +221,10 @@ switches and Match changes.
 
 ### 5.3 Layout
 
-Paste `scripts/ui-layout-check.js` into the console of the extracted UI (the
-generic check). The 96-state sweep fed the `delay` buffer as the DSP does.
+Paste `scripts/ui-layout-check.js` into the console of the UI (the generic check:
+params at their extremes), then `tools/marjaryasana/layout-sweep.js` and await
+`window.__states` (the 96 states, with the `delay` buffer fed as the DSP does). Both
+must report no problems.
 
 ### 5.4 In Audiotool (open)
 
@@ -245,5 +248,9 @@ checked on synthetic exports with known shifts (2560, 0 and 1 sample, 24-bit and
   right. Expected: offset 0, and left − right far below the signal, exact if
   Studio's pan and export are linear. If the mixer can flip a channel's polarity,
   centre both tracks, flip one and listen: silence.
+
+- **Test C (are typed values kept?)** Type `2400 smp` in one Marjaryasana and
+  `54 ms` in another, save, reload the project: both must read the same. Studio's
+  stored precision isn't known; the f32 round trip passes in the harness (§3).
 
 Keep the master free of effects, and the levels below 0 dBFS.

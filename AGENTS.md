@@ -195,6 +195,7 @@ in the header (`<button data-nxs-toggle="<id>"></button>`):
   trace to fill the glass), `data-nxs-tabs` (panes on tabs, stacked in one cell so
   nothing jumps; `data-nxs-live` lights a tab while its block is in use) and
   `data-nxs-sequence` (a tracker macro kept in custom state, `NXS.sequence(key)`);
+  `NXS.field(element, { text, commit, step })` (a typed value, Marjaryasana's delay);
   custom state through `NXS.state`.
 - Factory presets: the `.fmx` format has none. List them under `"presets"` in
   `plugin.json` (`{ name, about, values: { "<param name>": plain } }`); the packer hands

@@ -1,7 +1,7 @@
 //! Marjaryasana: a delay that does nothing else, for lining tracks up by hand.
 //!
-//! Audiotool doesn't compensate plugin latency (docs/marjaryasana.md), so a track
-//! through Floof plays 53 ms after its dry copy. Marjaryasana delays the dry copy by
+//! NXS can't report a plugin's latency, so Audiotool can't compensate it
+//! (docs/marjaryasana.md), and a track through Floof plays 53 ms after its dry copy. Marjaryasana delays the dry copy by
 //! the same amount, to the sample:
 //!
 //! ```text

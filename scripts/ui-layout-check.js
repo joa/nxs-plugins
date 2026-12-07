@@ -64,7 +64,9 @@
       }
       const page800 = { left: 0, top: 0, right: 800, bottom: 600 }
       for (const el of document.querySelectorAll(".nxs-choice button, [data-layout-text]")) {
-        if (!el.getClientRects().length) continue
+        // Empty (a readout before its first buffer): no text to overflow, and an
+        // empty range measures as a zero box at the page's corner.
+        if (!el.getClientRects().length || !el.textContent.trim()) continue
         const box = el.getBoundingClientRect()
         const t = textBox(el)
         const what = `${el.closest("[data-nxs-choice]") ? "choice " : ""}"${el.textContent}"`
