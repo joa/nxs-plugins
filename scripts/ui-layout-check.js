@@ -25,7 +25,7 @@
   const envelopes = (window.NXS_PLUGIN?.envelopes ?? []).map((e) => e.base)
   const lfos = (window.NXS_PLUGIN?.lfos ?? []).map((l) => l.base)
   // Where each control and panel was in the first state, to compare the others with.
-  const STEADY = ".nxs-header, .nxs-panel, .nxs-display, .nxs-knob, .nxs-toggle, .nxs-choice, .nxs-tabs"
+  const STEADY = ".nxs-header, .nxs-panel, .nxs-display, .nxs-knob, .nxs-toggle, .nxs-choice, .nxs-tabs, .nxs-field"
   const placed = new Map()
   const problems = []
   for (const [label, n] of [["min", 0], ["mid", 0.37], ["max", 1]]) {

@@ -34,6 +34,10 @@
  *   - buffer "modulation": [id, plain, id, plain, ...] the value a modulated param has
  *     right now (an id below 0 is an empty slot); its knob shows it on the ring
  *
+ * A value typed as text (Marjaryasana's delay: "54 ms", "2400 smp") is a field, made
+ * from script because the plugin parses the text:
+ *   NXS.field(element, { text: () => "54 ms", commit: (typed) => ok, step: (dir, big) => {} })
+ *
  * Plugin-specific behaviour hooks in through the same API the controls use:
  *
  *   NXS.param(1).onChange((p) => console.log(p.plain))
@@ -1523,6 +1527,97 @@
     document.body.prepend(holder)
   }
 
+  // ---------- Field (typed values) ----------
+
+  /**
+   * A text field for a value typed in words and numbers. The plugin owns the meaning:
+   * `text()` says what the field shows, `commit(typed)` applies what was typed and
+   * returns false (or a reason, a string) if it can't, and the optional
+   * `step(direction, big)` nudges the value for the arrow keys and the wheel. Every
+   * commit or nudge is one edit (one undo step per param it sets).
+   *
+   * Enter or leaving the field commits; Escape puts the value back. Text the plugin
+   * refuses stays in the field, marked, with the reason as its title, until it is
+   * fixed or Escape is pressed. `refresh()` redraws the value (on the next frame);
+   * the field isn't redrawn while it is being typed in.
+   */
+  function field(element, { text, commit, step, label = "Value" }) {
+    const input = Object.assign(document.createElement("input"), {
+      type: "text",
+      className: "nxs-field-input",
+      spellcheck: false,
+      autocomplete: "off",
+    })
+    input.setAttribute("aria-label", label)
+    element.classList.add("nxs-field")
+    element.replaceChildren(input)
+    let editing = false
+
+    function draw() {
+      if (editing) return
+      const value = text()
+      if (input.value !== value) input.value = value
+    }
+    const refresh = () => frame(draw)
+
+    function settle(reason) {
+      input.toggleAttribute("aria-invalid", reason !== null)
+      input.title = reason ?? ""
+    }
+
+    function apply() {
+      const result = commit(input.value)
+      if (result === false || typeof result === "string") {
+        settle(typeof result === "string" ? result : "Not a value")
+        return false
+      }
+      settle(null)
+      return true
+    }
+
+    input.addEventListener("focus", () => {
+      editing = true
+      input.select()
+    })
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        if (apply()) input.blur()
+      } else if (event.key === "Escape") {
+        settle(null)
+        editing = false
+        draw()
+        input.blur()
+      } else if (step && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        event.preventDefault()
+        step(event.key === "ArrowUp" ? 1 : -1, event.shiftKey)
+        settle(null)
+        editing = false
+        draw()
+        input.select()
+        editing = true
+      }
+    })
+    input.addEventListener("blur", () => {
+      // Leaving the field commits what was typed, unless the plugin refuses it; then
+      // the value goes back (the reason stays visible until the next draw).
+      if (input.value !== text() && !apply()) settle(null)
+      editing = false
+      draw()
+    })
+    if (step) {
+      element.addEventListener(
+        "wheel",
+        (event) => {
+          event.preventDefault()
+          step(event.deltaY < 0 ? 1 : -1, event.shiftKey)
+        },
+        { passive: false },
+      )
+    }
+    draw()
+    return { refresh, input }
+  }
+
   function mount(root = document) {
     document.body.classList.add(`nxs-theme-${plugin.theme}`)
     defs()
@@ -1609,5 +1704,6 @@
     toPlain,
     toNormalized,
     format,
+    field,
   }
 })()

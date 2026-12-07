@@ -1,9 +1,96 @@
 /*
- * Theme: marjaryasana. Starts from the kit defaults; override any custom property from
- * ui/nxs-ui.css here, and put decoration under `.nxs-theme-marjaryasana`.
+ * Theme: marjaryasana. Dawn on the mat: a deep indigo faceplate, the sun's peach and
+ * coral for what is set, and mint for the mat and the ruler. Calm, softly lit.
+ *
+ * Colours live only in custom properties; decoration sits under the theme's class.
  */
 
 :root {
-  --nxs-accent: #9fd3ff;
-  --nxs-accent-2: #ffb38a;
+  --nxs-bg: #0c1129;
+  --nxs-surface: #141a3a;
+  --nxs-surface-raised: #1d2550;
+  --nxs-line: rgb(200 210 255 / 0.09);
+
+  --nxs-ink: #fff4ea;
+  --nxs-ink-dim: #a7aed3;
+
+  --nxs-accent: #ffb08a; /* the sun */
+  --nxs-accent-2: #7ff0d4; /* the mat */
+  --nxs-track: #2a3163;
+
+  --nxs-cap-light: #3b4486;
+  --nxs-cap-dark: #10142e;
+  --nxs-highlight: rgb(255 236 220 / 0.11);
+  --nxs-shadow: rgb(3 5 18 / 0.6);
+  --nxs-glass: rgb(255 230 210 / 0.05);
+
+  --nxs-radius: 24px;
+  --nxs-radius-small: 14px;
+
+  --nxs-display-bg: #070a1c;
+  --nxs-display-tint: color-mix(in srgb, #ffb08a 8%, transparent);
+}
+
+.nxs-theme-marjaryasana {
+  background:
+    radial-gradient(55% 45% at 50% 108%, color-mix(in srgb, var(--nxs-accent) 16%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 0% 0%, color-mix(in srgb, var(--nxs-accent-2) 7%, transparent), transparent 65%),
+    var(--nxs-bg);
+}
+
+.nxs-theme-marjaryasana .section-name {
+  color: var(--nxs-accent);
+}
+
+/* The field glows faintly like the sun behind the cat. */
+.nxs-theme-marjaryasana #delay-field .nxs-field-input {
+  color: #ffe3c8;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--nxs-accent) 45%, transparent);
+}
+
+/* The display. */
+.nxs-theme-marjaryasana #other {
+  color: #ffe3c8;
+  text-shadow: 0 0 16px color-mix(in srgb, var(--nxs-accent) 55%, transparent);
+}
+.nxs-theme-marjaryasana #other-unit,
+.nxs-theme-marjaryasana #rate {
+  color: var(--nxs-accent);
+}
+.nxs-theme-marjaryasana #source {
+  color: var(--nxs-ink-dim);
+}
+.nxs-theme-marjaryasana .ruler,
+.nxs-theme-marjaryasana .ticks line {
+  stroke: color-mix(in srgb, var(--nxs-accent-2) 55%, transparent);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.nxs-theme-marjaryasana .arch {
+  fill: none;
+  stroke: url(#arch-ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.nxs-theme-marjaryasana .arch-glow {
+  fill: none;
+  stroke: var(--nxs-accent);
+  stroke-width: 12;
+  opacity: 0.45;
+}
+.nxs-theme-marjaryasana .in-dot {
+  fill: var(--nxs-accent-2);
+}
+.nxs-theme-marjaryasana .out-tick circle {
+  fill: var(--nxs-accent);
+}
+.nxs-theme-marjaryasana .glass text {
+  fill: var(--nxs-ink-dim);
+  font: 600 14px/1 var(--nxs-font);
+  letter-spacing: 0.08em;
+}
+
+/* A lit Match card: the sun's LED, the latency in ink. */
+.nxs-theme-marjaryasana .match-card[aria-pressed="true"] .latency {
+  color: var(--nxs-accent);
 }
