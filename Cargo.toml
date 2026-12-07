@@ -49,3 +49,5 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.nxs-whiskers]
 opt-level = 3
+[profile.dev.package.nxs-floof]
+opt-level = 3
