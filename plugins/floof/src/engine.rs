@@ -41,7 +41,7 @@ pub const TILT_EXPONENT: f32 = 0.75;
 pub const TRIM_RANGE_DB: f32 = 12.0;
 /// Shatter: copies per peak region and the largest spread, semitones (§8).
 pub const COPIES: usize = 3;
-pub const SPREAD_SEMITONES: f32 = 5.0;
+pub const SPREAD_SEMITONES: f32 = 2.0;
 const SHATTER_SEED: u32 = 0x5EED_F100;
 /// Frozen bins whose neighbours' frequencies differ by this many bins on average
 /// start to be dithered, and are fully dithered (±½ bin) from the second (§6).
@@ -85,7 +85,7 @@ pub struct Settings {
     /// Transients: true is Keep, false is Smear.
     pub keep_transients: bool,
     /// Shatter's largest distance at 100 %, semitones. Not a param: the plugin uses
-    /// [`SPREAD_SEMITONES`]; the listening check (§15, pair 3) compares 2 and 5.
+    /// [`SPREAD_SEMITONES`], 2, chosen over 5 by the listening check (§15, pair 3).
     pub spread_semitones: f32,
 }
 

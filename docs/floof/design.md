@@ -253,8 +253,8 @@ something compensates.
 - **Shuffle and spread.** Each region (after Smear) is split into the original and
   **K = 3 copies**:
   - Each copy's destination is a seeded offset dⱼ ∈ [−D, +D] semitones, with
-    D = Shatter · D_max and D_max = 5 semitones (a design constant chosen by a
-    listening pair, §15). The offset becomes an integer bin shift
+    D = Shatter · D_max and D_max = 2 semitones (a design constant, chosen over 5
+    by a listening pair, §15). The offset becomes an integer bin shift
     Δb = round(f_p·(2^(d/12) − 1)/bin).
   - The original keeps (1 − a) of the power and each copy gets a/K, where a = Shatter.
     At 100 % the original is gone.
@@ -278,7 +278,7 @@ something compensates.
   wrap. Copies that land on each other sum like any other per-bin change, and the
   synthesis window tapers the result (§3). §14 T measures pre-echo with Shatter at full.
 
-## 9. Transients (provisional)
+## 9. Transients
 
 **Detection** is the rectified spectral difference (Bello), which does better than phase
 deviation on percussion and mixtures, the material where the choice matters:
@@ -301,8 +301,9 @@ A third option, **Reset** (an onset clears the held tails), was dropped before
 measuring. On a drum and melody bus, every kick would cut the chord, which is the
 opposite of the plugin's idea. If the corpus disagrees, it comes back for your decision.
 
-The default stays **provisional** until two things are in: the pre-echo measurements on
+The default was provisional until two things were in: the pre-echo measurements on
 the corpus (§14 T), and one listening pair on the drum loop and the plucked melody (§15).
+Both are in, and the default is **Keep**.
 
 ## 10. Stereo, latency and the real-time plan
 
@@ -540,6 +541,12 @@ Each check runs only where the measurements can't decide. The clips are about 4 
 
 Three pairs in total. A skipped pair is recorded as your decision, not as a null result.
 
+**Results (2026-12-07),** blind, in a seeded A/B order:
+
+1. The measured scheme, preferred over random phase. Freeze stays as designed.
+2. Keep, preferred over Smear. Keep is the default.
+3. 2 semitones, preferred over 5. D_max is 2 (§8, §17).
+
 ## 16. Decisions (approved 2026-12-07)
 
 1. **FFT size:** 2048 at 44.1/48 kHz (§2), scaled with the rate.
@@ -580,7 +587,11 @@ threshold was changed.
    counter. The kit already drops a buffer equal to the last one.
 8. **Endless Breath does not turn Freeze on.** A preset that froze whatever happened
    to be playing would be a trap, so its description says to press Freeze.
-9. **Added readings**, next to the design's (whose thresholds are unchanged):
+9. **Shatter's distance is 2 semitones** (§8), chosen by ear over 5 (§15, pair 3).
+   Every reading with Shatter in its settings was measured again: S1 gets worse (see
+   the misses), R1 rises (+3.27 dB Gaussian, +8.12 uniform), W4 Shatter improves
+   (+1.87 → +1.61 dB), and the presets' span shrinks (1.39 → 0.74 LU).
+10. **Added readings**, next to the design's (whose thresholds are unchanged):
    - T above 8 kHz.
    - B's clicks, which were missing.
    - A subnormal census of the whole state for R3.
@@ -592,14 +603,14 @@ threshold was changed.
 | # | Threshold | Measured | Why |
 |---|---|---|---|
 | F3 | ≤ −60 dBc | 110 Hz: **−56.9 dBc** (440 and 1760 Hz: −138, −148) | A single 16.3 Hz line, four bins below the tone: the negative-frequency image near DC, locked to the peak, comes out a hop's phase away |
-| R1 | peak ≤ +6 dB | Gaussian noise +2.80 dB; **uniform noise +7.80 dB** | Uniform noise's low crest factor: the synthesised phases give the output a Gaussian crest |
-| T | Keep ≤ −30 dB | Full band **−11.4 dB**; above 8 kHz −37.1 dB | Once phases are synthesised, the hit changes the held pad's phase for good, so `with − without` differs everywhere (−35 dB 0.5 s after the hit too). Above the pad's top, only the hit's own early energy counts |
+| R1 | peak ≤ +6 dB | Gaussian noise +3.27 dB; **uniform noise +8.12 dB** (+7.80 at 5 semitones) | Uniform noise's low crest factor: the synthesised phases give the output a Gaussian crest |
+| T | Keep ≤ −30 dB | Full band **−11.1 dB**; above 8 kHz −38.0 dB | Once phases are synthesised, the hit changes the held pad's phase for good, so `with − without` differs everywhere (−35 dB 0.5 s after the hit too). Above the pad's top, only the hit's own early energy counts |
 | P1b | ≤ −80 dB | Blur max **−37.2 dB** (magnitudes −140.9) | Blurred bins are synthesised, so their phase is held: §14 had Blur among the settings without held phase. P1c on Blur max: 0.00000 cents |
 | R3 | ≤ 1.1× | 10 s **1.45×**, 30 s **1.46×**; 90 s 1.02× | At 10 and 30 s a 30 s tail still sounds (−20, −60 dB), and synthesising it is real work. The state holds no subnormal value at any frame of the tail |
-| S1 | strictly rises | Pad: 75 → 100 % falls (1.26e-7 → 1.18e-7). **Piano: peaks at 25 %** | At 100 % the original keeps nothing. Where no copy lands, a bin is left empty, and the holes weigh more in the flatness than the copies' lines |
-| W4 | ≤ dry + 1.5 dB | Freeze **+4.33 dB** (500 Hz); Shatter 50 % **+1.87 dB** | A frozen wide sound keeps its capture frame's channel phase differences, so its fold-down holds those notches still (§10, "What it accepts"). A copy carries its source's offsets to another bin |
+| S1 | strictly rises | **Sine chord:** flat 0 → 25 %, dips 50 → 75 %. **Pad:** 75 → 100 % falls (1.22e-7 → 7.70e-8). **Piano:** peaks at 25 %, ends at **0.76 ×** its dry flatness (0.86 × at 5 semitones) | At 2 semitones, 25 % shifts the chord's partials by less than half a bin, so nothing moves. At 100 % the original keeps nothing. Where no copy lands, a bin is left empty, and short shifts leave more holes, which weigh more in the flatness than the copies' lines. Guards: 100 % ≥ 1.3 × 0 % (chord 1.39, pad 1.66); piano ≥ 0.7 × |
+| W4 | ≤ dry + 1.5 dB | Freeze **+4.33 dB** (500 Hz); Shatter 50 % **+1.61 dB** | A frozen wide sound keeps its capture frame's channel phase differences, so its fold-down holds those notches still (§10, "What it accepts"). A copy carries its source's offsets to another bin |
 | C | worst call at block 128 ≤ 2× the average | Per call kind (median): 1.70×. **The single slowest call: 1.9–4.5× from run to run** (137–325 µs, against 72 µs); 99th percentile 1.8× | A call runs two of a frame's eight jobs; the slowest single call is the clock's and the OS's worst moment. Reported, not guarded: a guard would fail at random |
 | L | ±1.5 LU | Pluck at 30 s **−1.60 LU** (piano −0.81, melody −0.93) | The level tracker only turns down (§7), so a tail quieter than the dry plucks is not brought up |
 
 **Still to confirm, by hand:** C in Audiotool Studio (the CPU meter, no dropouts, and
-an impulse to measure the 2560-sample latency), and the three listening pairs (§15).
+an impulse to measure the 2560-sample latency). The listening pairs are done (§15).

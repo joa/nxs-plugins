@@ -5,7 +5,8 @@ Every §14 measurement in `design.md`, with its number. The tests print to
 `design.md` §17 explains each one. No threshold was changed.
 
 Measured on the development machine, 2026-12-07, at 48 kHz (N = 2048, R = 512,
-latency 2560).
+latency 2560), with Shatter's copies up to 2 semitones (chosen by ear, see
+"Listening" below).
 
 ## Arithmetic and the STFT
 
@@ -22,7 +23,7 @@ latency 2560).
 | # | Threshold | Measured |
 |---|---|---|
 | N | ≤ −100 dB, peak ≤ −90 dBFS | worst −138.4 dB, peak −135.0 dBFS, over the 14 corpus signals |
-| B | bit-exact; clicks ≤ 3 dB | bit-exact (native and packed); clicks 0.74 dB (pad), 0.08 dB (noise) |
+| B | bit-exact; clicks ≤ 3 dB | bit-exact (native and packed); clicks 2.55 dB (pad), 0.08 dB (noise) |
 | D | bit-exact | `reset()` and random block sizes, native and packed (1, 100, 128, 4096, random) |
 | S3 | bit-exact | same seed, same output, any block size |
 
@@ -30,9 +31,9 @@ latency 2560).
 
 | # | Threshold | Measured |
 |---|---|---|
-| R1 | peak ≤ +6 dB | +2.80 dB (Gaussian noise); **+7.80 dB with uniform noise** |
-| R2 | < −120 dBFS by 62 s; 0 by 122 s | 57.8 s; exactly zero at 85.7 s |
-| R3 | ≤ 1.1× fresh silence | **10 s 1.45×, 30 s 1.46×** (the tail still sounds); 90 s 1.02×. Subnormal values in the state: 0 at every frame, for four settings |
+| R1 | peak ≤ +6 dB | +3.27 dB (Gaussian noise); **+8.12 dB with uniform noise** |
+| R2 | < −120 dBFS by 62 s; 0 by 122 s | 57.0 s; exactly zero at 85.7 s |
+| R3 | ≤ 1.1× fresh silence | **10 s 1.46×, 30 s 1.46×** (the tail still sounds); 90 s 1.02×. Subnormal values in the state: 0 at every frame, for four settings |
 
 ## Freeze
 
@@ -50,12 +51,12 @@ latency 2560).
 
 | # | Threshold | Measured |
 |---|---|---|
-| T | Keep ≤ −30, Smear ≤ −10 dB | above 8 kHz: Keep −37.1, Smear −20.2. Full band: **Keep −11.4**, Smear −16.7 |
-| S1 | strictly rises | sine chord rises (4.06e-10 → 5.35e-10); **pad falls at 75 → 100 %**; **piano peaks at 25 %** (1.72e-4, 1.94e-4, 1.76e-4, 1.63e-4, 1.47e-4) |
-| S2 | ≤ 0.5 × noise | piano at 100 %: 0.0003 × noise |
+| T | Keep ≤ −30, Smear ≤ −10 dB | above 8 kHz: Keep −38.0, Smear −19.9. Full band: **Keep −11.1**, Smear −15.7 |
+| S1 | strictly rises | **sine chord** flat at 25 %, dips at 75 % (4.06e-10, 4.06e-10, 4.62e-10, 4.25e-10, 5.63e-10); **pad falls at 75 → 100 %** (1.22e-7 → 7.70e-8); **piano peaks at 25 %** and ends at 0.76 × dry (1.72e-4, 1.78e-4, 1.75e-4, 1.57e-4, 1.31e-4) |
+| S2 | ≤ 0.5 × noise | piano at 100 %: 0.0002 × noise |
 | L | ±1.5 LU | melody −0.93, piano −0.81, **pluck −1.60** (at 30 s) |
-| Pr | span ≤ 2 LU | piano 0.84, pluck 0.54, pad 1.39 |
-| Z | clicks ≤ 3 dB; hop line ≤ −50 dBc | sweeps: Smear 2.50, Tilt 2.18, Blur 1.99, Shatter 0.29, Mix 1.98; legato 1.09; hop line −126.2 dBc |
+| Pr | span ≤ 2 LU | piano 0.68, pluck 0.40, pad 0.74 |
+| Z | clicks ≤ 3 dB; hop line ≤ −50 dBc | sweeps: Smear 1.32, Tilt 1.28, Blur 1.13, Shatter 0.43, Mix 1.00; legato 1.09; hop line −126.2 dBc |
 
 ## Stereo
 
@@ -64,14 +65,14 @@ latency 2560).
 | W1 | ≤ −60 dB | −590.9 dB or less (Freeze, Smear 30 s, Shatter 50 %) |
 | W2 | ≤ −60 dB | −140.6 dB or less |
 | W3 | ±0.1 (noise), ±0.15 (stem) | noise: 0.057 worst (Freeze −0.053 vs dry +0.004); wide synth: 0.143 |
-| W4 | ≤ dry + 1.5 dB | **Freeze +4.33 dB** (500 Hz), **Shatter 50 % +1.87**; Smear 30 s +1.39, Smear 4 s +1.21 |
+| W4 | ≤ dry + 1.5 dB | **Freeze +4.33 dB** (500 Hz), **Shatter 50 % +1.61**; Smear 30 s +1.39, Smear 4 s +1.21 |
 
 ## CPU and memory (wasm in Node's V8, Freeze + Smear 30 s + Shatter 100 %)
 
 | # | Threshold | Measured |
 |---|---|---|
-| C | 4 % at block 4096 | 2.70 % |
-| C | 8 % at block 1 | 6.10 % |
+| C | 4 % at block 4096 | 2.65 % |
+| C | 8 % at block 1 | 6.04 % |
 | C | worst call at 128 ≤ 15 %, ≤ 2× average | per call kind: 4.6 %, 1.70× (81, 54, 123, 31 µs). **The single slowest call: 1.9–4.5× the average** from run to run (137–325 µs, at most 12 % of the block); 99th percentile 1.8× |
 | C | block 1, reported | largest job 111 µs (synthesis); worst 128 calls 435 µs (16.3 % of their duration) |
 | C | init ≤ 200 ms; memory ≤ 8 MiB | 0.3 ms; 1.00 MiB at 48 kHz (2.75 MiB at 192 kHz) |
@@ -100,9 +101,16 @@ latency 2560).
   one is the picker's guess from its features, not a verified fact. They never enter
   the repo, and `tests/stems.rs` skips without them.
 
+## Listening (§15)
+
+Three blind pairs, about 4 s each, loudness-matched, in a seeded A/B order:
+
+1. A held vocal, frozen: **the measured phases** preferred over random phase.
+2. Drums and a plucked melody, smeared: **Transients: Keep** preferred over Smear.
+3. Piano chords at Shatter 100 %: **copies up to 2 semitones** preferred over 5. The
+   plugin now uses 2, and every number above was measured with it.
+
 ## Not yet done
 
 - C in Audiotool Studio: the CPU meter, no dropouts, and an impulse to measure the
   2560-sample latency.
-- The three listening pairs (§15): the Freeze phase scheme, the Transients default,
-  and Shatter's distance (2 or 5 semitones).
