@@ -37,6 +37,7 @@ pub mod loudness;
 pub mod lpc;
 pub mod modes;
 pub mod offgrid;
+pub mod onsets;
 pub mod pluck;
 pub mod resample;
 pub mod spectral;
