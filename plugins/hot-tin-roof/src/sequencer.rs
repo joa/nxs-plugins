@@ -24,8 +24,11 @@
 //! ```
 //!
 //! Times are in song quarters, so a roll keeps its shape across a tempo change and
-//! its end stays on the step. A roll owns its span: a step of the same lane whose
-//! time falls inside a later roll's span [t₀, T) gives way, rolls included.
+//! its end stays on the step. A roll owns its span: a plain hit of the same lane whose
+//! time falls inside a later roll's span [t₀, T) gives way. Two rolls never collide:
+//! when a roll's span reaches back over an earlier rolling step, it plays only its hits
+//! after that step, so every roll still ends on its own step and back-to-back rolls
+//! (a held fill) run on as one.
 //!
 //! **Which block fires a hit.** A hit at song time t fires on sample
 //! `n = ceil((t − p₀)·spq)` of the block starting at p₀ (Boots & Cats' rule): the first
@@ -426,9 +429,9 @@ impl Sequencer {
         let repeats = s.repeats.clamp(MIN_REPEATS, MAX_REPEATS);
         let longest = (repeats - 1) as f64 * timing.gap;
         let fill = self.lanes[lane].fill;
-        // Targets whose hits can fall in [p0, end), and the later steps that might
-        // own them with a roll.
-        let first = ((p0 - timing.push) / timing.step).floor() as i64 - 2;
+        // Targets whose hits can fall in [p0, end), the earlier rolling steps that may
+        // clip their rolls, and the later steps that might own them with a roll.
+        let first = ((p0 - longest - timing.push) / timing.step).floor() as i64 - 2;
         let last_target = ((end + longest - timing.push) / timing.step).floor() as i64 + 2;
         let last = (last_target + (longest / timing.step).ceil() as i64 + 2)
             .min(first + WINDOW as i64 - 1);
@@ -450,7 +453,7 @@ impl Sequencer {
             self.window[i] = (k, d, t, start);
         }
 
-        // A later roll whose span holds a step's time takes it: the earliest span
+        // A later roll whose span holds a plain hit's time takes it: the earliest span
         // start among the rolls after each step, filled from the back in one pass.
         let mut earliest = f64::INFINITY;
         for i in (0..count).rev() {
@@ -463,17 +466,26 @@ impl Sequencer {
 
         let mut last_fired = self.lanes[lane].last;
         let continuous = last_fired.is_some();
+        let mut clip = f64::NEG_INFINITY;
         for i in 0..count {
             let (k, d, t, _) = self.window[i];
             if k > last_target {
                 break;
             }
-            if !d.plays || self.later_start[i] <= t {
+            if !d.plays || (!d.rolls && self.later_start[i] <= t) {
                 continue;
+            }
+            // A roll plays only after the last rolling step before it.
+            let after = clip;
+            if d.rolls {
+                clip = t;
             }
             let n = if d.rolls { repeats } else { 1 };
             for index in 0..n {
                 let time = roll_time(t, n, index, timing.gap, s.curve);
+                if time <= after {
+                    continue;
+                }
                 let x = (time - p0) * spq;
                 let mut offset = (x - EPSILON).ceil();
                 if offset >= frames as f64 {
@@ -732,9 +744,10 @@ mod tests {
     }
 
     #[test]
-    fn a_later_roll_takes_the_steps_inside_its_span() {
+    fn back_to_back_rolls_run_on_as_one() {
         // Every 1/32 step plays and rolls over 16 hits of 1/64: each roll spans 7.5
-        // steps, so each step gives way to the next one's roll, except the last.
+        // steps, so each reaches back over the one before. Each plays only its hits
+        // after that step: one steady 1/64 roll, a hit on every step.
         let s = LaneSettings {
             steps: 1,
             hits: 1,
@@ -747,9 +760,65 @@ mod tests {
         let spq = 24000.0;
         let g = Globals::default();
         let hits = run(spq, 0.0, std::iter::repeat_n(512, 400), &lanes(s), &g);
-        // Gaps never fall below the roll gap (1/64 = 1500 samples): no doubled hits.
+        // 1/64 is 1500 samples; 400 blocks of 512 hold 136 of them.
+        assert!(hits.len() >= 135, "{} hits", hits.len());
         for w in hits.windows(2) {
-            assert!(w[1].0 - w[0].0 >= 1499, "{:?}", (w[0].0, w[1].0));
+            assert_eq!(w[1].0 - w[0].0, 1500, "{:?}", (w[0].0, w[1].0));
+        }
+        // Every step (3000 samples) has its roll's last hit on it.
+        let ends: Vec<u64> = hits
+            .iter()
+            .filter(|h| h.1.index + 1 == h.1.of)
+            .map(|h| h.0)
+            .collect();
+        assert!(
+            ends.iter().all(|&n| n % 3000 == 0) && ends.len() >= 67,
+            "{ends:?}"
+        );
+    }
+
+    #[test]
+    fn a_roll_absorbs_the_plain_hits_in_its_span() {
+        // Every 1/16 step plays; step 0 of each 4 rolls 8× at 1/32 (span 7/32 q,
+        // nearly a beat): the three plain hits before each roll's step give way.
+        let s = LaneSettings {
+            steps: 4,
+            hits: 4,
+            rate: 1,
+            roll_chance: 1.0,
+            repeats: 8,
+            roll_sync: Some(0),
+            ..LaneSettings::default()
+        };
+        // Roll Chance 1 rolls every step; drawn steps can't say which. So use two
+        // runs: all rolling (one steady roll), and a check that plain hits inside a
+        // span are gone, with a lane whose rolls are rarer.
+        let spq = 24000.0;
+        let g = Globals::default();
+        let all = run(spq, 0.0, std::iter::repeat_n(256, 400), &lanes(s), &g);
+        for w in all.windows(2) {
+            assert_eq!(w[1].0 - w[0].0, 3000);
+        }
+        let some = LaneSettings {
+            roll_chance: 0.3,
+            ..s
+        };
+        let hits = run(spq, 0.0, std::iter::repeat_n(256, 2000), &lanes(some), &g);
+        let rolls: Vec<u64> = hits
+            .iter()
+            .filter(|h| h.1.of > 1 && h.1.index == 0)
+            .map(|h| h.0)
+            .collect();
+        assert!(rolls.len() > 5);
+        for start in rolls {
+            // A plain hit (of = 1) inside any roll's span [start, end) would show here.
+            let end = start + 7 * 3000;
+            assert!(
+                !hits
+                    .iter()
+                    .any(|h| h.1.of == 1 && h.0 >= start && h.0 < end),
+                "{start}"
+            );
         }
     }
 
