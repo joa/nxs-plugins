@@ -94,7 +94,7 @@ pub const FILL_KEYS: [u8; LANES] = [36, 38, 42, 46];
 pub const MUTE_KEYS: [u8; LANES] = [48, 50, 54, 58];
 
 /// The output never goes above −0.5 dBFS: a soft clip that is a wire below its knee.
-pub const CEILING: f32 = 0.944_060_9; // 10^(−0.5/20)
+pub const CEILING: f32 = 0.944_060_86; // 10^(−0.5/20), rounded down in f32
 pub const KNEE: f32 = 0.5;
 /// Headroom on the lanes' sum: the default pattern peaks under the knee, so the
 /// ceiling is a safety, not part of the sound (Level's +6 dB drives into it).
@@ -114,7 +114,8 @@ pub fn ceiling(x: f32) -> f32 {
         return x;
     }
     let room = CEILING - KNEE;
-    x.signum() * (KNEE + room * ((a - KNEE) / room).tanh())
+    // f32 rounding can land a hair above the ceiling: clamp the last step.
+    x.signum() * (KNEE + room * ((a - KNEE) / room).tanh()).min(CEILING)
 }
 
 /// Display buffer `lanes`: [playing, bar], then per lane [playhead, steps, light,

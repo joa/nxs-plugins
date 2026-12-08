@@ -270,20 +270,47 @@ impl Timing {
 /// The times of an `n`-hit roll ending at `end`, mean gap `gap`, last/first gap ratio
 /// `2^curve`: hit `i` of `n`.
 pub fn roll_time(end: f64, n: u32, i: u32, gap: f64, curve: f64) -> f64 {
-    if n < 2 || i + 1 >= n {
-        return end;
+    RollShape::new(n, gap, curve).time(end, i)
+}
+
+/// What a roll's hit times share, worked out once per lane and block: the gap ratio
+/// and the first gap (see the module doc).
+#[derive(Clone, Copy, Debug)]
+pub struct RollShape {
+    n: u32,
+    gap: f64,
+    /// Gap ratio per hit, r^(n−1), and the first gap g₁; `None` for equal gaps.
+    geometric: Option<(f64, f64, f64)>,
+}
+
+impl RollShape {
+    pub fn new(n: u32, gap: f64, curve: f64) -> Self {
+        let mut geometric = None;
+        if n > 2 {
+            let r = (curve.clamp(-1.0, 1.0) * core::f64::consts::LN_2 / (n - 2) as f64).exp();
+            if (r - 1.0).abs() >= 1e-12 {
+                let span = (n - 1) as f64 * gap;
+                let total = r.powi(n as i32 - 1);
+                geometric = Some((r, total, span * (r - 1.0) / (total - 1.0)));
+            }
+        }
+        Self { n, gap, geometric }
     }
-    let span = (n - 1) as f64 * gap;
-    if n == 2 {
-        return end - span;
+
+    /// Hit `i`'s time, for a roll ending at `end`.
+    pub fn time(&self, end: f64, i: u32) -> f64 {
+        let n = self.n;
+        if n < 2 || i + 1 >= n {
+            return end;
+        }
+        if n == 2 {
+            return end - (n - 1) as f64 * self.gap;
+        }
+        match self.geometric {
+            None => end - (n - 1 - i) as f64 * self.gap,
+            Some((r, total, first)) => end - first * (total - r.powi(i as i32)) / (r - 1.0),
+        }
     }
-    let r = (curve.clamp(-1.0, 1.0) * core::f64::consts::LN_2 / (n - 2) as f64).exp();
-    if (r - 1.0).abs() < 1e-12 {
-        return end - (n - 1 - i) as f64 * gap;
-    }
-    let total = r.powi(n as i32 - 1);
-    let first = span * (r - 1.0) / (total - 1.0);
-    end - first * (total - r.powi(i as i32)) / (r - 1.0)
 }
 
 impl Sequencer {
@@ -428,6 +455,7 @@ impl Sequencer {
         let timing = Timing::new(s, spq, sample_rate);
         let repeats = s.repeats.clamp(MIN_REPEATS, MAX_REPEATS);
         let longest = (repeats - 1) as f64 * timing.gap;
+        let shape = RollShape::new(repeats, timing.gap, s.curve);
         let fill = self.lanes[lane].fill;
         // Targets whose hits can fall in [p0, end), the earlier rolling steps that may
         // clip their rolls, and the later steps that might own them with a roll.
@@ -468,7 +496,7 @@ impl Sequencer {
         let continuous = last_fired.is_some();
         let mut clip = f64::NEG_INFINITY;
         for i in 0..count {
-            let (k, d, t, _) = self.window[i];
+            let (k, d, t, start) = self.window[i];
             if k > last_target {
                 break;
             }
@@ -480,9 +508,20 @@ impl Sequencer {
             if d.rolls {
                 clip = t;
             }
+            // Shortcuts that change nothing, only skip the arithmetic: a step whose
+            // hits all lie well before the block (more than the one sample a hit may
+            // be owed), and from the first step that starts after the block on, all
+            // of them: later steps start later still (a later roll reaching back
+            // before a plain step would have absorbed it above).
+            if (start - p0) * spq > frames as f64 + 1.0 {
+                break;
+            }
+            if (t - p0) * spq < -2.0 {
+                continue;
+            }
             let n = if d.rolls { repeats } else { 1 };
             for index in 0..n {
-                let time = roll_time(t, n, index, timing.gap, s.curve);
+                let time = if d.rolls { shape.time(t, index) } else { t };
                 if time <= after {
                     continue;
                 }
