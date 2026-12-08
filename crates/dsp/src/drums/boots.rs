@@ -16,9 +16,9 @@
 //! Morph crossfades the two linearly (they peak together, in phase). The numbers and their sources are in
 //! `docs/boots-and-cats-machine.md`.
 
-use nxs_dsp::{Noise, Svf, SvfCoefficients, sine};
+use crate::{Noise, Svf, SvfCoefficients, sine};
 
-use crate::parts::{Decay, Hiss, Voice};
+use super::parts::{Decay, Hiss, Voice};
 
 /// Output level of each end, so the two peak alike at velocity 127 (a kick at
 /// its target level in the mix; measured in test.mjs).
@@ -117,6 +117,12 @@ impl Default for Boots {
 }
 
 impl Boots {
+    /// Restarts the noise from `seed`, after [`Voice::start`]: the hit then sounds the
+    /// same whatever played before it.
+    pub fn reseed(&mut self, seed: u32) {
+        self.noise = Noise::new(seed);
+    }
+
     /// The machine sine's frequency right now, Hz (for the Pitch knob's modulation arc).
     pub fn frequency(&self) -> f32 {
         self.pitch + self.excess

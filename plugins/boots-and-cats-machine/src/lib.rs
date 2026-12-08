@@ -22,10 +22,10 @@
 //! `docs/boots-and-cats-machine.md`.
 
 pub mod and;
-pub mod boots;
-pub mod cats;
 pub mod clock;
-pub mod parts;
+/// The kick, the snare and their parts live in `nxs_dsp::drums` (Hot Tin Roof plays
+/// them too).
+pub use nxs_dsp::drums::{boots, cats, parts};
 
 use nxs::{Audio, EnvelopeParams, EnvelopeView, Host, Instrument, Plugin, SharedBuffer};
 use nxs_dsp::fdn::{Fdn, FdnSettings};

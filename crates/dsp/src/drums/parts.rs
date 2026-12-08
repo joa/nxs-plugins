@@ -4,7 +4,7 @@
 //! Every number with a source is cited in `docs/boots-and-cats-machine.md`; this file
 //! holds none of them.
 
-use nxs_dsp::{Adsr, Envelope};
+use crate::{Adsr, Envelope};
 
 /// Below this a decay is silent (−100 dB) and snaps to exactly zero, so a finished
 /// drum outputs true silence and never runs on denormals.
@@ -144,7 +144,7 @@ pub trait Voice: Copy {
 }
 
 /// Slots per drum: the hit that sounds, and up to two still fading out.
-const SLOTS: usize = 3;
+pub const SLOTS: usize = 3;
 /// How long a hit fades when the next one cuts it (a retrigger, a choke, a steal).
 pub const FADE_SECONDS: f32 = 0.004;
 
@@ -201,6 +201,19 @@ impl<V: Voice + Default> Drum<V> {
 impl<V: Voice> Drum<V> {
     /// Starts a hit at `gain` (velocity, 0..1).
     pub fn hit(&mut self, settings: &V::Settings, gain: f32, key: Option<u8>, sample_rate: f32) {
+        self.hit_with(settings, gain, key, sample_rate, |_| {});
+    }
+
+    /// [`Drum::hit`], then `adjust` on the started voice (a per-hit noise seed, a
+    /// pitch factor) before its first sample.
+    pub fn hit_with(
+        &mut self,
+        settings: &V::Settings,
+        gain: f32,
+        key: Option<u8>,
+        sample_rate: f32,
+        adjust: impl FnOnce(&mut V),
+    ) {
         self.cut_latest();
         // The free slot, else the quietest of the fading ones (a steal).
         let slot = (0..SLOTS)
@@ -212,6 +225,7 @@ impl<V: Voice> Drum<V> {
                     .unwrap_or(0)
             });
         self.voices[slot].start(settings, sample_rate);
+        adjust(&mut self.voices[slot]);
         self.shapes[slot].reset();
         self.shapes[slot].gate_on();
         self.fades[slot] = 1.0;
@@ -247,6 +261,11 @@ impl<V: Voice> Drum<V> {
     /// The latest hit's shape envelope, for the UI.
     pub fn shape(&self) -> &Envelope {
         &self.shapes[self.latest]
+    }
+
+    /// Every slot's shape envelope, for the UI (a slot that is silent shows idle).
+    pub fn shapes(&self) -> &[Envelope; SLOTS] {
+        &self.shapes
     }
 
     #[inline]

@@ -11,9 +11,9 @@
 //!
 //! Numbers and sources: `docs/boots-and-cats-machine.md`.
 
-use nxs_dsp::{Noise, Svf, SvfCoefficients, sine};
+use crate::{Noise, Svf, SvfCoefficients, sine};
 
-use crate::parts::{Decay, HighPass, Hiss, Voice};
+use super::parts::{Decay, HighPass, Hiss, Voice};
 
 /// Output level of each end, so the two peak alike at velocity 127 (a snare at
 /// its target level in the mix; measured in test.mjs).
@@ -113,13 +113,27 @@ fn tone_shift(tone: f32) -> f32 {
     2.0_f32.powf(tone.clamp(0.0, 1.0) - 0.5)
 }
 
+impl Cats {
+    /// Restarts the noise from `seed`, after [`Voice::start`]: the hit then sounds the
+    /// same whatever played before it.
+    pub fn reseed(&mut self, seed: u32) {
+        self.noise = Noise::new(seed);
+    }
+
+    /// Moves the body by `factor`, after [`Voice::start`]: a hit's own pitch on top
+    /// of Tone, without Tone's half-octave limit.
+    pub fn scale_pitch(&mut self, factor: f32) {
+        self.body_hz = self.body_hz.map(|hz| (hz * factor).min(0.45 * self.rate));
+    }
+}
+
 impl Voice for Cats {
     type Settings = CatsSettings;
 
     fn start(&mut self, s: &CatsSettings, rate: f32) {
         let morph = s.morph.clamp(0.0, 1.0);
         self.rate = rate;
-        let (mouth, machine) = crate::parts::crossfade(morph);
+        let (mouth, machine) = super::parts::crossfade(morph);
         // Each end's level, set so both peak alike (measured; see the doc).
         self.mouth_gain = mouth * MOUTH_LEVEL;
         self.machine_gain = machine * MACHINE_LEVEL;

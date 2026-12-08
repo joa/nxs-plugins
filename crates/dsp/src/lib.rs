@@ -18,6 +18,7 @@ pub mod compressor;
 pub mod crossover;
 pub mod crush;
 pub mod delay;
+pub mod drums;
 pub mod env;
 pub mod excite;
 pub mod fdn;
