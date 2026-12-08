@@ -225,7 +225,7 @@ test("drawn steps play as drawn: the default pattern, then the user's, Rotate ig
   assert.deepEqual(js, rust)
   const blipDefault = JSON.parse(rust[3]).split(" ").map(Number)
   const mine = "2 0 1 0 0 1 1 0 0 0 1 0 2 0 0 1"
-  for (const [label, pattern, state] of [["default", blipDefault, undefined], ["drawn", mine.split(" ").map(Number), { blip: mine }]]) {
+  for (const [label, pattern, state] of [["default", blipDefault, undefined], ["the user's", mine.split(" ").map(Number), { blip: mine }]]) {
     const lane = { steps: 16, hits: 3, rotate: 5, rate: 1, pattern }
     const plugin = await loadPlugin(fmx, { sampleRate: RATE, tempo: 128, values: blipOnly(lane), state })
     plugin.play(0)
