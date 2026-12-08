@@ -58,8 +58,8 @@ no delay finer than the label uncertainty (±2 beats) can be claimed.
 
 Each fact is marked *contract* (the text of `contract.md`), *measured* (by the probe, in
 Studio) or *assumed*. The probe (`tools/schroedinger/probe`, steps A–F in its README) was
-first run in Studio on 2026-12-08, in a 44.1 kHz project: steps A (inconclusive), B, the
-first part of C, and D. The rest of C, E and F are still to run.
+first run in Studio on 2026-12-08, in a 44.1 kHz project: steps A (inconclusive), B, C.1–C.2
+and D. C.3–C.4, E and F are still to run.
 
 | Fact | Status | Source or plan |
 |---|---|---|
@@ -71,6 +71,7 @@ first part of C, and D. The rest of C, E and F are still to run.
 | Sidechain samples share the main input's frame index | contract; **to measure** | §3; probe A: the sidechain read "connected" over 45 000 blocks, but neither input showed an onset (0 / 0), so no offset or x-corr lag was read |
 | `process` runs while the transport is stopped | **measured**: yes, and also while the plugin's UI is closed | probe B |
 | `reset()` once per stop | **measured**: the reset count grows by 1 on every stop | probe C.1 |
+| After a locate to bar 17, the DSP sees the new position | **measured**: Transport (DSP) read position 64 q while playing from bar 17. The "first block after reset" field read *not playing*: since `process` runs while stopped (B), the first block after a stop's reset is a stopped one, so that field can't show a locate in Studio | probe C.2 |
 | Where a server render starts (project start, or a range) | **assumed**: the project start | probe F (records decoded from the bounce) |
 | Block sizes Studio actually uses | **measured**: 64 to 128, mostly 128, and only those two sizes over a minute of play (44.1 kHz) | probe D |
 | A loop jump lands on a block boundary | **assumed** (the harness models it); a block of 64 could be a cut, which is not yet confirmed | probe C.3 |
