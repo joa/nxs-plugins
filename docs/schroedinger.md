@@ -57,8 +57,9 @@ no delay finer than the label uncertainty (±2 beats) can be claimed.
 ## 2. Host facts
 
 Each fact is marked *contract* (the text of `contract.md`), *measured* (by the probe, in
-Studio) or *assumed*. The probe (`tools/schroedinger/probe`, steps A–F in its README) has
-not been run in Studio yet, so nothing is *measured* so far.
+Studio) or *assumed*. The probe (`tools/schroedinger/probe`, steps A–F in its README) was
+first run in Studio on 2026-12-08, in a 44.1 kHz project: steps A (inconclusive), B, the
+first part of C, and D. The rest of C, E and F are still to run.
 
 | Fact | Status | Source or plan |
 |---|---|---|
@@ -67,11 +68,12 @@ not been run in Studio yet, so nothing is *measured* so far.
 | Block size 1–4096, may change every call | contract | §4 |
 | `reset()` on stop and at the start and end of an offline render; never on play | contract | §4 |
 | While bypassed, `process` isn't called and time doesn't advance | contract | §4 |
-| Sidechain samples share the main input's frame index | contract; **to measure** | §3; probe A (impulses and cross-correlation) |
-| `process` runs while the transport is stopped | **assumed** | probe B |
+| Sidechain samples share the main input's frame index | contract; **to measure** | §3; probe A: the sidechain read "connected" over 45 000 blocks, but neither input showed an onset (0 / 0), so no offset or x-corr lag was read |
+| `process` runs while the transport is stopped | **measured**: yes, and also while the plugin's UI is closed | probe B |
+| `reset()` once per stop | **measured**: the reset count grows by 1 on every stop | probe C.1 |
 | Where a server render starts (project start, or a range) | **assumed**: the project start | probe F (records decoded from the bounce) |
-| Block sizes Studio actually uses | **assumed**: 128 | probe D |
-| A loop jump lands on a block boundary | **assumed** (the harness models it) | probe C |
+| Block sizes Studio actually uses | **measured**: 64 to 128, mostly 128, and only those two sizes over a minute of play (44.1 kHz) | probe D |
+| A loop jump lands on a block boundary | **assumed** (the harness models it); a block of 64 could be a cut, which is not yet confirmed | probe C.3 |
 | A plugin loaded in dev mode renders on the server | **assumed** | probe F |
 
 ## 3. Features: what separates calm, build and drop

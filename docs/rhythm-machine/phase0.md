@@ -100,7 +100,15 @@ with the messages its page sends and records what every `process` call sees:
 The test host has **no loop and no seek**. Loops and jumps are therefore *contract*
 plus harness-modelled (as Boots & Cats Machine's tests do), not measured. The Studio
 facts (block sizes, loop jumps on block boundaries, where a render starts) have a
-probe ready (`tools/schroedinger/probe`, steps A–F) that has not been run in Studio.
+probe ready (`tools/schroedinger/probe`, steps A–F). Its first Studio run (2026-12-08,
+44.1 kHz) measured four facts:
+
+- blocks of 64 and 128 samples, mostly 128;
+- `process` runs while stopped, even with the UI closed;
+- one `reset()` per stop;
+- no reading from the sidechain test.
+
+Locate, loop and render (C.2–C.4, F) are still to run (`docs/schroedinger.md` §2).
 
 ## 3. Metal: the literature
 
