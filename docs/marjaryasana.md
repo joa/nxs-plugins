@@ -221,7 +221,6 @@ two or three undo steps (the contract has no grouped edit across params).
 
 - **Test C not run** (§5.4): whether typed values (`2400 smp`, `54 ms`) survive
   saving and reloading a Studio project. Tests A and B are measured (§1.1, §1.1b).
-
 - **Cat-a-pult's processing path never nulls against a delay.** At Drive 0 its
   three bands sum through the crossovers' allpasses, which shift phase around the
   split frequencies; the residual against the input delayed by 46 samples is
