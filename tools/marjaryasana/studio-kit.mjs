@@ -8,7 +8,7 @@
 // offset between them is the offset between the channels, and the polarity-flipped
 // null is left minus right.
 //
-//   Test A (does Studio compensate?): click.wav dry on the left, through Floof
+//   Test A (does Studio compensate?): click.wav (a noise click on every beat) dry on the left, through Floof
 //     (Mix 0 %) on the right. An offset of Floof's latency (2560 samples at 44.1 or
 //     48 kHz) means Studio compensates nothing; 0 means it does.
 //   Test B (does Marjaryasana match?): drums.wav through Floof (Mix 0 %) on the left,
@@ -77,12 +77,19 @@ function readWav(path) {
   throw new Error("no data chunk")
 }
 
-/** A short click (a 1 ms windowed burst) every bar at 120 BPM, 8 bars. */
+/**
+ * A click on every beat at 120 BPM, 8 bars: a burst of noise that dies away in
+ * about 10 ms, peaking near −6 dBFS. Noise is broadband, so it survives any
+ * resampling, it is clearly audible and visible, and its cross-correlation has one
+ * sharp peak.
+ */
 function clicks() {
-  const bar = 2 * RATE
-  const x = new Float64Array(8 * bar)
-  for (let k = 0; k < 8; k++) {
-    for (let i = 0; i < 48; i++) x[k * bar + RATE / 10 + i] = 0.5 * Math.sin((Math.PI * i) / 48) ** 2 * (i % 2 ? -1 : 1)
+  let s = 3
+  const white = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32) * 2 - 1
+  const beat = RATE / 2
+  const x = new Float64Array(32 * beat)
+  for (let k = 0; k < 32; k++) {
+    for (let i = 0; i < RATE / 20; i++) x[k * beat + i] = 0.5 * white() * Math.exp(-i / (0.01 * RATE))
   }
   return x
 }
