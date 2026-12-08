@@ -58,8 +58,8 @@ no delay finer than the label uncertainty (±2 beats) can be claimed.
 
 Each fact is marked *contract* (the text of `contract.md`), *measured* (by the probe, in
 Studio) or *assumed*. The probe (`tools/schroedinger/probe`, steps A–F in its README) was
-first run in Studio on 2026-12-08, in a 44.1 kHz project: steps A (inconclusive), B, C.1–C.2
-and D. C.3–C.4, E and F are still to run.
+first run in Studio on 2026-12-08, in a 44.1 kHz project: steps A (inconclusive), B, C and D. E
+can't be copied out of the UI, and F needs a published plugin, so neither was run.
 
 | Fact | Status | Source or plan |
 |---|---|---|
@@ -72,9 +72,9 @@ and D. C.3–C.4, E and F are still to run.
 | `process` runs while the transport is stopped | **measured**: yes, and also while the plugin's UI is closed | probe B |
 | `reset()` once per stop | **measured**: the reset count grows by 1 on every stop | probe C.1 |
 | After a locate to bar 17, the DSP sees the new position | **measured**: Transport (DSP) read position 64 q while playing from bar 17. The "first block after reset" field read *not playing*: since `process` runs while stopped (B), the first block after a stop's reset is a stopped one, so that field can't show a locate in Studio | probe C.2 |
-| Where a server render starts (project start, or a range) | **assumed**: the project start | probe F (records decoded from the bounce) |
+| Where a server render starts (project start, or a range) | **assumed**: the project start. Probe F can't run, because rendering needs a published plugin | probe F |
 | Block sizes Studio actually uses | **measured**: 64 to 128, mostly 128, and only those two sizes over a minute of play (44.1 kHz) | probe D |
-| A loop jump lands on a block boundary | **assumed** (the harness models it); a block of 64 could be a cut, which is not yet confirmed | probe C.3 |
+| A loop jump lands on a block boundary | **measured**: looping bars 17–19, each jump counted, from exactly 72.0000 q (the block is cut at the loop end). After a change to 300 BPM in the middle, "from" read 71.99999 q: the cut falls on a whole sample, here 0.09 samples before the loop end | probe C.3, C.4 |
 | A plugin loaded in dev mode renders on the server | **assumed** | probe F |
 
 ## 3. Features: what separates calm, build and drop

@@ -101,14 +101,15 @@ The test host has **no loop and no seek**. Loops and jumps are therefore *contra
 plus harness-modelled (as Boots & Cats Machine's tests do), not measured. The Studio
 facts (block sizes, loop jumps on block boundaries, where a render starts) have a
 probe ready (`tools/schroedinger/probe`, steps A–F). Its first Studio run (2026-12-08,
-44.1 kHz) measured four facts:
+44.1 kHz) measured these facts:
 
 - blocks of 64 and 128 samples, mostly 128;
 - `process` runs while stopped, even with the UI closed;
 - one `reset()` per stop;
-- no reading from the sidechain test.
+- a locate to bar 17 reaches the DSP as position 64;
+- a loop cuts the block at its end (72.0000 q, or the sample next to it after a tempo change), then jumps.
 
-Locate, loop and render (C.2–C.4, F) are still to run (`docs/schroedinger.md` §2).
+Where a render starts stays assumed (song start): probe F needs a published plugin (`docs/schroedinger.md` §2).
 
 ## 3. Metal: the literature
 
