@@ -90,6 +90,32 @@ impl Lane {
     pub fn energy(&self) -> [f32; 4] {
         (self.re * self.re + self.im * self.im).to_array()
     }
+
+    /// Tunes mode `i` (0..4) of a lane used on its own (a drum voice that owns its few
+    /// modes, rather than a [`ModalBank`]): its pole, input gain and one output weight.
+    pub fn tune(&mut self, i: usize, (a, b): (f32, f32), input: f32, output: f32) {
+        set(&mut self.a, i, a);
+        set(&mut self.b, i, b);
+        set(&mut self.input, i, input);
+        set(&mut self.left, i, output);
+        set(&mut self.right, i, output);
+        self.glide = 0;
+    }
+
+    /// One sample of a lane used on its own: the four modes' weighted sum (mono).
+    #[inline]
+    pub fn ring(&mut self, x: f32) -> f32 {
+        let mut out = F4::default();
+        let mut unused = F4::default();
+        self.tick(x, &mut out, &mut unused);
+        sum(out)
+    }
+
+    /// Silences the four modes, keeping the tuning.
+    pub fn silence(&mut self) {
+        self.re = F4::default();
+        self.im = F4::default();
+    }
 }
 
 /// The pole of a mode: (r·cos ω, r·sin ω). Muted modes get (0, 0).
@@ -253,6 +279,27 @@ fn set(x: &mut F4, i: usize, v: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lane_on_its_own_rings_like_the_bank() {
+        let rate = 48000.0;
+        let mut bank = ModalBank::new(1);
+        let mut lane = Lane::default();
+        for (i, hz) in [440.0, 1234.5, 3000.0, 7777.0].into_iter().enumerate() {
+            let p = pole(hz, 0.3, rate);
+            bank.set_pole(i, p);
+            bank.set_input(i, 0.5);
+            bank.set_output(i, 1.0, 1.0);
+            lane.tune(i, p, 0.5, 1.0);
+        }
+        for n in 0..4800 {
+            let x = if n == 0 { 1.0 } else { 0.0 };
+            let (l, _) = bank.tick(0..1, &[x]);
+            assert_eq!(lane.ring(x), l);
+        }
+        lane.silence();
+        assert_eq!(lane.energy(), [0.0; 4]);
+    }
 
     const RATE: f32 = 48000.0;
 
