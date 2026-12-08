@@ -219,8 +219,11 @@ two or three undo steps (the contract has no grouped edit across params).
 
 ## 4. Misses
 
-- **Test C not run** (§5.4): whether typed values (`2400 smp`, `54 ms`) survive
-  saving and reloading a Studio project. Tests A and B are measured (§1.1, §1.1b).
+- **Test C waits for publication** (§5.4): whether typed values (`2400 smp`,
+  `54 ms`) survive saving and reloading a Studio project. A dev-mode plugin can't
+  be saved in a project and reloaded, so this runs once Marjaryasana is published.
+  The f32 round trip passes in the harness (§3). Tests A and B are measured (§1.1,
+  §1.1b).
 - **Cat-a-pult's processing path never nulls against a delay.** At Drive 0 its
   three bands sum through the crossovers' allpasses, which shift phase around the
   split frequencies; the residual against the input delayed by 46 samples is
@@ -275,7 +278,7 @@ checked on synthetic exports with known shifts (2560, 0 and 1 sample, 24-bit and
   Studio's pan and export are linear. If the mixer can flip a channel's polarity,
   centre both tracks, flip one and listen: silence.
 
-- **Test C (are typed values kept?)** Type `2400 smp` in one Marjaryasana and
+- **Test C (are typed values kept?, after publishing)** Type `2400 smp` in one Marjaryasana and
   `54 ms` in another, save, reload the project: both must read the same. Studio's
   stored precision isn't known; the f32 round trip passes in the harness (§3).
 
