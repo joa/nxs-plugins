@@ -157,39 +157,48 @@ fn db(value: f32) -> f32 {
     }
 }
 
+/// What the sequencer plays, read from the params: each lane's pattern and rolls, and
+/// the settings they share.
+pub fn read_sequence(host: &Host) -> ([LaneSettings; LANES], Globals) {
+    let p = |id: u32| host.param(id);
+    let lp = |lane: usize, offset: u32| host.param(params::lane(lane, offset));
+    let lanes = core::array::from_fn(|l| {
+        let steps = (lp(l, params::STEPS).round() as u32).clamp(1, MAX_STEPS as u32);
+        LaneSettings {
+            steps,
+            hits: (lp(l, params::HITS).round().max(0.0) as u32).min(steps),
+            rotate: lp(l, params::ROTATE).round().max(0.0) as u32,
+            rate: (lp(l, params::RATE).round().max(0.0) as usize).min(RATES.len() - 1),
+            chance: lp(l, params::CHANCE),
+            swing: (lp(l, params::SWING) as f64 / 100.0).clamp(0.5, 0.75),
+            push_seconds: lp(l, params::PUSH) as f64 / 1000.0,
+            roll_chance: lp(l, params::ROLL_CHANCE),
+            repeats: lp(l, params::REPEATS).round().clamp(2.0, 16.0) as u32,
+            roll_sync: (lp(l, params::ROLL_SYNC) >= 0.5)
+                .then(|| lp(l, params::ROLL_NOTE).round().max(0.0) as usize),
+            roll_seconds: lp(l, params::ROLL_RATE).clamp(6.0, 45.0) as f64 / 1000.0,
+            curve: lp(l, params::CURVE).clamp(-1.0, 1.0) as f64,
+            roll_pitch: lp(l, params::ROLL_PITCH),
+            roll_decay: lp(l, params::ROLL_DECAY).clamp(0.05, 1.0),
+            drawn: lp(l, params::MODE) >= 0.5,
+        }
+    });
+    let globals = Globals {
+        seed: p(params::SEED).round().max(0.0) as u32,
+        mutate: p(params::MUTATE),
+        lock: (p(params::LOCK) >= 0.5).then(|| p(params::LOCK_BAR).round().max(0.0) as i64),
+        bar: p(params::BAR).round().clamp(1.0, 16.0) as i64,
+    };
+    (lanes, globals)
+}
+
 impl Settings {
     fn read(host: &Host) -> Self {
-        let p = |id: u32| host.param(id);
         let lp = |lane: usize, offset: u32| host.param(params::lane(lane, offset));
-        let lanes = core::array::from_fn(|l| {
-            let steps = (lp(l, params::STEPS).round() as u32).clamp(1, MAX_STEPS as u32);
-            LaneSettings {
-                steps,
-                hits: (lp(l, params::HITS).round().max(0.0) as u32).min(steps),
-                rotate: lp(l, params::ROTATE).round().max(0.0) as u32,
-                rate: (lp(l, params::RATE).round().max(0.0) as usize).min(RATES.len() - 1),
-                chance: lp(l, params::CHANCE),
-                swing: (lp(l, params::SWING) as f64 / 100.0).clamp(0.5, 0.75),
-                push_seconds: lp(l, params::PUSH) as f64 / 1000.0,
-                roll_chance: lp(l, params::ROLL_CHANCE),
-                repeats: lp(l, params::REPEATS).round().clamp(2.0, 16.0) as u32,
-                roll_sync: (lp(l, params::ROLL_SYNC) >= 0.5)
-                    .then(|| lp(l, params::ROLL_NOTE).round().max(0.0) as usize),
-                roll_seconds: lp(l, params::ROLL_RATE).clamp(6.0, 45.0) as f64 / 1000.0,
-                curve: lp(l, params::CURVE).clamp(-1.0, 1.0) as f64,
-                roll_pitch: lp(l, params::ROLL_PITCH),
-                roll_decay: lp(l, params::ROLL_DECAY).clamp(0.05, 1.0),
-                drawn: lp(l, params::MODE) >= 0.5,
-            }
-        });
+        let (lanes, globals) = read_sequence(host);
         Self {
             lanes,
-            globals: Globals {
-                seed: p(params::SEED).round().max(0.0) as u32,
-                mutate: p(params::MUTATE),
-                lock: (p(params::LOCK) >= 0.5).then(|| p(params::LOCK_BAR).round().max(0.0) as i64),
-                bar: p(params::BAR).round().clamp(1.0, 16.0) as i64,
-            },
+            globals,
             sounds: Sounds {
                 kick_hz: lp(KICK, params::TUNE),
                 kick_decay: lp(KICK, params::DECAY),
@@ -252,6 +261,8 @@ impl Plugin for HotTinRoof {
     const NUM_PARAMS: i32 = (params::LANE + 3 * params::LANE_STRIDE + params::VARY + 1) as i32;
 
     fn new(rate: f32, host: &Host) -> Self {
+        // Blip's MinBLEP table: built here, once, so the audio thread only reads it.
+        nxs_dsp::minblep::MinBlep::shared();
         let settings = Settings::read(host);
         let smooth = |value: f32| Smoothed::new(value, 0.02, rate);
         Self {

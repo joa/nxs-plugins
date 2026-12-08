@@ -12,11 +12,14 @@
 //! Tune moves the whole table in semitones (0 = the measured object), Decay sets the
 //! T60 of the mode that carries the pitch.
 //!
-//! **Vary** makes each hit a slightly different strike of the same object, within
-//! bounds from the literature (`phase0.md` §5): each mode's frequency ±0.6 % (where
-//! the stick lands), the whole pitch ±1 semitone (how hard), each mode's decay ±30 %
-//! (how it hangs) and each mode's level ±6 dB (where it is struck). At 0 every hit is
-//! the same, sample for sample.
+//! **Vary** makes each hit a slightly different strike of the same object: each mode's
+//! frequency ±0.6 % (where the stick lands) and decay ±30 % (how it hangs), both from
+//! the literature (`phase0.md` §5); the whole pitch ±0.3 semitone (how hard) and each
+//! mode's level ±3 dB (where it is struck). Phase 0 proposed ±1 semitone and ±6 dB,
+//! both estimates; measured, they made a bell's hits differ by up to 19 dB (p95), far
+//! past the 6 dB that still reads as the same sound, so they were narrowed until every
+//! material stays inside it (tests/proof.rs). At 0 every hit is the same, sample for
+//! sample.
 
 use nxs_dsp::Noise;
 use nxs_dsp::drums::parts::{Decay, HighPass, Voice};
@@ -28,11 +31,11 @@ use nxs_dsp::modal::{LANE, Lane, SILENT_ENERGY, pole};
 pub const MAX_MODES: usize = 12;
 const LANES: usize = MAX_MODES / LANE;
 
-/// Vary's bounds at 100 % (sources in `phase0.md` §5).
+/// Vary's bounds at 100 % (sources and the measured narrowing in the module doc).
 pub const VARY_MODE_RATIO: f32 = 0.006;
-pub const VARY_PITCH_SEMITONES: f32 = 1.0;
+pub const VARY_PITCH_SEMITONES: f32 = 0.3;
 pub const VARY_DECAY: f32 = 0.30;
-pub const VARY_LEVEL_DB: f32 = 6.0;
+pub const VARY_LEVEL_DB: f32 = 3.0;
 
 /// The strike's noise tick: its length and the high-pass under it.
 const TICK_SECONDS: f32 = 0.0015;
