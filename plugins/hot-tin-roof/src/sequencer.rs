@@ -7,7 +7,8 @@
 //! ```text
 //!  lane step k  ── its own Rate (1/16, 1/32T, ...) from the song start
 //!     grid time  k·L          (L = the lane's step length in quarters)
-//!     pattern    k mod Steps  (Euclid: Hits spread over Steps, turned by Rotate; or drawn)
+//!     pattern    k mod Steps  (Euclid: Hits spread over Steps, turned by Rotate; or drawn,
+//!                             as drawn)
 //!     bar        floor(k·L / Bar)    and j, the step's index inside that bar
 //!     choices    hash(Seed, bar or Lock Bar, lane, j): Mutate, Chance, Roll
 //!     time       T_k = k·L + swing (odd steps) + Push/Drag
@@ -590,9 +591,10 @@ pub fn decision(
     let keyed_bar = g.lock.unwrap_or(bar);
 
     let index = k.rem_euclid(steps as i64) as u32;
+    // Drawn steps play as drawn: Rotate and Hits only shape Euclid, so the editor's
+    // step, the ring's step and the playhead are always the same index.
     let value = if s.drawn {
-        let i = (index + steps - s.rotate % steps) % steps;
-        drawn[i as usize]
+        drawn[index as usize]
     } else {
         euclid(index, steps, s.hits, s.rotate) as u8
     };

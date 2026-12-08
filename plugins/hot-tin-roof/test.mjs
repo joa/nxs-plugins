@@ -82,7 +82,7 @@ function model(segments, lane) {
     const n = rolls ? repeats : 1
     const span = (repeats - 1) * gap
     const time = (k) => k * step + (mod(k, 2) === 1 ? (swing / 100 - 0.5) * 2 * step : 0) + pushQ
-    const plays = (k) => euclid(mod(k, steps), steps, hits, rotate)
+    const plays = (k) => (lane.pattern ? lane.pattern[mod(k, steps)] > 0 : euclid(mod(k, steps), steps, hits, rotate))
     const from = Math.floor((p0 - span - pushQ) / step) - 2
     const to = Math.floor((last + 2 * span - pushQ) / step) + 4
     let clip = -Infinity
@@ -166,6 +166,7 @@ function blipOnly(lane) {
     "Blip Roll Note": lane.sync ?? 2,
     "Blip Roll Rate": lane.rollMs ?? 14,
     "Blip Curve": lane.curve ?? 0,
+    "Blip Mode": lane.pattern ? 1 : 0,
   })
   return byId(values)
 }
@@ -214,6 +215,25 @@ for (const [name, lane, tempo] of CASES) {
     }
   })
 }
+
+test("drawn steps play as drawn: the default pattern, then the user's, Rotate ignored", async () => {
+  // The defaults in src/lib.rs and ui.html are one text.
+  const lib = readFileSync(new URL("./src/lib.rs", import.meta.url), "utf8")
+  const ui = readFileSync(new URL("./ui.html", import.meta.url), "utf8")
+  const rust = lib.match(/DRAWN_DEFAULTS: \[&str; LANES\] = \[([^\]]*)\]/)[1].match(/"([^"]*)"/g)
+  const js = ui.match(/const DRAWN_DEFAULTS = \[([^\]]*)\]/)[1].match(/"([^"]*)"/g)
+  assert.deepEqual(js, rust)
+  const blipDefault = JSON.parse(rust[3]).split(" ").map(Number)
+  const mine = "2 0 1 0 0 1 1 0 0 0 1 0 2 0 0 1"
+  for (const [label, pattern, state] of [["default", blipDefault, undefined], ["drawn", mine.split(" ").map(Number), { blip: mine }]]) {
+    const lane = { steps: 16, hits: 3, rotate: 5, rate: 1, pattern }
+    const plugin = await loadPlugin(fmx, { sampleRate: RATE, tempo: 128, values: blipOnly(lane), state })
+    plugin.play(0)
+    const { left, segments } = play(plugin, [{ frames: RATE * 4 }], 128)
+    const { hits, worst } = assertOnsets(left, model(segments, lane), `${label} drawn steps`)
+    report.push(`  ${label} drawn steps: ${hits} hits, worst ${worst} samples`)
+  }
+})
 
 test("hits land on their computed sample across a tempo change (120 → 97 BPM, mid-roll)", async () => {
   for (const lane of [PLAIN, FASTEST, CURVED_UP, BACK_TO_BACK]) {

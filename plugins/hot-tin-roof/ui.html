@@ -43,10 +43,12 @@
         gap: 8px 14px;
         align-items: center;
       }
+      /* A fixed gap, not space-between: the pane's width follows the widest tab,
+         and the knobs must not move when another tab's content changes. */
       .machine .knobs {
         grid-column: span 2;
         display: flex;
-        justify-content: space-between;
+        gap: 30px;
         align-items: center;
       }
       .machine .lock {
@@ -118,11 +120,27 @@
         align-items: center;
         gap: 4px;
       }
+      /* A group title with a pill beside it (Roll's Sync): the row is as tall as a
+         plain title, so the knobs below line up with the other groups'. */
+      .group-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 14px;
+      }
+      .group-head .nxs-toggle {
+        transform: scale(0.8);
+        transform-origin: left center;
+      }
       .rate-slot {
         display: grid;
       }
       .rate-slot > * {
         grid-area: 1 / 1;
+      }
+      /* Room for the widest readout either knob shows ("45.0 ms", "1/128"). */
+      .rate-slot > .nxs-knob {
+        min-width: 80px;
       }
       .rate-slot > .is-hidden,
       .rate-slot > .is-hidden * {
@@ -148,6 +166,9 @@
       .drawn [data-nxs-sequence] {
         flex: 1;
         min-height: 0;
+      }
+      .lane .is-unused {
+        opacity: 0.35;
       }
       .drawn .editor.is-off [data-nxs-sequence] {
         opacity: 0.35;
@@ -227,7 +248,10 @@
             </div>
           </div>
           <div class="group">
-            <span class="group-title">Roll</span>
+            <div class="group-head">
+              <span class="group-title">Roll</span>
+              <div data-o="10" data-kind="toggle" data-label="Sync"></div>
+            </div>
             <div class="knobs">
               <div data-o="8" data-label="Chance"></div>
               <div data-o="9" data-label="Repeats"></div>
@@ -237,7 +261,6 @@
                   <div data-o="12" data-label="Rate" data-mode="sync"></div>
                 </div>
               </div>
-              <div data-o="10" data-kind="toggle" data-label="Sync"></div>
               <div data-o="13" data-label="Curve"></div>
               <div data-o="14" data-label="Pitch"></div>
               <div data-o="15" data-label="Decay"></div>
@@ -253,6 +276,14 @@
       const LANES = ["kick", "snare", "metal", "blip"]
       const NAMES = ["Kick", "Snare", "Metal", "Blip"]
       const BASE = (lane) => 20 + 24 * lane
+      // The drawn steps each lane plays until the user draws its own: the same text
+      // as DRAWN_DEFAULTS in src/lib.rs (test.mjs checks they agree).
+      const DRAWN_DEFAULTS = [
+        "2 0 0 0 1 0 0 1 0 0 1 0 0 0 1 0 2 0 0 0 1 0 0 1 0 0 1 0 1 0 1 0",
+        "0 0 0 0 2 0 0 0 0 0 0 1 2 0 0 0 0 0 0 0 2 0 0 1 0 0 0 0 2 0 1 1",
+        "1 0 1 1 0 1 0 1 0 1 1 0 1 0 2 0 1 0 1 1 0 1 0 1 0 1 1 0 1 0 2 1",
+        "0 1 0 0 1 0 0 0 1 0 2 0 0 1 0 0 1 0 0 0 1 0 2 0 0 1 0 1 0 0 1 0",
+      ]
       const CHARACTER = [
         { o: 19, label: "Punch", kind: "knob" },
         { o: 19, label: "Snap", kind: "knob" },
@@ -290,11 +321,12 @@
         lanesElement.append(pane)
         const editor = document.createElement("div")
         editor.className = `editor lane-${key}`
-        editor.innerHTML = `<span class="group-title">${NAMES[lane]} drawn steps</span><div data-nxs-sequence="${key}" data-nxs-range="0:2"></div><span class="note">0 rest · 1 hit · 2 accent. Plays when ${NAMES[lane]} Mode is Drawn; Steps sets the length.</span>`
+        editor.innerHTML = `<span class="group-title">${NAMES[lane]} drawn steps</span><div data-nxs-sequence="${key}" data-nxs-range="0:2" data-nxs-playhead="lanes:${2 + lane * 36}"></div><span class="note">0 rest · 1 hit · 2 accent. Plays when ${NAMES[lane]} Mode is Drawn; Steps sets how many play.</span>`
         document.getElementById("drawn").append(editor)
       })
 
       NXS.mount()
+      LANES.forEach((key, lane) => NXS.sequence(key).setFallback(DRAWN_DEFAULTS[lane]))
       HotTinRings.start(document.getElementById("rings"))
 
       // Free and synced roll rates share one slot; Sync only swaps which is visible.
@@ -308,7 +340,13 @@
           synced.classList.toggle("is-hidden", !on)
         })
         const editor = document.querySelectorAll("#drawn > .editor")[lane]
-        NXS.param(BASE(lane) + 16).onChange((p) => editor.classList.toggle("is-off", Math.round(p.plain) !== 1))
+        // Hits and Rotate only shape Euclid: they dim while the lane plays drawn steps.
+        const euclidOnly = [1, 2].map((o) => pane.querySelector(`[data-nxs-knob="${BASE(lane) + o}"]`))
+        NXS.param(BASE(lane) + 16).onChange((p) => {
+          const drawn = Math.round(p.plain) === 1
+          editor.classList.toggle("is-off", !drawn)
+          for (const knob of euclidOnly) knob.classList.toggle("is-unused", drawn)
+        })
         pane.addEventListener("nxs-shown", () => {
           document.querySelectorAll("#drawn > .editor").forEach((e, i) => e.classList.toggle("is-current", i === lane))
         })

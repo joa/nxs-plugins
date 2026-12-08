@@ -87,6 +87,15 @@ pub const METAL: usize = 2;
 pub const BLIP: usize = 3;
 /// Custom-state keys of the drawn steps, one per lane.
 pub const DRAWN_KEYS: [&str; LANES] = ["kick", "snare", "metal", "blip"];
+/// Drawn steps a lane plays until the user draws its own (the state has no value for
+/// its key). The UI shows the same text as the editor's fallback; test.mjs checks that
+/// the two agree.
+pub const DRAWN_DEFAULTS: [&str; LANES] = [
+    "2 0 0 0 1 0 0 1 0 0 1 0 0 0 1 0 2 0 0 0 1 0 0 1 0 0 1 0 1 0 1 0",
+    "0 0 0 0 2 0 0 0 0 0 0 1 2 0 0 0 0 0 0 0 2 0 0 1 0 0 0 0 2 0 1 1",
+    "1 0 1 1 0 1 0 1 0 1 1 0 1 0 2 0 1 0 1 1 0 1 0 1 0 1 1 0 1 0 2 1",
+    "0 1 0 0 1 0 0 0 1 0 2 0 0 1 0 0 1 0 0 0 1 0 2 0 0 1 0 1 0 0 1 0",
+];
 /// MIDI keys (General MIDI drum map, as Boots & Cats): held while playing, they force
 /// fills; pressed while stopped, they play the lane's sound once.
 pub const FILL_KEYS: [u8; LANES] = [36, 38, 42, 46];
@@ -268,7 +277,11 @@ impl Plugin for HotTinRoof {
         Self {
             rate,
             sequencer: Sequencer::new(),
-            drawn: [[0; MAX_STEPS]; LANES],
+            drawn: core::array::from_fn(|lane| {
+                let mut steps = [0; MAX_STEPS];
+                parse_steps(DRAWN_DEFAULTS[lane].as_bytes(), &mut steps);
+                steps
+            }),
             state_bytes: [0; 512],
             adsr: Adsr::new(SHAPE.read(host, rate), rate),
             kick: Drum::new(rate),
@@ -351,8 +364,9 @@ impl Plugin for HotTinRoof {
     fn state_changed(&mut self, state: &State) {
         for (lane, key) in DRAWN_KEYS.iter().enumerate() {
             self.drawn[lane] = [0; MAX_STEPS];
-            if let Some(text) = state.string(key, &mut self.state_bytes) {
-                parse_steps(text, &mut self.drawn[lane]);
+            match state.string(key, &mut self.state_bytes) {
+                Some(text) => parse_steps(text, &mut self.drawn[lane]),
+                None => parse_steps(DRAWN_DEFAULTS[lane].as_bytes(), &mut self.drawn[lane]),
             }
         }
         self.rows_for = [i64::MIN; LANES];
