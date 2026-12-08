@@ -343,6 +343,8 @@ fn metal(data: &Path) {
     let corpus = fs::read_to_string(data.join(list)).unwrap();
     let mut hits: Vec<MetalHit> = Vec::new();
     let mut considered = 0;
+    let (mut few, mut not_ringing, mut harmonic_count) = (0, 0, 0);
+    let mut ungated: Vec<f64> = Vec::new();
     for id in corpus.split_whitespace() {
         let (times, prints) = load_onsets(&data.join("onsets").join(format!("{id}.csv")));
         let (x, rate) = read_wav(data.join("audio").join(format!("{id}.wav"))).unwrap();
@@ -354,11 +356,21 @@ fn metal(data: &Path) {
             }
             considered += 1;
             let found = partials(&x, rate, times[i], gap.min(0.4), 12);
+            if found.len() >= 5 {
+                let hz: Vec<f64> = found.iter().map(|p| p.hz).collect();
+                ungated.push(even_spacing(&hz, 0.03, 80.0));
+            }
+            if found.len() < 4 {
+                few += 1;
+            }
             let ringing: Vec<_> = found
                 .iter()
                 .filter(|p| p.r2 >= 0.8 && (0.03..=5.0).contains(&p.t60))
                 .collect();
             if ringing.len() < 4 {
+                if found.len() >= 4 {
+                    not_ringing += 1;
+                }
                 continue;
             }
             let hz: Vec<f64> = ringing.iter().map(|p| p.hz).collect();
@@ -374,6 +386,7 @@ fn metal(data: &Path) {
                 })
             });
             if harmonic {
+                harmonic_count += 1;
                 continue;
             }
             let start = (times[i] * rate) as usize;
@@ -399,6 +412,16 @@ fn metal(data: &Path) {
     println!(
         "considered {considered} clear bright onsets; {} metallic hits",
         hits.len()
+    );
+    println!(
+        "rejected: fewer than 4 peaks {few}, peaks not decaying as exponentials {not_ringing}, harmonic {harmonic_count}"
+    );
+    println!(
+        "even spacing without the decay gate (onsets with 5+ peaks: {}): >= 0.9: {:.0} %, <= 0.6: {:.0} %, median {:.2}",
+        ungated.len(),
+        ungated.iter().filter(|s| **s >= 0.9).count() as f64 * 100.0 / ungated.len().max(1) as f64,
+        ungated.iter().filter(|s| **s <= 0.6).count() as f64 * 100.0 / ungated.len().max(1) as f64,
+        percentile(&ungated, 0.5)
     );
     let per_track: Vec<String> = corpus
         .split_whitespace()
@@ -569,6 +592,153 @@ fn metal(data: &Path) {
     let _ = hits.iter().map(|h| h.time).sum::<f64>();
 }
 
+/// Null controls for the `stats` figures: each against what onsets unrelated to the
+/// grid, or bars unrelated to each other, would give under the same definitions.
+fn nulls(data: &Path) {
+    use nxs_analysis::rhythm::{grid_fits, grid_residuals_within};
+    let corpus = fs::read_to_string(data.join("corpus.txt")).unwrap();
+    let mut land_all = Vec::new();
+    let mut gap_units = Vec::new();
+    let mut gaps_ms = Vec::new();
+    for id in corpus.split_whitespace() {
+        let (times, prints) = load_onsets(&data.join("onsets").join(format!("{id}.csv")));
+        let beats = fs::read_to_string(data.join("beats").join(format!("{id}.csv"))).unwrap();
+        let downbeats: Vec<f64> = beats.lines().map(|l| l.trim().parse().unwrap()).collect();
+        let fits = grid_fits(&times, &downbeats);
+        let sixteenth = percentile(&fits.iter().map(|g| g.period).collect::<Vec<_>>(), 0.5);
+
+        // 1. Residuals over the whole ±½ sixteenth: a peak at 0 above a flat floor?
+        let placed = grid_residuals_within(&times, &downbeats, 0.5);
+        let mut hist = [0.0f64; 20];
+        for q in &placed {
+            let x = (q.residual / sixteenth).clamp(-0.4999, 0.4999);
+            hist[((x + 0.5) * 20.0) as usize] += 1.0;
+        }
+        let total: f64 = hist.iter().sum();
+        let floor = (hist[..4].iter().sum::<f64>() + hist[16..].iter().sum::<f64>()) / 8.0;
+        let peak = (hist[9] + hist[10]) / 2.0;
+        // The excess over the floor within ±0.3: its share and its spread.
+        let (mut mass, mut m2) = (0.0, 0.0);
+        for (b, h) in hist.iter().enumerate().take(16).skip(4) {
+            let x = ((b as f64 + 0.5) / 20.0 - 0.5) * sixteenth * 1e3;
+            let e = (h - floor).max(0.0);
+            mass += e;
+            m2 += e * x * x;
+        }
+        let sd = if mass > 0.0 {
+            (m2 / mass).sqrt()
+        } else {
+            f64::NAN
+        };
+
+        // 2. Roll endings against the fitted grid (chance: 20 % within ±0.1, 50 % within ±0.25).
+        let found = rolls(&times, &prints, sixteenth);
+        let mut land = Vec::new();
+        for r in &found {
+            let t = times[*r.hits.last().unwrap()];
+            if let Some(g) = fits.iter().find(|g| t >= g.start && t < g.end) {
+                let x = (t - g.offset) / g.period;
+                land.push(x - x.round());
+            }
+            for w in r.hits.windows(2) {
+                let gap = times[w[1]] - times[w[0]];
+                gaps_ms.push(gap * 1e3);
+                gap_units.push(gap / sixteenth);
+            }
+        }
+        land_all.extend(land.iter().copied());
+        let share = |v: &[f64], w: f64| {
+            v.iter().filter(|x| x.abs() <= w).count() as f64 * 100.0 / v.len().max(1) as f64
+        };
+
+        // 3. Bar change against a distant bar (half the track away).
+        let bars = downbeats.len().saturating_sub(1);
+        let classes: Vec<usize> = prints
+            .iter()
+            .map(|p| match p.loudest {
+                0..=2 => 0,
+                3..=6 => 1,
+                _ => 2,
+            })
+            .collect();
+        let patterns: Vec<Vec<(usize, usize)>> = (0..bars)
+            .map(|b| bar_pattern(&times, &classes, downbeats[b], downbeats[b + 1]))
+            .collect();
+        let (mut d1, mut dn) = (Vec::new(), Vec::new());
+        for b in 1..bars {
+            let far = (b + bars / 2) % bars;
+            if patterns[b].is_empty() || patterns[far].is_empty() || far.abs_diff(b) < 8 {
+                continue;
+            }
+            d1.push(bar_distance(&patterns[b], &patterns[b - 1]));
+            dn.push(bar_distance(&patterns[b], &patterns[far]));
+        }
+        println!(
+            "{id}: residuals peak/floor {:.1} (flat = 1), excess {:.0} % of onsets, excess SD {:.1} ms | roll ends ±0.1: {:.0} % (chance 20), ±0.25: {:.0} % (chance 50), n {} | bar d1 median {:.2} vs distant {:.2}",
+            peak / floor.max(1e-9),
+            100.0 * (mass / total),
+            sd,
+            share(&land, 0.1),
+            share(&land, 0.25),
+            land.len(),
+            percentile(&d1, 0.5),
+            percentile(&dn, 0.5)
+        );
+    }
+    let share = |v: &[f64], w: f64| {
+        v.iter().filter(|x| x.abs() <= w).count() as f64 * 100.0 / v.len().max(1) as f64
+    };
+    println!(
+        "all roll ends ±0.1: {:.0} % (chance 20), ±0.25: {:.0} % (chance 50)",
+        share(&land_all, 0.1),
+        share(&land_all, 0.25)
+    );
+
+    // 4. Roll gaps on note values of the track's tempo, against the same set shifted
+    //    to the geometric midpoints between them (where nothing should cluster).
+    let notes: [f64; 7] = [
+        1.0 / 2.0,
+        1.0 / 3.0,
+        1.0 / 4.0,
+        1.0 / 6.0,
+        1.0 / 8.0,
+        1.0 / 12.0,
+        1.0 / 16.0,
+    ];
+    let near = |set: &[f64]| {
+        gap_units
+            .iter()
+            .filter(|u| set.iter().any(|n| (*u / n).ln().abs() <= 0.05))
+            .count() as f64
+            * 100.0
+            / gap_units.len() as f64
+    };
+    let mids: Vec<f64> = notes.windows(2).map(|w| (w[0] * w[1]).sqrt()).collect();
+    println!(
+        "roll gaps on note values (±5 %): {:.0} % on 1/32..1/256 (7 values), {:.0} % on the 6 midpoints between them",
+        near(&notes),
+        near(&mids)
+    );
+    for (n, label) in notes
+        .iter()
+        .zip(["1/32", "1/48", "1/64", "1/96", "1/128", "1/192", "1/256"])
+    {
+        println!(
+            "  {label}: {:.1} %",
+            gap_units
+                .iter()
+                .filter(|u| (*u / n).ln().abs() <= 0.05)
+                .count() as f64
+                * 100.0
+                / gap_units.len() as f64
+        );
+    }
+    println!(
+        "roll gaps under 10 ms (not validated): {:.0} %",
+        gaps_ms.iter().filter(|g| **g < 10.0).count() as f64 * 100.0 / gaps_ms.len() as f64
+    );
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let cmd = args.next().expect("screen | stats");
@@ -577,6 +747,7 @@ fn main() {
         "screen" => screen(&data),
         "stats" => stats(&data),
         "metal" => metal(&data),
+        "nulls" => nulls(&data),
         _ => panic!("screen | stats"),
     }
 }

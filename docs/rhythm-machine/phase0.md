@@ -140,21 +140,44 @@ rule, which changes its note values but not its milliseconds.
 | Last roll hit within ±0.1 / ±0.25 of a 16th | 19 % / 46 % | 20 % / 53 % |
 
 The strong-only rerun checks that the rolls are hits and not grains or textures read
-as hits: the shape holds. Rolls here are buzz rolls, mostly 1/64 to 1/128 notes, most
-of them steady; a quarter change speed, by up to 2× either way, and slowing down is
-three times as common as speeding up. Most roll endings are *not* on a sixteenth.
+as hits: the shape holds.
 
-| Timing and change | Value |
-| --- | --- |
-| Even-16th residual around the 4-bar grid (14 349 hits) | median \|r\| 4.95 ms; p5..p95 −16.5..+18.6 ms; p1..p99 −23.0..+24.4 ms |
-| Per track, median \|r\| | 3.5–15.3 ms (detector floor ≈ 0.7 ms between instruments) |
-| Swing, per-track median | 0.497–0.533 (straight; one track at 53 %) |
-| Bars differing from the previous (Jaccard > 0.25) | 70–100 % per track; median distance 0.40–0.81 |
-| Bars new against 1, 2 and 4 bars back (> 0.25) | 40–100 % per track |
+### Against chance (`rhythm_corpus nulls`)
 
-The residual spread is an upper bound on deliberate push and drag: hits a quarter of
-a sixteenth off the grid (triplets, flams) are already left out, but programmed
-off-grid figures within it count.
+Each figure above was then set against what onsets unrelated to the grid, or bars
+unrelated to each other, would give under the same definitions:
+
+| Track | Residuals over ±½ 16th: peak / flat floor | Excess over the floor: share, SD | Roll ends within ±0.1 / ±0.25 of the fitted grid (chance 20 / 50 %) | Bar distance: previous bar vs a bar half the track away |
+| --- | --- | --- | --- | --- |
+| c31 | 5.1 | 48 %, 14.4 ms | 38 / 62 % | 0.40 vs 0.50 |
+| c60 | 7.7 | 58 %, 9.3 ms | 10 / 47 % | 0.74 vs 0.77 |
+| c08 | 4.5 | 33 %, 8.8 ms | 24 / 58 % | 0.50 vs 0.67 |
+| c22 | **1.0 (no grid)** | 2 % | 20 / 50 % | 0.87 vs 0.97 |
+| c02 | 6.0 | 49 %, 5.5 ms | 10 / 26 % | 0.44 vs 0.59 |
+| c19 | 1.7 (weak) | 13 %, 13.0 ms | 22 / 53 % | 0.83 vs 0.92 |
+| c46 | 2.3 | 16 %, 6.0 ms | 24 / 54 % | 0.80 vs 0.85 |
+| c26 | 2.8 | 38 %, 14.2 ms | 21 / 45 % | 0.65 vs 0.76 |
+| All | | | 20 / 48 % | |
+
+What survives, and what doesn't:
+
+- **Timing (Push/Drag):** the first table's ±17 ms (p5..p95) was mostly the ±¼
+  sixteenth window filled by off-grid onsets: one track has no grid at all and one
+  barely. On the six tracks with a grid peak, the on-grid hits spread with an SD of
+  **5.5–14.4 ms** (median 9 ms) after the flat floor is taken out (5 % of a sixteenth
+  per bin, so about ±2.5 ms resolution). Push/Drag ±25 ms covers about 2.5 × that.
+- **Roll endings:** at chance overall; two tracks end *off* the grid more than chance
+  (10 %), one on it (38 %). So the music says nothing consistent; the brief's "the
+  last hit lands on the grid" is a design choice, and Push/Drag moves the target.
+- **Bar change (Mutate):** consecutive bars are only somewhat more alike than bars
+  half a track apart (ratio 0.75–0.96). The distance also holds detection noise (no
+  same-loop floor was measured), so the music supports "most bars change" and the
+  Mutate default stays an estimate (**E**).
+- **Roll gaps:** they do **not** sit on note values of the track's tempo (22 % within
+  ±5 % of 1/32 … 1/256, against 29 % on the midpoints between them), so rolls here
+  run at their own rate, not in synced divisions. 25 % of the gaps are under 10 ms,
+  below the detector's validated range; the gap figures above 10 ms stand.
+- **Swing:** 49.7–53.3 %; the default (50 %) doesn't depend on the null.
 
 ## 5. Metal, measured
 
@@ -174,13 +197,16 @@ whole 62-track pool: 603 clear bright onsets, **36 metallic hits** from 15 track
 | Spread of ln T60 within a hit | median 0.30 (decays differ by about ×1.35 per partial) |
 | Centroid, first 50 ms | p10 1.2, median 3.1, p90 6.8 kHz |
 | Even spacing (28 hits with 5+ partials) | ≥ 0.9 (FM-like): 4 %; ≤ 0.6 (modal): 75 %; median 0.57 |
+| Even spacing without the decay and inharmonicity gates (239 clear bright onsets with 5+ peaks) | ≥ 0.9: 6 %; ≤ 0.6: 74 %; median 0.50 |
+| Why the other 567 clear bright onsets were not metal | fewer than 4 peaks 305, peaks not decaying as exponentials 180, harmonic 82 |
 | Repeats of one sound (3+ in a track) | 1 group: 0.3 cents, T60 3 %, centroid 2 %, level 0.5 dB |
 
 **Voice model: modal.** Three hits in four have partials off any even spacing (bars,
 plates, bells), each partial decays on its own exponential with its own rate, and
 there are few of them (≤ 8 at p90). That is what `nxs_dsp::modal` (Whiskers' phasor
 bank) does, retunable without clicks and cheap: 8 modes are two `F4` lanes. FM or
-ring modulation would put the partials on even spacings, which only 4 % of hits show.
+ring modulation would put the partials on even spacings, which only 4 % of hits show,
+and only 6 % of all clear bright hits with 5 or more peaks, gates removed.
 
 **Per-hit variation: bounds from the literature, not the music.** The single repeated
 sound in the pool repeats almost exactly (a sample played again), so the music gives
@@ -193,9 +219,10 @@ no variation to copy. The bounds come from how real metal varies:
 | Each mode's T60 | ±30 % | EB: the suspension alone moves α by ~30 % |
 | Mode levels (strike position) | ±6 dB | **E** (ST: side B loses f1 entirely, so large changes are physical) |
 
-The per-hit spectral distance test bounds the result: at Vary 100 % the fingerprint
-distance between two hits of one setting stays under a stated ceiling, measured on
-the built voice, and above zero.
+The per-hit spectral distance test: at Vary 0 every hit is bit-identical; at Vary
+100 % the fingerprint distance (`rhythm::distance_db`) between hits of one setting is
+at least 0.5 dB (they do vary) and at most 6 dB (`SAME_SOUND_DB`: still the same
+sound), for the median and the 95th percentile over 200 hits.
 
 ## 6. Design proposed for approval
 
@@ -227,11 +254,11 @@ Per lane (Kick, Snare, Metal, Blip), 13 sequence params:
 | Rate | 1/8, 1/16, 1/32 and triplets | 1/16 | lanes of different lengths need a step length; **E** |
 | Chance | 0–100 % | 100 % | brief |
 | Swing | 50–75 % | 50 % | measured 49.7–53.3 %; 75 % kept as B&C's ceiling |
-| Push/Drag | ±25 ms | 0 | measured p1..p99 of grid residuals −23..+24 ms |
+| Push/Drag | ±25 ms | 0 | about 2.5 × the measured on-grid spread (SD 5.5–14.4 ms, median 9 ms) |
 | Level | −inf…+6 dB | 0 dB | |
 | Roll Chance | 0–100 % | Kick 0, Snare 20, Metal 10, Blip 0 % (**E**) | brief |
 | Repeats | 2–16 | 4 | measured median 4, p95 10–11, rare to 34 |
-| Roll Rate | 1/32, 1/48, 1/64, 1/96, 1/128 | 1/96 | measured gaps 1/33…1/278, median 1/105 |
+| Roll Rate + Roll Sync | Sync on: 1/32, 1/48, 1/64, 1/96, 1/128; Sync off: 6–45 ms | Sync off, 14 ms | measured gaps p5..p95 6.0–44.7 ms, median 14.1 ms, *not* on note values; synced kept for 1/64 ratchets (the brief) |
 | Curve | −1…+1: last/first gap 0.5…2× (geometric) | 0 (steady) | measured ratio p5 0.57, p95 2.04, median 1.00; geometric and linear fit about equally (148 / 129), geometric chosen for a closed form symmetric in speed-up and slow-down |
 | Roll Pitch | ±12 semitones over the roll | 0 | **E**: not measured |
 | Roll Decay | 5–100 % of the hit's length inside a roll | 50 % | **E** |
@@ -240,10 +267,11 @@ Per voice (sound): Kick Tune, Decay, Punch; Snare Tune, Decay, Snap; Metal Mater
 (Bell, Triangle, Splash, Tube), Tune, Decay (0.05–1 s, default 0.17 s: measured
 median T60), Vary (0–100 %: the §5 bounds); Blip Tune, Decay, Shape.
 
-Global: Seed (0–9999), Mutate (0–100 %, default 40 %: measured bar distance median
-0.40–0.81 per track; at 40 % the expected distance is the calmest track's), Lock
+Global: Seed (0–9999), Mutate (0–100 %, default 40 %, **E**: consecutive bars measure
+0.75–0.96 of the distance between unrelated bars, with no same-loop floor), Lock
 (Off/On) and Lock Bar (a stepped param the UI writes with the current bar, so a
-render or a fresh instance sees the frozen bar), Bar (beats, 1–16, default 4: the DSP
+render or a fresh instance sees the frozen bar; Lock switched on by automation with
+Lock Bar never written freezes bar 0, the song start's mutation), Bar (beats, 1–16, default 4: the DSP
 has no time signature), Level. The shared envelope block (8 params). About 80 params.
 
 ### Envelope: one shared block
@@ -280,8 +308,8 @@ one step only when the host's block boundary straddles one.
   (r = ratio^(1/(n−2))), t_j = T − g₁·(r^j − r^(n−1))/(1 − r) (r = 1: equal gaps), so
   j = n−1 gives T exactly. Computed in song time every block, the last hit stays on
   the grid across tempo changes and bar lines (a roll belongs to its target's bar).
-  (The music measured mostly ends rolls off the 16th grid; here they land on the
-  lane's step, which can itself be pushed by Push/Drag.)
+  (In the music, roll endings fall on the grid only at chance level; here they land
+  on the lane's step by the brief's choice, and Push/Drag moves that step.)
 - **Choke and voices.** Each roll hit hands the lane's voice to a fresh slot and fades
   the old one (Whiskers' handover, a few ms, no click). Lane hits that fall inside a
   roll's span are absorbed; the target hit is the roll's last. 2 slots per lane, 8 in
@@ -293,8 +321,10 @@ one step only when the host's block boundary straddles one.
 
 ### Worst case, budget, ceiling
 
-Four lanes rolling 16× at 1/64 at 180 BPM: a hit every 20.8 ms per lane, at most 2
-sounding slots per lane, so 8 voices (Metal: 8 modes per slot, 4 `F4` lanes). Budget,
+Four lanes rolling 16× at 1/64 at 180 BPM (the brief), and the real extreme of the
+range, 16× at 6 ms free: at most 2 sounding slots per lane whatever the rate (each
+hit chokes the last), so 8 voices (Metal: 8 modes per slot, 4 `F4` lanes); faster
+rolls only add hit starts. The budget is measured at the 6 ms extreme. Budget,
 in `make check` with `cpuLimit`/`reportCpu`: ≤ 4 % of real time at block 4096 and
 ≤ 15 % at block 1 (B&C measured 2 % / 10 % with more voices). The sum runs through the
 bounded cubic soft clip: the output never exceeds −0.5 dBFS (**E**, tested).

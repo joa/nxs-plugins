@@ -234,13 +234,23 @@ pub struct Placed {
 /// window).
 pub const GRID_BARS: usize = 4;
 
-/// Places `times` on a sixteenth grid. `downbeats` are the bar starts from a beat
-/// tracker (s); a bar runs to the next downbeat and holds 16 sixteenths. In each
-/// window of [`GRID_BARS`] bars the grid `t = a + p·k` is fitted by least squares to
-/// the onsets on even sixteenths (8th notes) within an eighth of a sixteenth of the
-/// grid, twice (the second pass against the first fit). Onsets more than a quarter
-/// of a sixteenth from every grid point are left out (rolls, flams, triplets).
-pub fn grid_residuals(times: &[f64], downbeats: &[f64]) -> Vec<Placed> {
+/// One fitted stretch of grid: sixteenth k (0..16·GRID_BARS) of it sits at
+/// `offset + k·period` seconds, from bar `first_bar`.
+#[derive(Clone, Copy, Debug)]
+pub struct GridFit {
+    pub first_bar: usize,
+    pub start: f64,
+    pub end: f64,
+    pub offset: f64,
+    pub period: f64,
+}
+
+/// Fits a sixteenth grid to every [`GRID_BARS`] bars. `downbeats` are the bar starts
+/// from a beat tracker (s); a bar runs to the next downbeat and holds 16 sixteenths.
+/// In each window the grid `t = a + p·k` is fitted by least squares to the onsets on
+/// even sixteenths (8th notes) within an eighth of a sixteenth of the grid, twice
+/// (the second pass against the first fit).
+pub fn grid_fits(times: &[f64], downbeats: &[f64]) -> Vec<GridFit> {
     let mut out = Vec::new();
     let steps = (16 * GRID_BARS) as f64;
     let mut first = 0;
@@ -276,21 +286,48 @@ pub fn grid_residuals(times: &[f64], downbeats: &[f64]) -> Vec<Placed> {
             p = sxy / sxx;
             a = mt - p * mk;
         }
-        for &i in &members {
-            let k = ((times[i] - a) / p).round();
-            let residual = times[i] - a - k * p;
-            if (0.0..steps).contains(&k) && residual.abs() <= 0.25 * p {
+        out.push(GridFit {
+            first_bar: first,
+            start,
+            end,
+            offset: a,
+            period: p,
+        });
+        first += GRID_BARS;
+    }
+    out
+}
+
+/// Places `times` on the fitted grids, keeping onsets within `window` sixteenths of a
+/// grid point (0.25 leaves out rolls, flams and triplets; 0.5 keeps everything, for a
+/// histogram against a flat floor).
+pub fn grid_residuals_within(times: &[f64], downbeats: &[f64], window: f64) -> Vec<Placed> {
+    let steps = (16 * GRID_BARS) as f64;
+    let mut out = Vec::new();
+    for g in grid_fits(times, downbeats) {
+        let p = g.period;
+        for (i, &t) in times.iter().enumerate() {
+            if t < g.start - p / 2.0 || t >= g.end - p / 2.0 {
+                continue;
+            }
+            let k = ((t - g.offset) / p).round();
+            let residual = t - g.offset - k * p;
+            if (0.0..steps).contains(&k) && residual.abs() <= window * p {
                 out.push(Placed {
                     onset: i,
-                    bar: first + k as usize / 16,
+                    bar: g.first_bar + k as usize / 16,
                     sixteenth: k as usize % 16,
                     residual,
                 });
             }
         }
-        first += GRID_BARS;
     }
     out
+}
+
+/// [`grid_residuals_within`] a quarter of a sixteenth.
+pub fn grid_residuals(times: &[f64], downbeats: &[f64]) -> Vec<Placed> {
+    grid_residuals_within(times, downbeats, 0.25)
 }
 
 /// Swing of one bar's placed onsets: the share of an eighth note the first sixteenth
