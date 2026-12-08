@@ -215,6 +215,8 @@ pub struct Sequencer {
     cached_with: [Option<(LaneSettings, Globals)>; LANES],
     /// Scratch for one lane's window of steps: (step, decision, time, roll start).
     window: Box<[(i64, Decision, f64, f64)]>,
+    /// Per window entry: the earliest roll span start among the entries after it.
+    later_start: Box<[f64]>,
     events: Box<[Event]>,
     len: usize,
 }
@@ -293,6 +295,7 @@ impl Sequencer {
             }),
             cached_with: [None; LANES],
             window: vec![(0, Decision::default(), 0.0, 0.0); WINDOW].into_boxed_slice(),
+            later_start: vec![0.0; WINDOW].into_boxed_slice(),
             events: vec![Event::default(); MAX_EVENTS].into_boxed_slice(),
             len: 0,
         }
@@ -447,6 +450,17 @@ impl Sequencer {
             self.window[i] = (k, d, t, start);
         }
 
+        // A later roll whose span holds a step's time takes it: the earliest span
+        // start among the rolls after each step, filled from the back in one pass.
+        let mut earliest = f64::INFINITY;
+        for i in (0..count).rev() {
+            self.later_start[i] = earliest;
+            let (_, d, _, start) = self.window[i];
+            if d.plays && d.rolls {
+                earliest = earliest.min(start);
+            }
+        }
+
         let mut last_fired = self.lanes[lane].last;
         let continuous = last_fired.is_some();
         for i in 0..count {
@@ -454,14 +468,7 @@ impl Sequencer {
             if k > last_target {
                 break;
             }
-            if !d.plays {
-                continue;
-            }
-            // A later roll whose span holds this step's time takes it.
-            let owned = self.window[i + 1..count]
-                .iter()
-                .any(|&(_, later, _, start)| later.plays && later.rolls && start <= t);
-            if owned {
+            if !d.plays || self.later_start[i] <= t {
                 continue;
             }
             let n = if d.rolls { repeats } else { 1 };
