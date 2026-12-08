@@ -43,9 +43,9 @@ fn spectrum_db(samples: &[f32], rate: f64, start: f64) -> Vec<f64> {
     let n = N * PAD;
     let (mut re, mut im) = (vec![0.0; n], vec![0.0; n]);
     let s = (start * rate) as usize;
-    for i in 0..N {
+    for (i, r) in re.iter_mut().enumerate().take(N) {
         let w = (PI * i as f64 / N as f64).sin().powi(2);
-        re[i] = samples.get(s + i).copied().unwrap_or(0.0) as f64 * w;
+        *r = samples.get(s + i).copied().unwrap_or(0.0) as f64 * w;
     }
     fft(&mut re, &mut im);
     (0..n / 2)

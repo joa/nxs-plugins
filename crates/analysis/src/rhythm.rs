@@ -49,9 +49,9 @@ pub fn fingerprint(samples: &[f32], rate: f64, time: f64, length: f64) -> Finger
     let len = ((length.min(0.02) * rate) as usize).clamp(16, n);
     let start = (time * rate).max(0.0) as usize;
     let (mut re, mut im) = (vec![0.0; n], vec![0.0; n]);
-    for i in 0..len {
+    for (i, r) in re.iter_mut().enumerate().take(len) {
         let w = (PI * (i as f64 + 0.5) / len as f64).sin().powi(2);
-        re[i] = samples.get(start + i).copied().unwrap_or(0.0) as f64 * w;
+        *r = samples.get(start + i).copied().unwrap_or(0.0) as f64 * w;
     }
     fft(&mut re, &mut im);
     let bin = rate / n as f64;
