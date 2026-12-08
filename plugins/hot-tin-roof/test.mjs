@@ -393,6 +393,28 @@ test("mute keys silence a lane while held", async () => {
   assert.ok(peak(plugin.render(RATE)[0]) > 0.05, "back")
 })
 
+test("a roll shows on the Tune and Decay knobs while it plays", async () => {
+  // Snare alone, every hit rolling with Roll Pitch +7 and Roll Decay 30 %: while a
+  // roll's hits sound, the modulation buffer names Snare Tune and Snare Decay with
+  // the values the hit plays at (the knob draws an arc from its setting to there).
+  const values = byId({
+    "Kick Hits": 0, "Metal Hits": 0, "Blip Hits": 0, Mutate: 0,
+    "Snare Roll Chance": 1, "Snare Repeats": 8, "Snare Roll Rate": 25, "Snare Roll Pitch": 7, "Snare Roll Decay": 0.3,
+  })
+  const plugin = await loadPlugin(fmx, { sampleRate: RATE, tempo: 120, values, blockSize: 128 })
+  plugin.play(0)
+  const seen = []
+  for (let i = 0; i < RATE / 128; i++) {
+    plugin.render(128)
+    const m = plugin.buffer("modulation")
+    if (m[4] === id("Snare Tune")) seen.push([m[5], m[6], m[7]])
+  }
+  assert.ok(seen.length > 10, "the snare's slot never showed")
+  assert.ok(seen.some(([tune]) => tune > 1), "Tune never moved up with Roll Pitch")
+  assert.ok(seen.every(([, decayId]) => decayId === id("Snare Decay")))
+  assert.ok(seen.some(([, , decay]) => decay < 0.18 * 0.5), "Decay never shortened with Roll Decay")
+})
+
 test("buffers in silence: no playhead, no modulation, an empty Shape view", async () => {
   const plugin = await loadPlugin(fmx, { sampleRate: RATE })
   plugin.render(RATE / 4)
