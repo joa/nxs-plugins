@@ -23,13 +23,30 @@ use nxs_analysis::rhythm::{
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Keeps only onsets at or above the track's median strength (with `STRONG` set):
+/// a check that rolls aren't grains or textures read as hits.
 fn load_onsets(path: &Path) -> (Vec<f64>, Vec<Fingerprint>) {
+    let (t, p, s) = load_onsets_all(path);
+    if std::env::var("STRONG").is_err() {
+        return (t, p);
+    }
+    let median = percentile(&s, 0.5);
+    let keep: Vec<usize> = (0..t.len()).filter(|&i| s[i] >= median).collect();
+    (
+        keep.iter().map(|&i| t[i]).collect(),
+        keep.iter().map(|&i| p[i]).collect(),
+    )
+}
+
+fn load_onsets_all(path: &Path) -> (Vec<f64>, Vec<Fingerprint>, Vec<f64>) {
     let text = fs::read_to_string(path).unwrap();
     let mut times = Vec::new();
     let mut prints = Vec::new();
+    let mut strengths = Vec::new();
     for line in text.lines() {
         let v: Vec<f64> = line.split(',').map(|x| x.parse().unwrap()).collect();
         times.push(v[0]);
+        strengths.push(v[1]);
         let mut shape = [0.0; BANDS];
         shape.copy_from_slice(&v[3..3 + BANDS]);
         prints.push(Fingerprint {
@@ -38,7 +55,7 @@ fn load_onsets(path: &Path) -> (Vec<f64>, Vec<Fingerprint>) {
             loudest: v[2] as usize,
         });
     }
-    (times, prints)
+    (times, prints, strengths)
 }
 
 fn screen(data: &Path) {
@@ -102,7 +119,10 @@ fn stats(data: &Path) {
         let beats = fs::read_to_string(data.join("beats").join(format!("{id}.csv"))).unwrap();
         let downbeats: Vec<f64> = beats.lines().map(|l| l.trim().parse().unwrap()).collect();
         let bar = percentile(
-            &downbeats.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>(),
+            &downbeats
+                .windows(2)
+                .map(|w| w[1] - w[0])
+                .collect::<Vec<_>>(),
             0.5,
         );
         let sixteenth = bar / 16.0;
@@ -111,7 +131,11 @@ fn stats(data: &Path) {
         // Rolls.
         let found = rolls(&times, &prints, sixteenth);
         for r in &found {
-            let gaps: Vec<f64> = r.hits.windows(2).map(|w| times[w[1]] - times[w[0]]).collect();
+            let gaps: Vec<f64> = r
+                .hits
+                .windows(2)
+                .map(|w| times[w[1]] - times[w[0]])
+                .collect();
             let fit = fit_curve(&gaps);
             // Where the roll ends, against the grid: the last hit's offset from the
             // nearest sixteenth, as a share of a sixteenth (tracker grid).
@@ -127,7 +151,15 @@ fn stats(data: &Path) {
             };
             // The next onset of the same sound after the roll: does the roll lead
             // into it, and how far after the last hit?
-            all_rolls.push((id.to_string(), r.hits.len(), fit.first, fit.last, fit.curve, land, bpm));
+            all_rolls.push((
+                id.to_string(),
+                r.hits.len(),
+                fit.first,
+                fit.last,
+                fit.curve,
+                land,
+                bpm,
+            ));
         }
 
         // Timing around the grid.
@@ -171,7 +203,8 @@ fn stats(data: &Path) {
             d1.push(d(1));
             fresh.push(d(1).min(d(2)).min(d(4)));
         }
-        let share = |v: &[f64], t: f64| v.iter().filter(|x| **x > t).count() as f64 / v.len().max(1) as f64;
+        let share =
+            |v: &[f64], t: f64| v.iter().filter(|x| **x > t).count() as f64 / v.len().max(1) as f64;
         let mad = percentile(&even.iter().map(|x| x.abs()).collect::<Vec<_>>(), 0.5);
         lines.push(format!(
             "{id}: {bpm:.1} BPM, {bars} bars, {} rolls | even-16th residual: median |r| {:.2} ms, p5..p95 {:+.2}..{:+.2} ms, n {} | swing median {:.3} (bars {}) | bar change d1 median {:.2}, >0.25 {:.0} %, new (vs 1,2,4 back) >0.25 {:.0} %",
@@ -191,11 +224,15 @@ fn stats(data: &Path) {
         println!("{l}");
     }
 
-    println!("\nall even-16th residuals: n {}, median |r| {:.2} ms, p5..p95 {:+.2}..{:+.2} ms, p1..p99 {:+.2}..{:+.2} ms",
+    println!(
+        "\nall even-16th residuals: n {}, median |r| {:.2} ms, p5..p95 {:+.2}..{:+.2} ms, p1..p99 {:+.2}..{:+.2} ms",
         all_even.len(),
         percentile(&all_even.iter().map(|x| x.abs()).collect::<Vec<_>>(), 0.5) * 1e3,
-        percentile(&all_even, 0.05) * 1e3, percentile(&all_even, 0.95) * 1e3,
-        percentile(&all_even, 0.01) * 1e3, percentile(&all_even, 0.99) * 1e3);
+        percentile(&all_even, 0.05) * 1e3,
+        percentile(&all_even, 0.95) * 1e3,
+        percentile(&all_even, 0.01) * 1e3,
+        percentile(&all_even, 0.99) * 1e3
+    );
 
     let counts: Vec<f64> = all_rolls.iter().map(|r| r.1 as f64).collect();
     println!("\nrolls: {}", all_rolls.len());
@@ -210,23 +247,46 @@ fn stats(data: &Path) {
     for c in &counts {
         hist[(*c as usize).min(17)] += 1;
     }
-    println!("  histogram (hits: rolls): {:?}", hist.iter().enumerate().skip(3).map(|(k, n)| format!("{k}:{n}")).collect::<Vec<_>>());
+    println!(
+        "  histogram (hits: rolls): {:?}",
+        hist.iter()
+            .enumerate()
+            .skip(3)
+            .map(|(k, n)| format!("{k}:{n}"))
+            .collect::<Vec<_>>()
+    );
     // Rates in notes per bar at the track's tempo: a gap g at a sixteenth s is a
     // 1/(16·s/g) note.
     let note = |gap: f64, bpm: f64| 16.0 * (60.0 / bpm / 4.0) / gap;
     let firsts: Vec<f64> = all_rolls.iter().map(|r| note(r.2, r.6)).collect();
     let lasts: Vec<f64> = all_rolls.iter().map(|r| note(r.3, r.6)).collect();
-    let gaps_ms: Vec<f64> = all_rolls.iter().flat_map(|r| [r.2 * 1e3, r.3 * 1e3]).collect();
+    let gaps_ms: Vec<f64> = all_rolls
+        .iter()
+        .flat_map(|r| [r.2 * 1e3, r.3 * 1e3])
+        .collect();
     println!(
         "  first gap as a note (1/x): p5 {:.0}, median {:.0}, p95 {:.0}; last gap: p5 {:.0}, median {:.0}, p95 {:.0}",
-        percentile(&firsts, 0.05), percentile(&firsts, 0.5), percentile(&firsts, 0.95),
-        percentile(&lasts, 0.05), percentile(&lasts, 0.5), percentile(&lasts, 0.95)
+        percentile(&firsts, 0.05),
+        percentile(&firsts, 0.5),
+        percentile(&firsts, 0.95),
+        percentile(&lasts, 0.05),
+        percentile(&lasts, 0.5),
+        percentile(&lasts, 0.95)
     );
-    println!("  gaps in ms (first and last): p5 {:.1}, median {:.1}, p95 {:.1}", percentile(&gaps_ms, 0.05), percentile(&gaps_ms, 0.5), percentile(&gaps_ms, 0.95));
+    println!(
+        "  gaps in ms (first and last): p5 {:.1}, median {:.1}, p95 {:.1}",
+        percentile(&gaps_ms, 0.05),
+        percentile(&gaps_ms, 0.5),
+        percentile(&gaps_ms, 0.95)
+    );
     let ratio: Vec<f64> = all_rolls.iter().map(|r| r.3 / r.2).collect();
     println!(
         "  last/first gap: p5 {:.2}, p25 {:.2}, median {:.2}, p75 {:.2}, p95 {:.2}",
-        percentile(&ratio, 0.05), percentile(&ratio, 0.25), percentile(&ratio, 0.5), percentile(&ratio, 0.75), percentile(&ratio, 0.95)
+        percentile(&ratio, 0.05),
+        percentile(&ratio, 0.25),
+        percentile(&ratio, 0.5),
+        percentile(&ratio, 0.75),
+        percentile(&ratio, 0.95)
     );
     let long: Vec<_> = all_rolls.iter().filter(|r| r.1 >= 5).collect();
     let by = |c: Curve| long.iter().filter(|r| r.4 == c).count();
@@ -236,10 +296,18 @@ fn stats(data: &Path) {
         by(Curve::Constant),
         by(Curve::Geometric),
         by(Curve::Linear),
-        long.iter().filter(|r| r.4 != Curve::Constant && r.3 < r.2).count(),
-        long.iter().filter(|r| r.4 != Curve::Constant && r.3 > r.2).count()
+        long.iter()
+            .filter(|r| r.4 != Curve::Constant && r.3 < r.2)
+            .count(),
+        long.iter()
+            .filter(|r| r.4 != Curve::Constant && r.3 > r.2)
+            .count()
     );
-    let land: Vec<f64> = all_rolls.iter().map(|r| r.5).filter(|x| x.is_finite()).collect();
+    let land: Vec<f64> = all_rolls
+        .iter()
+        .map(|r| r.5)
+        .filter(|x| x.is_finite())
+        .collect();
     println!(
         "  last hit from the nearest 16th (share of a 16th): within ±0.1: {:.0} %, ±0.25: {:.0} %",
         land.iter().filter(|x| x.abs() <= 0.1).count() as f64 * 100.0 / land.len() as f64,
@@ -266,7 +334,13 @@ struct MetalHit {
 fn metal(data: &Path) {
     use nxs_analysis::partials::{even_spacing, partials};
     use nxs_analysis::spectral::centroid;
-    let corpus = fs::read_to_string(data.join("corpus.txt")).unwrap();
+    // METAL_POOL: look in the whole pool, not only the corpus (clear hits are rare).
+    let list = if std::env::var("METAL_POOL").is_ok() {
+        "pool-ids.txt"
+    } else {
+        "corpus.txt"
+    };
+    let corpus = fs::read_to_string(data.join(list)).unwrap();
     let mut hits: Vec<MetalHit> = Vec::new();
     let mut considered = 0;
     for id in corpus.split_whitespace() {
@@ -292,7 +366,10 @@ fn metal(data: &Path) {
                 (1..=4).any(|n| {
                     let f0 = f / n as f64;
                     f0 > 50.0
-                        && hz.iter().filter(|&&g| ((g / f0) - (g / f0).round()).abs() * f0 <= 0.02 * g).count() as f64
+                        && hz
+                            .iter()
+                            .filter(|&&g| ((g / f0) - (g / f0).round()).abs() * f0 <= 0.02 * g)
+                            .count() as f64
                             >= 0.75 * hz.len() as f64
                 })
             });
@@ -302,7 +379,8 @@ fn metal(data: &Path) {
             let start = (times[i] * rate) as usize;
             let end = ((times[i] + 0.05) * rate) as usize;
             let c = centroid(&x[start..end.min(x.len())], rate, (200.0, 20000.0));
-            let mut parts: Vec<(f64, f64, f64)> = ringing.iter().map(|p| (p.hz, p.t60, p.level_db)).collect();
+            let mut parts: Vec<(f64, f64, f64)> =
+                ringing.iter().map(|p| (p.hz, p.t60, p.level_db)).collect();
             parts.sort_by(|a, b| a.0.total_cmp(&b.0));
             hits.push(MetalHit {
                 track: id.to_string(),
@@ -310,11 +388,18 @@ fn metal(data: &Path) {
                 print: prints[i],
                 partials: parts,
                 centroid: c,
-                spacing: if hz.len() >= 5 { even_spacing(&hz, 0.03, 80.0) } else { f64::NAN },
+                spacing: if hz.len() >= 5 {
+                    even_spacing(&hz, 0.03, 80.0)
+                } else {
+                    f64::NAN
+                },
             });
         }
     }
-    println!("considered {considered} clear bright onsets; {} metallic hits", hits.len());
+    println!(
+        "considered {considered} clear bright onsets; {} metallic hits",
+        hits.len()
+    );
     let per_track: Vec<String> = corpus
         .split_whitespace()
         .map(|id| format!("{id}:{}", hits.iter().filter(|h| h.track == id).count()))
@@ -324,21 +409,57 @@ fn metal(data: &Path) {
         return;
     }
     let counts: Vec<f64> = hits.iter().map(|h| h.partials.len() as f64).collect();
-    println!("partials per hit: p10 {:.0}, median {:.0}, p90 {:.0}", percentile(&counts, 0.1), percentile(&counts, 0.5), percentile(&counts, 0.9));
+    println!(
+        "partials per hit: p10 {:.0}, median {:.0}, p90 {:.0}",
+        percentile(&counts, 0.1),
+        percentile(&counts, 0.5),
+        percentile(&counts, 0.9)
+    );
     let cents: Vec<f64> = hits.iter().map(|h| h.centroid).collect();
-    println!("centroid 0-50 ms: p10 {:.0}, median {:.0}, p90 {:.0} Hz", percentile(&cents, 0.1), percentile(&cents, 0.5), percentile(&cents, 0.9));
+    println!(
+        "centroid 0-50 ms: p10 {:.0}, median {:.0}, p90 {:.0} Hz",
+        percentile(&cents, 0.1),
+        percentile(&cents, 0.5),
+        percentile(&cents, 0.9)
+    );
     let lowest: Vec<f64> = hits.iter().map(|h| h.partials[0].0).collect();
-    println!("lowest partial: p10 {:.0}, median {:.0}, p90 {:.0} Hz", percentile(&lowest, 0.1), percentile(&lowest, 0.5), percentile(&lowest, 0.9));
+    println!(
+        "lowest partial: p10 {:.0}, median {:.0}, p90 {:.0} Hz",
+        percentile(&lowest, 0.1),
+        percentile(&lowest, 0.5),
+        percentile(&lowest, 0.9)
+    );
     // Ratios to the lowest partial.
-    let ratios: Vec<f64> = hits.iter().flat_map(|h| h.partials.iter().skip(1).map(move |p| p.0 / h.partials[0].0)).collect();
+    let ratios: Vec<f64> = hits
+        .iter()
+        .flat_map(|h| {
+            h.partials
+                .iter()
+                .skip(1)
+                .map(move |p| p.0 / h.partials[0].0)
+        })
+        .collect();
     let mut hist = [0usize; 12];
     for r in &ratios {
         hist[((r - 1.0) / 0.5).floor().clamp(0.0, 11.0) as usize] += 1;
     }
     println!("ratios to the lowest partial, in bins of 0.5 from 1.0: {hist:?}");
-    println!("ratio p10 {:.2}, median {:.2}, p90 {:.2}", percentile(&ratios, 0.1), percentile(&ratios, 0.5), percentile(&ratios, 0.9));
-    let t60: Vec<f64> = hits.iter().flat_map(|h| h.partials.iter().map(|p| p.1)).collect();
-    println!("partial T60: p10 {:.3}, median {:.3}, p90 {:.3} s", percentile(&t60, 0.1), percentile(&t60, 0.5), percentile(&t60, 0.9));
+    println!(
+        "ratio p10 {:.2}, median {:.2}, p90 {:.2}",
+        percentile(&ratios, 0.1),
+        percentile(&ratios, 0.5),
+        percentile(&ratios, 0.9)
+    );
+    let t60: Vec<f64> = hits
+        .iter()
+        .flat_map(|h| h.partials.iter().map(|p| p.1))
+        .collect();
+    println!(
+        "partial T60: p10 {:.3}, median {:.3}, p90 {:.3} s",
+        percentile(&t60, 0.1),
+        percentile(&t60, 0.5),
+        percentile(&t60, 0.9)
+    );
     // Does T60 fall with frequency within a hit? Slope of log T60 on log f.
     let slopes: Vec<f64> = hits
         .iter()
@@ -351,14 +472,31 @@ fn metal(data: &Path) {
             pts.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum::<f64>() / sxx
         })
         .collect();
-    println!("T60 against frequency (log-log slope): p10 {:.2}, median {:.2}, p90 {:.2}", percentile(&slopes, 0.1), percentile(&slopes, 0.5), percentile(&slopes, 0.9));
-    let spread: Vec<f64> = hits.iter().map(|h| {
-        let l: Vec<f64> = h.partials.iter().map(|p| p.1.ln()).collect();
-        let m = l.iter().sum::<f64>() / l.len() as f64;
-        (l.iter().map(|x| (x - m).powi(2)).sum::<f64>() / l.len() as f64).sqrt()
-    }).collect();
-    println!("spread of ln T60 within a hit: p10 {:.2}, median {:.2}, p90 {:.2}", percentile(&spread, 0.1), percentile(&spread, 0.5), percentile(&spread, 0.9));
-    let sp: Vec<f64> = hits.iter().map(|h| h.spacing).filter(|s| s.is_finite()).collect();
+    println!(
+        "T60 against frequency (log-log slope): p10 {:.2}, median {:.2}, p90 {:.2}",
+        percentile(&slopes, 0.1),
+        percentile(&slopes, 0.5),
+        percentile(&slopes, 0.9)
+    );
+    let spread: Vec<f64> = hits
+        .iter()
+        .map(|h| {
+            let l: Vec<f64> = h.partials.iter().map(|p| p.1.ln()).collect();
+            let m = l.iter().sum::<f64>() / l.len() as f64;
+            (l.iter().map(|x| (x - m).powi(2)).sum::<f64>() / l.len() as f64).sqrt()
+        })
+        .collect();
+    println!(
+        "spread of ln T60 within a hit: p10 {:.2}, median {:.2}, p90 {:.2}",
+        percentile(&spread, 0.1),
+        percentile(&spread, 0.5),
+        percentile(&spread, 0.9)
+    );
+    let sp: Vec<f64> = hits
+        .iter()
+        .map(|h| h.spacing)
+        .filter(|s| s.is_finite())
+        .collect();
     println!(
         "even spacing (hits with 5+ partials: {}): share >= 0.9: {:.0} %, <= 0.6: {:.0} %, median {:.2}",
         sp.len(),
@@ -383,7 +521,8 @@ fn metal(data: &Path) {
             .filter(|&j| {
                 !used[j]
                     && hits[j].track == hits[i].track
-                    && distance_db(&hits[i].print, &hits[j].print) <= nxs_analysis::rhythm::SAME_SOUND_DB
+                    && distance_db(&hits[i].print, &hits[j].print)
+                        <= nxs_analysis::rhythm::SAME_SOUND_DB
                     && (hits[j].partials[0].0 / hits[i].partials[0].0 - 1.0).abs() <= 0.03
             })
             .collect();
@@ -398,8 +537,14 @@ fn metal(data: &Path) {
             let m = v.iter().sum::<f64>() / v.len() as f64;
             (v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / v.len() as f64).sqrt()
         };
-        let f: Vec<f64> = members.iter().map(|&j| 1200.0 * hits[j].partials[0].0.log2()).collect();
-        let t: Vec<f64> = members.iter().map(|&j| hits[j].partials[0].1.ln()).collect();
+        let f: Vec<f64> = members
+            .iter()
+            .map(|&j| 1200.0 * hits[j].partials[0].0.log2())
+            .collect();
+        let t: Vec<f64> = members
+            .iter()
+            .map(|&j| hits[j].partials[0].1.ln())
+            .collect();
         let c: Vec<f64> = members.iter().map(|&j| hits[j].centroid.ln()).collect();
         let l: Vec<f64> = members.iter().map(|&j| hits[j].print.level_db).collect();
         cents_dev.push(sd(&f));
@@ -411,10 +556,14 @@ fn metal(data: &Path) {
     if groups > 0 {
         println!(
             "  between repeats (SD): lowest partial p50 {:.1} / p90 {:.1} cents; its T60 p50 {:.0} / p90 {:.0} %; centroid p50 {:.1} / p90 {:.1} %; level p50 {:.1} / p90 {:.1} dB",
-            percentile(&cents_dev, 0.5), percentile(&cents_dev, 0.9),
-            percentile(&t60_dev, 0.5), percentile(&t60_dev, 0.9),
-            percentile(&centroid_dev, 0.5), percentile(&centroid_dev, 0.9),
-            percentile(&level_dev, 0.5), percentile(&level_dev, 0.9)
+            percentile(&cents_dev, 0.5),
+            percentile(&cents_dev, 0.9),
+            percentile(&t60_dev, 0.5),
+            percentile(&t60_dev, 0.9),
+            percentile(&centroid_dev, 0.5),
+            percentile(&centroid_dev, 0.9),
+            percentile(&level_dev, 0.5),
+            percentile(&level_dev, 0.9)
         );
     }
     let _ = hits.iter().map(|h| h.time).sum::<f64>();

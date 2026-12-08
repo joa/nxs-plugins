@@ -60,12 +60,18 @@ pub fn fingerprint(samples: &[f32], rate: f64, time: f64, length: f64) -> Finger
     for (b, band) in bands.iter_mut().enumerate() {
         let f0 = low * (high / low).powf(b as f64 / BANDS as f64);
         let f1 = low * (high / low).powf((b + 1) as f64 / BANDS as f64);
-        let (k0, k1) = ((f0 / bin) as usize, ((f1 / bin) as usize).max((f0 / bin) as usize + 1));
-        let e: f64 = (k0..k1).map(|k| re[k] * re[k] + im[k] * im[k]).sum::<f64>() / (k1 - k0) as f64;
+        let (k0, k1) = (
+            (f0 / bin) as usize,
+            ((f1 / bin) as usize).max((f0 / bin) as usize + 1),
+        );
+        let e: f64 =
+            (k0..k1).map(|k| re[k] * re[k] + im[k] * im[k]).sum::<f64>() / (k1 - k0) as f64;
         *band = 10.0 * (e + 1e-20).log10();
     }
     let mean = bands.iter().sum::<f64>() / BANDS as f64;
-    let loudest = (0..BANDS).max_by(|&a, &b| bands[a].total_cmp(&bands[b])).unwrap_or(0);
+    let loudest = (0..BANDS)
+        .max_by(|&a, &b| bands[a].total_cmp(&bands[b]))
+        .unwrap_or(0);
     let mut shape = [0.0; BANDS];
     for b in 0..BANDS {
         shape[b] = bands[b] - mean;
@@ -79,7 +85,12 @@ pub fn fingerprint(samples: &[f32], rate: f64, time: f64, length: f64) -> Finger
 
 /// RMS difference of two shapes, dB.
 pub fn distance_db(a: &Fingerprint, b: &Fingerprint) -> f64 {
-    let s: f64 = a.shape.iter().zip(&b.shape).map(|(x, y)| (x - y).powi(2)).sum();
+    let s: f64 = a
+        .shape
+        .iter()
+        .zip(&b.shape)
+        .map(|(x, y)| (x - y).powi(2))
+        .sum();
     (s / BANDS as f64).sqrt()
 }
 
@@ -169,7 +180,13 @@ fn line(y: &[f64]) -> (f64, f64) {
 /// seconds) wins.
 pub fn fit_curve(gaps: &[f64]) -> CurveFit {
     let rms = |pred: &dyn Fn(usize) -> f64| {
-        (gaps.iter().enumerate().map(|(k, g)| (g - pred(k)).powi(2)).sum::<f64>() / gaps.len() as f64).sqrt()
+        (gaps
+            .iter()
+            .enumerate()
+            .map(|(k, g)| (g - pred(k)).powi(2))
+            .sum::<f64>()
+            / gaps.len() as f64)
+            .sqrt()
     };
     let last_k = gaps.len() - 1;
     let logs: Vec<f64> = gaps.iter().map(|g| g.ln()).collect();
@@ -279,7 +296,11 @@ pub fn grid_residuals(times: &[f64], downbeats: &[f64]) -> Vec<Placed> {
 /// Swing of one bar's placed onsets: the share of an eighth note the first sixteenth
 /// of a pair gets (50 % straight), from the odd sixteenths' mean residual.
 pub fn swing(placed: &[Placed], sixteenth_seconds: f64) -> Option<f64> {
-    let odd: Vec<f64> = placed.iter().filter(|q| q.sixteenth % 2 == 1).map(|q| q.residual).collect();
+    let odd: Vec<f64> = placed
+        .iter()
+        .filter(|q| q.sixteenth % 2 == 1)
+        .map(|q| q.residual)
+        .collect();
     if odd.is_empty() {
         return None;
     }
@@ -332,11 +353,26 @@ mod tests {
             (2.5, Hit::Click, 0.5),
         ];
         for (k, (t, h, g)) in hits.iter().enumerate() {
-            add(&mut x, RATE, *h, (t * RATE) as usize, *g, k as u32, Some((0.3 * RATE) as usize));
+            add(
+                &mut x,
+                RATE,
+                *h,
+                (t * RATE) as usize,
+                *g,
+                k as u32,
+                Some((0.3 * RATE) as usize),
+            );
         }
-        let p: Vec<Fingerprint> = hits.iter().map(|(t, _, _)| fingerprint(&x, RATE, *t, 0.02)).collect();
+        let p: Vec<Fingerprint> = hits
+            .iter()
+            .map(|(t, _, _)| fingerprint(&x, RATE, *t, 0.02))
+            .collect();
         let same = distance_db(&p[0], &p[1]);
-        let different = [distance_db(&p[0], &p[2]), distance_db(&p[0], &p[3]), distance_db(&p[2], &p[3])];
+        let different = [
+            distance_db(&p[0], &p[2]),
+            distance_db(&p[0], &p[3]),
+            distance_db(&p[2], &p[3]),
+        ];
         println!("same {same:.1} dB, different {different:.1?} dB");
         assert!(same < SAME_SOUND_DB);
         assert!(different.iter().all(|d| *d > SAME_SOUND_DB * 2.0));
@@ -351,7 +387,15 @@ mod tests {
         for k in 0..60 {
             let t = 0.2 + k as f64 * sixteenth;
             if !(1.5..2.4).contains(&t) && !(3.5..4.2).contains(&t) {
-                add(&mut x, RATE, Hit::Metal, (t * RATE) as usize, 0.2, 100 + k, Some((0.08 * RATE) as usize));
+                add(
+                    &mut x,
+                    RATE,
+                    Hit::Metal,
+                    (t * RATE) as usize,
+                    0.2,
+                    100 + k,
+                    Some((0.08 * RATE) as usize),
+                );
             }
         }
         let mut planted = Vec::new();
@@ -364,13 +408,41 @@ mod tests {
             }
             for (k, w) in times.windows(2).enumerate() {
                 let choke = ((w[1] - w[0]) * RATE) as usize;
-                add(x, RATE, Hit::Noise, (w[0] * RATE) as usize, 0.5, seed + k as u32, Some(choke));
+                add(
+                    x,
+                    RATE,
+                    Hit::Noise,
+                    (w[0] * RATE) as usize,
+                    0.5,
+                    seed + k as u32,
+                    Some(choke),
+                );
             }
-            add(x, RATE, Hit::Noise, (t * RATE) as usize, 0.5, seed + 99, Some((0.05 * RATE) as usize));
+            add(
+                x,
+                RATE,
+                Hit::Noise,
+                (t * RATE) as usize,
+                0.5,
+                seed + 99,
+                Some((0.05 * RATE) as usize),
+            );
             planted.push((times.len(), gaps[0], *gaps.last().unwrap()));
         };
-        roll(&mut x, 1.6, (0..7).map(|k| 0.040 * (15.0f64 / 40.0).powf(k as f64 / 6.0)).collect(), 1);
-        roll(&mut x, 3.6, (0..5).map(|k| 0.020 + 0.025 * k as f64 / 4.0).collect(), 50);
+        roll(
+            &mut x,
+            1.6,
+            (0..7)
+                .map(|k| 0.040 * (15.0f64 / 40.0).powf(k as f64 / 6.0))
+                .collect(),
+            1,
+        );
+        roll(
+            &mut x,
+            3.6,
+            (0..5).map(|k| 0.020 + 0.025 * k as f64 / 4.0).collect(),
+            50,
+        );
 
         let found = onsets(&x, RATE, &OnsetSettings::default());
         let times: Vec<f64> = found.iter().map(|o| o.time).collect();
@@ -383,15 +455,33 @@ mod tests {
         let found_rolls = rolls(&times, &prints, sixteenth);
         assert_eq!(found_rolls.len(), 2, "{found_rolls:?}");
         for (r, (count, first, last)) in found_rolls.iter().zip(&planted) {
-            let gaps: Vec<f64> = r.hits.windows(2).map(|w| times[w[1]] - times[w[0]]).collect();
+            let gaps: Vec<f64> = r
+                .hits
+                .windows(2)
+                .map(|w| times[w[1]] - times[w[0]])
+                .collect();
             let fit = fit_curve(&gaps);
-            println!("{} hits, {:?}, {:.1} → {:.1} ms", r.hits.len(), fit.curve, fit.first * 1e3, fit.last * 1e3);
+            println!(
+                "{} hits, {:?}, {:.1} → {:.1} ms",
+                r.hits.len(),
+                fit.curve,
+                fit.first * 1e3,
+                fit.last * 1e3
+            );
             assert_eq!(r.hits.len(), *count);
             assert!((fit.first - first).abs() < 0.001 && (fit.last - last).abs() < 0.001);
         }
         let curves: Vec<Curve> = found_rolls
             .iter()
-            .map(|r| fit_curve(&r.hits.windows(2).map(|w| times[w[1]] - times[w[0]]).collect::<Vec<_>>()).curve)
+            .map(|r| {
+                fit_curve(
+                    &r.hits
+                        .windows(2)
+                        .map(|w| times[w[1]] - times[w[0]])
+                        .collect::<Vec<_>>(),
+                )
+                .curve
+            })
             .collect();
         assert_eq!(curves, [Curve::Geometric, Curve::Linear]);
     }
@@ -423,9 +513,15 @@ mod tests {
             }
         }
         // The tracker's downbeats are off by a few ms, as real ones are.
-        let downbeats: Vec<f64> = (0..=32).map(|b| 0.5 + b as f64 * 16.0 * sixteenth + 0.004).collect();
+        let downbeats: Vec<f64> = (0..=32)
+            .map(|b| 0.5 + b as f64 * 16.0 * sixteenth + 0.004)
+            .collect();
         let placed = grid_residuals(&times, &downbeats);
-        let even: Vec<f64> = placed.iter().filter(|q| q.sixteenth % 2 == 0).map(|q| q.residual).collect();
+        let even: Vec<f64> = placed
+            .iter()
+            .filter(|q| q.sixteenth % 2 == 0)
+            .map(|q| q.residual)
+            .collect();
         let sd = |v: &[f64]| {
             let m = v.iter().sum::<f64>() / v.len() as f64;
             (v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / v.len() as f64).sqrt()

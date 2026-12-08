@@ -121,26 +121,195 @@ Looked at and not used: the 808 cowbell paper ("More Cowbell", AES 137, 2014;
 paywalled), cymbal, hi-hat, cowbell, agogo, brake-drum and anvil modal tables (none
 measured and open), Chaigne/Touzé reviews (damping assumed, not measured).
 
-## 4. Rhythm, measured (first pass, not yet reviewed)
+## 4. Rhythm, measured
 
 Corpus: 8 tracks (6 artists) chosen from a 62-track pool by the screening rule in
-`tools/rhythm-machine/README.md`. Tempos after the octave rule: 124–234 BPM (one
-track doubled to 234 BPM is probably a 117 BPM track; ms figures don't depend on it).
+`tools/rhythm-machine/README.md` (two duplicate recordings skipped). Tempos after the
+octave rule: 124–234 BPM; the 234 BPM track is probably 117 BPM doubled by the fixed
+rule, which changes its note values but not its milliseconds.
+
+| Quantity | All onsets | Strong onsets only (≥ track median) |
+| --- | --- | --- |
+| Rolls found | 3375 | 1164 |
+| Hits per roll | p5 3, median 4, p95 11, max 47 | p5 3, median 4, p95 10, max 34 |
+| Gap, first and last | p5 6.3, median 12.9, p95 37.6 ms | p5 6.0, median 14.1, p95 44.7 ms |
+| Gap as a note | 1/263 … 1/41, median 1/110 | 1/278 … 1/33, median 1/105 |
+| Last gap / first gap | p5 0.59, p25–p75 1.00, p95 2.01 | p5 0.57, p25–p75 1.00, p95 2.04 |
+| Curve, rolls of 5+ hits | constant 348, geometric 388, linear 413 | constant 104, geometric 148, linear 129 |
+| Speeding up / slowing down | 287 / 514 | 67 / 210 |
+| Last roll hit within ±0.1 / ±0.25 of a 16th | 19 % / 46 % | 20 % / 53 % |
+
+The strong-only rerun checks that the rolls are hits and not grains or textures read
+as hits: the shape holds. Rolls here are buzz rolls, mostly 1/64 to 1/128 notes, most
+of them steady; a quarter change speed, by up to 2× either way, and slowing down is
+three times as common as speeding up. Most roll endings are *not* on a sixteenth.
+
+| Timing and change | Value |
+| --- | --- |
+| Even-16th residual around the 4-bar grid (14 349 hits) | median \|r\| 4.95 ms; p5..p95 −16.5..+18.6 ms; p1..p99 −23.0..+24.4 ms |
+| Per track, median \|r\| | 3.5–15.3 ms (detector floor ≈ 0.7 ms between instruments) |
+| Swing, per-track median | 0.497–0.533 (straight; one track at 53 %) |
+| Bars differing from the previous (Jaccard > 0.25) | 70–100 % per track; median distance 0.40–0.81 |
+| Bars new against 1, 2 and 4 bars back (> 0.25) | 40–100 % per track |
+
+The residual spread is an upper bound on deliberate push and drag: hits a quarter of
+a sixteenth off the grid (triplets, flams) are already left out, but programmed
+off-grid figures within it count.
+
+## 5. Metal, measured
+
+`rhythm_corpus metal` takes hits with 150 ms clear after them, most energy above
+1 kHz, at least 4 partials decaying as exponentials (r² ≥ 0.8, T60 30 ms–5 s) and no
+harmonic series. In the 8-track corpus only 38 onsets were clear and 2 were metal (a
+**miss**: this music rarely leaves room after a hit), so the same rule was run on the
+whole 62-track pool: 603 clear bright onsets, **36 metallic hits** from 15 tracks.
 
 | Quantity | Value |
 | --- | --- |
-| Rolls found | 3375 |
-| Hits per roll | p5 3, median 4, p95 11, max 47 (16+ hits: 55 rolls) |
-| Gap (first and last) | p5 6.3 ms, median 12.9 ms, p95 37.6 ms (as a note: 1/41 … 1/263, median 1/110) |
-| Last gap / first gap | p5 0.59, p25–p75 1.00, p95 2.01 |
-| Curve, rolls of 5+ hits (1149) | constant 348, geometric 388, linear 413; speeding up 287, slowing down 514 |
-| Last roll hit within ±0.1 / ±0.25 of a 16th | 19 % / 46 % |
-| Even-16th residual around the fitted grid (14 349 hits) | median \|r\| 4.95 ms, p5..p95 −16.5..+18.6 ms |
-| Swing (per-track median) | 0.497–0.533 (nearly straight) |
-| Bar differs from the previous (Jaccard > 0.25) | 70–100 % per track; new vs 1, 2 and 4 bars back: 40–100 % |
+| Partials per hit | p10 4, median 5, p90 8 |
+| Lowest partial | p10 1390, median 4311, p90 8188 Hz |
+| Ratios to the lowest | p10 1.19, median 2.15, p90 4.88 |
+| Partial T60 | p10 0.09, median 0.17, p90 0.43 s |
+| T60 against frequency (log-log slope per hit) | p10 −0.71, median 0.02, p90 0.58: no common law |
+| Spread of ln T60 within a hit | median 0.30 (decays differ by about ×1.35 per partial) |
+| Centroid, first 50 ms | p10 1.2, median 3.1, p90 6.8 kHz |
+| Even spacing (28 hits with 5+ partials) | ≥ 0.9 (FM-like): 4 %; ≤ 0.6 (modal): 75 %; median 0.57 |
+| Repeats of one sound (3+ in a track) | 1 group: 0.3 cents, T60 3 %, centroid 2 %, level 0.5 dB |
 
-**Open before these set any range:** the median 13 ms gap and the ±17 ms residual
-spread are far above the detector's floor but may include flams, grain textures and
-mixed sounds read as one; they need a review (examples listened to, a stricter
-roll filter) before they become Curve, Push/Drag, Swing and Mutate ranges. The metal
-measurement (`rhythm_corpus metal`) is written but not run.
+**Voice model: modal.** Three hits in four have partials off any even spacing (bars,
+plates, bells), each partial decays on its own exponential with its own rate, and
+there are few of them (≤ 8 at p90). That is what `nxs_dsp::modal` (Whiskers' phasor
+bank) does, retunable without clicks and cheap: 8 modes are two `F4` lanes. FM or
+ring modulation would put the partials on even spacings, which only 4 % of hits show.
+
+**Per-hit variation: bounds from the literature, not the music.** The single repeated
+sound in the pool repeats almost exactly (a sample played again), so the music gives
+no variation to copy. The bounds come from how real metal varies:
+
+| What varies per hit | Bound at Vary 100 % | Source |
+| --- | --- | --- |
+| Each mode's frequency | ±0.6 % (±10 cents), independent per mode | ST: strike side moves modes ≤ 0.6 % |
+| Whole-hit pitch (a harder blow) | ±1 semitone | RF: up to 3 semitones on large gongs; bounded at 1 (**E**: beyond it reads as a melody) |
+| Each mode's T60 | ±30 % | EB: the suspension alone moves α by ~30 % |
+| Mode levels (strike position) | ±6 dB | **E** (ST: side B loses f1 entirely, so large changes are physical) |
+
+The per-hit spectral distance test bounds the result: at Vary 100 % the fingerprint
+distance between two hits of one setting stays under a stated ceiling, measured on
+the built voice, and above zero.
+
+## 6. Design proposed for approval
+
+### Reuse (nothing third)
+
+| Piece | From | How |
+| --- | --- | --- |
+| Kick and Snare voices (machine ends: swept sine with click; tuned body with wires) | Boots & Cats Machine `boots.rs`, `cats.rs` | moved into `nxs-dsp` with a bit-exact test against B&C, as Nine Lives did; a `reseed(hash)` per hit added (B&C keeps its free-running noise) |
+| Metal voice | Whiskers' `nxs_dsp::modal` bank and `nxs_dsp::materials` | a new material set from the cited tables (CA bell, ST triangle, BR splash, PB tube) |
+| Blip | `nxs_dsp` oscillators (PolyBLEP/MinBLEP) | a short pitched pulse |
+| Sample-exact clock | B&C `clock.rs` | moved into `nxs-dsp`, extended to rolls and per-lane steps |
+| Counter-based hash | Schrödinger's private splitmix64 | moved into `nxs-dsp` (`hash`), bit-exact test against Schrödinger |
+| Output ceiling | B&C's memoryless cubic soft clip | moved; zero latency, so steps stay sample-exact |
+
+A plugin crate can't be a wasm dependency (export symbols collide), hence the moves.
+Every random choice re-seeds noise and oscillator phases from the hash at the hit, so
+nothing depends on how many samples ran before: that is what makes block-size and
+jump identity possible.
+
+### Parameters (ranges from §4 and §5; **E** where nothing was measured)
+
+Per lane (Kick, Snare, Metal, Blip), 13 sequence params:
+
+| Param | Range | Default | Why |
+| --- | --- | --- | --- |
+| Steps | 1–32 | 16 (Kick 16, Snare 12, Metal 7, Blip 11: lopsided by default) | brief |
+| Hits | 0–Steps (Euclidean) | 4 / 3 / 3 / 4 | brief |
+| Rotate | 0–31 | 0 | brief |
+| Rate | 1/8, 1/16, 1/32 and triplets | 1/16 | lanes of different lengths need a step length; **E** |
+| Chance | 0–100 % | 100 % | brief |
+| Swing | 50–75 % | 50 % | measured 49.7–53.3 %; 75 % kept as B&C's ceiling |
+| Push/Drag | ±25 ms | 0 | measured p1..p99 of grid residuals −23..+24 ms |
+| Level | −inf…+6 dB | 0 dB | |
+| Roll Chance | 0–100 % | Kick 0, Snare 20, Metal 10, Blip 0 % (**E**) | brief |
+| Repeats | 2–16 | 4 | measured median 4, p95 10–11, rare to 34 |
+| Roll Rate | 1/32, 1/48, 1/64, 1/96, 1/128 | 1/96 | measured gaps 1/33…1/278, median 1/105 |
+| Curve | −1…+1: last/first gap 0.5…2× (geometric) | 0 (steady) | measured ratio p5 0.57, p95 2.04, median 1.00; geometric and linear fit about equally (148 / 129), geometric chosen for a closed form symmetric in speed-up and slow-down |
+| Roll Pitch | ±12 semitones over the roll | 0 | **E**: not measured |
+| Roll Decay | 5–100 % of the hit's length inside a roll | 50 % | **E** |
+
+Per voice (sound): Kick Tune, Decay, Punch; Snare Tune, Decay, Snap; Metal Material
+(Bell, Triangle, Splash, Tube), Tune, Decay (0.05–1 s, default 0.17 s: measured
+median T60), Vary (0–100 %: the §5 bounds); Blip Tune, Decay, Shape.
+
+Global: Seed (0–9999), Mutate (0–100 %, default 40 %: measured bar distance median
+0.40–0.81 per track; at 40 % the expected distance is the calmest track's), Lock
+(Off/On) and Lock Bar (a stepped param the UI writes with the current bar, so a
+render or a fresh instance sees the frozen bar), Bar (beats, 1–16, default 4: the DSP
+has no time signature), Level. The shared envelope block (8 params). About 80 params.
+
+### Envelope: one shared block
+
+One block, called Shape, multiplies every hit (as in B&C), with its gate open from a
+hit to that lane's next hit. One per lane would add 24 params and three more envelope
+panels to a page that already holds four lanes; the drums' timbre is in each voice's
+own Decay, and the envelope's job here is gating (tight drill'n'bass gates are a short
+decay and low sustain on all lanes at once). An `EnvelopeView` (`env-<base>`) shows
+all 8 voice slots (2 per lane). Knobs moved live show modulation: each lane's Tune
+(Roll Pitch ramp) and the Metal Decay (Roll Decay).
+
+### Notes
+
+The machine plays from the transport by itself; notes are performance switches. Held
+while playing: C1, D1, F#1, A#1 (36/38/42/46, B&C's keys) force rolls on that lane's
+next hits (a fill; velocity sets the roll's level), and C2, D2, F#2, A#2 mute the lane.
+Both take effect from the next step, since a note arrives only at block start.
+Stopped: a key plays the lane's sound once (audition). Start/stop by note is rejected:
+it duplicates the transport and breaks "same position, same output". Bit-identity is
+proven without notes; with notes, the effect is quantised to steps, so it can move by
+one step only when the host's block boundary straddles one.
+
+### Transport, realignment, rolls
+
+- **Realign from position.** Lane step k sits at song time k × Rate from the song
+  start; its pattern index is k mod Steps. Nothing counts along on its own, so a
+  stop, loop or jump realigns at the next block (B&C's clock rule).
+- **Hash.** Every choice is splitmix64(Seed, bar, lane, k, purpose), with bar =
+  floor(position / Bar). Lock replaces bar with Lock Bar and k with k mod (steps per
+  bar), so the frozen bar repeats.
+- **Rolls in closed form.** A roll leads *into* its step: n hits over (n−1) × Roll
+  Rate ending exactly on the step's time T (in quarters). With gap ratio r per hit
+  (r = ratio^(1/(n−2))), t_j = T − g₁·(r^j − r^(n−1))/(1 − r) (r = 1: equal gaps), so
+  j = n−1 gives T exactly. Computed in song time every block, the last hit stays on
+  the grid across tempo changes and bar lines (a roll belongs to its target's bar).
+  (The music measured mostly ends rolls off the 16th grid; here they land on the
+  lane's step, which can itself be pushed by Push/Drag.)
+- **Choke and voices.** Each roll hit hands the lane's voice to a fresh slot and fades
+  the old one (Whiskers' handover, a few ms, no click). Lane hits that fall inside a
+  roll's span are absorbed; the target hit is the roll's last. 2 slots per lane, 8 in
+  all.
+- **Jumps.** After a jump the plugin renders every hit and roll hit at or after the
+  new position exactly; hits that began before it are not reconstructed. The test
+  compares a jump with straight-through rendering from the jump point onwards, after
+  each lane's first new hit (every older voice is choked by then).
+
+### Worst case, budget, ceiling
+
+Four lanes rolling 16× at 1/64 at 180 BPM: a hit every 20.8 ms per lane, at most 2
+sounding slots per lane, so 8 voices (Metal: 8 modes per slot, 4 `F4` lanes). Budget,
+in `make check` with `cpuLimit`/`reportCpu`: ≤ 4 % of real time at block 4096 and
+≤ 15 % at block 1 (B&C measured 2 % / 10 % with more voices). The sum runs through the
+bounded cubic soft clip: the output never exceeds −0.5 dBFS (**E**, tested).
+
+### Cat, names, icon
+
+A tin-plated tabby on a hot tin roof: it can't keep its paws still, so it drums
+rolls. Gunmetal and chrome, white-hot eyes, molten orange to cyan neon. Names:
+**Hot Tin Roof** (preferred), **Clawbreak**, **Kneadle**. Icon sketch:
+`docs/rhythm-machine/icon-sketch.svg` (checked by eye at 260 and 44 px).
+
+### Display
+
+A `.nxs-display` with four concentric rings, one per lane (its Steps as dots, hits
+lit, a playhead), roll bursts lighting as an arc that fills hit by hit. Buffer
+`lanes`: per lane the step, the pattern (32 floats) and the roll in progress; under
+200 floats. Hand-drawn steps through `data-nxs-sequence` are offered per lane as
+"Drawn" next to "Euclid" (stored in custom state, which offline renders receive).

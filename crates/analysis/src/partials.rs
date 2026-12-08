@@ -60,7 +60,9 @@ pub fn partials(samples: &[f32], rate: f64, start: f64, length: f64, max: usize)
     let bin = rate / (N * PAD) as f64;
     let hop = 0.005;
     let first = start + 0.003;
-    let frames = (((length - 0.003) - N as f64 / rate) / hop).floor().max(1.0) as usize;
+    let frames = (((length - 0.003) - N as f64 / rate) / hop)
+        .floor()
+        .max(1.0) as usize;
     let specs: Vec<Vec<f64>> = (0..frames)
         .map(|f| spectrum_db(samples, rate, first + f as f64 * hop))
         .collect();
@@ -125,14 +127,25 @@ pub fn partials(samples: &[f32], rate: f64, start: f64, length: f64, max: usize)
                 let sxy: f64 = pts.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum();
                 let syy: f64 = pts.iter().map(|p| (p.1 - my).powi(2)).sum();
                 let slope = sxy / sxx;
-                (slope, if syy > 0.0 { sxy * sxy / (sxx * syy) } else { 1.0 })
+                (
+                    slope,
+                    if syy > 0.0 {
+                        sxy * sxy / (sxx * syy)
+                    } else {
+                        1.0
+                    },
+                )
             } else {
                 (f64::NAN, 0.0)
             };
             Partial {
                 hz,
                 level_db: v,
-                t60: if slope < 0.0 { -60.0 / slope } else { f64::INFINITY },
+                t60: if slope < 0.0 {
+                    -60.0 / slope
+                } else {
+                    f64::INFINITY
+                },
                 r2,
             }
         })
@@ -200,8 +213,18 @@ mod tests {
         // doublet (the doublets are closer than this analysis resolves), T60s
         // shortened 30× so they fit a 150 ms hit; levels falling with frequency.
         let m = Material::Metal.modes();
-        let modes: Vec<(f64, f64, f64)> = m.as_slice().iter().step_by(2).enumerate()
-            .map(|(k, (r, d))| (1000.0 * r, 0.6 * d / (1.0 + k as f64 * 0.5), 0.3 / (1.0 + k as f64)))
+        let modes: Vec<(f64, f64, f64)> = m
+            .as_slice()
+            .iter()
+            .step_by(2)
+            .enumerate()
+            .map(|(k, (r, d))| {
+                (
+                    1000.0 * r,
+                    0.6 * d / (1.0 + k as f64 * 0.5),
+                    0.3 / (1.0 + k as f64),
+                )
+            })
             .collect();
         let mut x = decaying(&modes, 0.3);
         for (a, b) in x.iter_mut().zip(background(RATE, 14400, 3)) {
@@ -210,9 +233,15 @@ mod tests {
         let found = partials(&x, RATE, 0.0, 0.15, 10);
         assert_eq!(found.len(), modes.len(), "{found:?}");
         for (f, _, _) in &modes {
-            let p = found.iter().min_by(|a, b| (a.hz - f).abs().total_cmp(&(b.hz - f).abs())).unwrap();
+            let p = found
+                .iter()
+                .min_by(|a, b| (a.hz - f).abs().total_cmp(&(b.hz - f).abs()))
+                .unwrap();
             let (_, t60, _) = modes.iter().find(|m| m.0 == *f).unwrap();
-            println!("{f:.1} Hz → {:.1} Hz, T60 {t60:.3} → {:.3} s, r² {:.3}", p.hz, p.t60, p.r2);
+            println!(
+                "{f:.1} Hz → {:.1} Hz, T60 {t60:.3} → {:.3} s, r² {:.3}",
+                p.hz, p.t60, p.r2
+            );
             assert!((p.hz / f - 1.0).abs() < 0.001);
             assert!((p.t60 / t60 - 1.0).abs() < 0.2);
         }
@@ -232,7 +261,13 @@ mod tests {
         let modes: Vec<(f64, f64, f64)> = ratios
             .iter()
             .enumerate()
-            .map(|(k, r)| (600.0 * r, 0.5 / (1.0 + k as f64), 0.3 / (1.0 + k as f64 * 0.5)))
+            .map(|(k, r)| {
+                (
+                    600.0 * r,
+                    0.5 / (1.0 + k as f64),
+                    0.3 / (1.0 + k as f64 * 0.5),
+                )
+            })
             .collect();
         let x = decaying(&modes, 0.3);
         let found = partials(&x, RATE, 0.0, 0.15, 10);
