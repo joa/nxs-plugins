@@ -1,0 +1,1101 @@
+{
+ "name": "Hot Tin Roof",
+ "type": "vst_instrument",
+ "theme": "hot-tin-roof",
+ "params": [
+  {
+   "id": 0,
+   "name": "Level",
+   "min": -60,
+   "max": 6,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "db",
+   "label": "dB"
+  },
+  {
+   "id": 1,
+   "name": "Seed",
+   "min": 0,
+   "max": 9999,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 2,
+   "name": "Mutate",
+   "min": 0,
+   "max": 1,
+   "default": 0.4,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 3,
+   "name": "Lock",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Off",
+    "On"
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Lock Bar",
+   "min": 0,
+   "max": 9999,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true,
+   "automatable": false
+  },
+  {
+   "id": 5,
+   "name": "Bar",
+   "min": 1,
+   "max": 16,
+   "default": 4,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "beats",
+   "stepped": true
+  },
+  {
+   "id": 6,
+   "name": "Preset",
+   "min": 0,
+   "max": 7,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Hot Tin Roof",
+    "Brittle Drill",
+    "Tin Cans",
+    "Sheet Metal",
+    "Bell Tower",
+    "Chrome Rain",
+    "Rust Belt",
+    "Cold Forge"
+   ],
+   "automatable": false
+  },
+  {
+   "id": 20,
+   "name": "Kick Steps",
+   "min": 1,
+   "max": 32,
+   "default": 16,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 21,
+   "name": "Kick Hits",
+   "min": 0,
+   "max": 32,
+   "default": 4,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 22,
+   "name": "Kick Rotate",
+   "min": 0,
+   "max": 31,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 23,
+   "name": "Kick Rate",
+   "min": 0,
+   "max": 5,
+   "default": 1,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "1/8",
+    "1/16",
+    "1/32",
+    "1/8T",
+    "1/16T",
+    "1/32T"
+   ]
+  },
+  {
+   "id": 24,
+   "name": "Kick Chance",
+   "min": 0,
+   "max": 1,
+   "default": 1,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 25,
+   "name": "Kick Swing",
+   "min": 50,
+   "max": 75,
+   "default": 50,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "%"
+  },
+  {
+   "id": 26,
+   "name": "Kick Push",
+   "min": -25,
+   "max": 25,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "ms"
+  },
+  {
+   "id": 27,
+   "name": "Kick Level",
+   "min": -60,
+   "max": 6,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "db",
+   "label": "dB"
+  },
+  {
+   "id": 28,
+   "name": "Kick Roll Chance",
+   "min": 0,
+   "max": 1,
+   "default": 0.0,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 29,
+   "name": "Kick Repeats",
+   "min": 2,
+   "max": 16,
+   "default": 4,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 30,
+   "name": "Kick Roll Sync",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Off",
+    "On"
+   ]
+  },
+  {
+   "id": 31,
+   "name": "Kick Roll Rate",
+   "min": 6,
+   "max": 45,
+   "default": 14,
+   "step": 0.1,
+   "curve": "exponential",
+   "unit": "none",
+   "label": "ms"
+  },
+  {
+   "id": 32,
+   "name": "Kick Roll Note",
+   "min": 0,
+   "max": 4,
+   "default": 2,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "1/32",
+    "1/48",
+    "1/64",
+    "1/96",
+    "1/128"
+   ]
+  },
+  {
+   "id": 33,
+   "name": "Kick Curve",
+   "min": -1,
+   "max": 1,
+   "default": 0,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "none",
+   "label": ""
+  },
+  {
+   "id": 34,
+   "name": "Kick Roll Pitch",
+   "min": -12,
+   "max": 12,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "st"
+  },
+  {
+   "id": 35,
+   "name": "Kick Roll Decay",
+   "min": 0.05,
+   "max": 1,
+   "default": 0.5,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 36,
+   "name": "Kick Mode",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Euclid",
+    "Drawn"
+   ]
+  },
+  {
+   "id": 37,
+   "name": "Kick Tune",
+   "min": 30,
+   "max": 90,
+   "default": 50,
+   "step": 0.1,
+   "curve": "exponential",
+   "unit": "none",
+   "label": "Hz"
+  },
+  {
+   "id": 38,
+   "name": "Kick Decay",
+   "min": 0.05,
+   "max": 2,
+   "default": 0.35,
+   "step": 0.001,
+   "curve": "exponential",
+   "unit": "seconds",
+   "label": "s"
+  },
+  {
+   "id": 39,
+   "name": "Kick Punch",
+   "min": 0,
+   "max": 1,
+   "default": 0.6,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 44,
+   "name": "Snare Steps",
+   "min": 1,
+   "max": 32,
+   "default": 12,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 45,
+   "name": "Snare Hits",
+   "min": 0,
+   "max": 32,
+   "default": 3,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 46,
+   "name": "Snare Rotate",
+   "min": 0,
+   "max": 31,
+   "default": 4,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 47,
+   "name": "Snare Rate",
+   "min": 0,
+   "max": 5,
+   "default": 1,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "1/8",
+    "1/16",
+    "1/32",
+    "1/8T",
+    "1/16T",
+    "1/32T"
+   ]
+  },
+  {
+   "id": 48,
+   "name": "Snare Chance",
+   "min": 0,
+   "max": 1,
+   "default": 1,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 49,
+   "name": "Snare Swing",
+   "min": 50,
+   "max": 75,
+   "default": 50,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "%"
+  },
+  {
+   "id": 50,
+   "name": "Snare Push",
+   "min": -25,
+   "max": 25,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "ms"
+  },
+  {
+   "id": 51,
+   "name": "Snare Level",
+   "min": -60,
+   "max": 6,
+   "default": -2,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "db",
+   "label": "dB"
+  },
+  {
+   "id": 52,
+   "name": "Snare Roll Chance",
+   "min": 0,
+   "max": 1,
+   "default": 0.2,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 53,
+   "name": "Snare Repeats",
+   "min": 2,
+   "max": 16,
+   "default": 4,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 54,
+   "name": "Snare Roll Sync",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Off",
+    "On"
+   ]
+  },
+  {
+   "id": 55,
+   "name": "Snare Roll Rate",
+   "min": 6,
+   "max": 45,
+   "default": 14,
+   "step": 0.1,
+   "curve": "exponential",
+   "unit": "none",
+   "label": "ms"
+  },
+  {
+   "id": 56,
+   "name": "Snare Roll Note",
+   "min": 0,
+   "max": 4,
+   "default": 2,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "1/32",
+    "1/48",
+    "1/64",
+    "1/96",
+    "1/128"
+   ]
+  },
+  {
+   "id": 57,
+   "name": "Snare Curve",
+   "min": -1,
+   "max": 1,
+   "default": 0,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "none",
+   "label": ""
+  },
+  {
+   "id": 58,
+   "name": "Snare Roll Pitch",
+   "min": -12,
+   "max": 12,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "st"
+  },
+  {
+   "id": 59,
+   "name": "Snare Roll Decay",
+   "min": 0.05,
+   "max": 1,
+   "default": 0.5,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 60,
+   "name": "Snare Mode",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Euclid",
+    "Drawn"
+   ]
+  },
+  {
+   "id": 61,
+   "name": "Snare Tune",
+   "min": -12,
+   "max": 12,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "st"
+  },
+  {
+   "id": 62,
+   "name": "Snare Decay",
+   "min": 0.05,
+   "max": 1,
+   "default": 0.18,
+   "step": 0.001,
+   "curve": "exponential",
+   "unit": "seconds",
+   "label": "s"
+  },
+  {
+   "id": 63,
+   "name": "Snare Snap",
+   "min": 0,
+   "max": 1,
+   "default": 0.7,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 68,
+   "name": "Metal Steps",
+   "min": 1,
+   "max": 32,
+   "default": 7,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 69,
+   "name": "Metal Hits",
+   "min": 0,
+   "max": 32,
+   "default": 3,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 70,
+   "name": "Metal Rotate",
+   "min": 0,
+   "max": 31,
+   "default": 1,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 71,
+   "name": "Metal Rate",
+   "min": 0,
+   "max": 5,
+   "default": 1,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "1/8",
+    "1/16",
+    "1/32",
+    "1/8T",
+    "1/16T",
+    "1/32T"
+   ]
+  },
+  {
+   "id": 72,
+   "name": "Metal Chance",
+   "min": 0,
+   "max": 1,
+   "default": 1,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 73,
+   "name": "Metal Swing",
+   "min": 50,
+   "max": 75,
+   "default": 50,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "%"
+  },
+  {
+   "id": 74,
+   "name": "Metal Push",
+   "min": -25,
+   "max": 25,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "ms"
+  },
+  {
+   "id": 75,
+   "name": "Metal Level",
+   "min": -60,
+   "max": 6,
+   "default": -6,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "db",
+   "label": "dB"
+  },
+  {
+   "id": 76,
+   "name": "Metal Roll Chance",
+   "min": 0,
+   "max": 1,
+   "default": 0.1,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 77,
+   "name": "Metal Repeats",
+   "min": 2,
+   "max": 16,
+   "default": 4,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 78,
+   "name": "Metal Roll Sync",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Off",
+    "On"
+   ]
+  },
+  {
+   "id": 79,
+   "name": "Metal Roll Rate",
+   "min": 6,
+   "max": 45,
+   "default": 14,
+   "step": 0.1,
+   "curve": "exponential",
+   "unit": "none",
+   "label": "ms"
+  },
+  {
+   "id": 80,
+   "name": "Metal Roll Note",
+   "min": 0,
+   "max": 4,
+   "default": 2,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "1/32",
+    "1/48",
+    "1/64",
+    "1/96",
+    "1/128"
+   ]
+  },
+  {
+   "id": 81,
+   "name": "Metal Curve",
+   "min": -1,
+   "max": 1,
+   "default": 0,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "none",
+   "label": ""
+  },
+  {
+   "id": 82,
+   "name": "Metal Roll Pitch",
+   "min": -12,
+   "max": 12,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "st"
+  },
+  {
+   "id": 83,
+   "name": "Metal Roll Decay",
+   "min": 0.05,
+   "max": 1,
+   "default": 0.5,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 84,
+   "name": "Metal Mode",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Euclid",
+    "Drawn"
+   ]
+  },
+  {
+   "id": 85,
+   "name": "Metal Tune",
+   "min": -24,
+   "max": 24,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "st"
+  },
+  {
+   "id": 86,
+   "name": "Metal Decay",
+   "min": 0.05,
+   "max": 2,
+   "default": 0.17,
+   "step": 0.001,
+   "curve": "exponential",
+   "unit": "seconds",
+   "label": "s"
+  },
+  {
+   "id": 87,
+   "name": "Metal Material",
+   "min": 0,
+   "max": 3,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Bell",
+    "Triangle",
+    "Splash",
+    "Tube"
+   ]
+  },
+  {
+   "id": 88,
+   "name": "Metal Vary",
+   "min": 0,
+   "max": 1,
+   "default": 0.5,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 92,
+   "name": "Blip Steps",
+   "min": 1,
+   "max": 32,
+   "default": 11,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 93,
+   "name": "Blip Hits",
+   "min": 0,
+   "max": 32,
+   "default": 4,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 94,
+   "name": "Blip Rotate",
+   "min": 0,
+   "max": 31,
+   "default": 2,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 95,
+   "name": "Blip Rate",
+   "min": 0,
+   "max": 5,
+   "default": 1,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "1/8",
+    "1/16",
+    "1/32",
+    "1/8T",
+    "1/16T",
+    "1/32T"
+   ]
+  },
+  {
+   "id": 96,
+   "name": "Blip Chance",
+   "min": 0,
+   "max": 1,
+   "default": 1,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 97,
+   "name": "Blip Swing",
+   "min": 50,
+   "max": 75,
+   "default": 50,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "%"
+  },
+  {
+   "id": 98,
+   "name": "Blip Push",
+   "min": -25,
+   "max": 25,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "ms"
+  },
+  {
+   "id": 99,
+   "name": "Blip Level",
+   "min": -60,
+   "max": 6,
+   "default": -10,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "db",
+   "label": "dB"
+  },
+  {
+   "id": 100,
+   "name": "Blip Roll Chance",
+   "min": 0,
+   "max": 1,
+   "default": 0.0,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 101,
+   "name": "Blip Repeats",
+   "min": 2,
+   "max": 16,
+   "default": 4,
+   "step": 1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "",
+   "stepped": true
+  },
+  {
+   "id": 102,
+   "name": "Blip Roll Sync",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Off",
+    "On"
+   ]
+  },
+  {
+   "id": 103,
+   "name": "Blip Roll Rate",
+   "min": 6,
+   "max": 45,
+   "default": 14,
+   "step": 0.1,
+   "curve": "exponential",
+   "unit": "none",
+   "label": "ms"
+  },
+  {
+   "id": 104,
+   "name": "Blip Roll Note",
+   "min": 0,
+   "max": 4,
+   "default": 2,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "1/32",
+    "1/48",
+    "1/64",
+    "1/96",
+    "1/128"
+   ]
+  },
+  {
+   "id": 105,
+   "name": "Blip Curve",
+   "min": -1,
+   "max": 1,
+   "default": 0,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "none",
+   "label": ""
+  },
+  {
+   "id": 106,
+   "name": "Blip Roll Pitch",
+   "min": -12,
+   "max": 12,
+   "default": 0,
+   "step": 0.1,
+   "curve": "linear",
+   "unit": "none",
+   "label": "st"
+  },
+  {
+   "id": 107,
+   "name": "Blip Roll Decay",
+   "min": 0.05,
+   "max": 1,
+   "default": 0.5,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  },
+  {
+   "id": 108,
+   "name": "Blip Mode",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "step": 1,
+   "curve": "linear",
+   "stepped": true,
+   "choices": [
+    "Euclid",
+    "Drawn"
+   ]
+  },
+  {
+   "id": 109,
+   "name": "Blip Tune",
+   "min": 80,
+   "max": 4000,
+   "default": 1200,
+   "step": 1,
+   "curve": "exponential",
+   "unit": "none",
+   "label": "Hz"
+  },
+  {
+   "id": 110,
+   "name": "Blip Decay",
+   "min": 0.005,
+   "max": 0.5,
+   "default": 0.04,
+   "step": 0.001,
+   "curve": "exponential",
+   "unit": "seconds",
+   "label": "s"
+  },
+  {
+   "id": 111,
+   "name": "Blip Shape",
+   "min": 0,
+   "max": 1,
+   "default": 0.3,
+   "step": 0.01,
+   "curve": "linear",
+   "unit": "percent",
+   "label": "%"
+  }
+ ],
+ "envelope": {
+  "base": 10,
+  "title": "Shape",
+  "attack": 0.001,
+  "decay": 0.5,
+  "sustain": 1,
+  "release": 20,
+  "attackSync": "0",
+  "decaySync": "1/8",
+  "releaseSync": "4/1"
+ },
+ "presets": []
+}

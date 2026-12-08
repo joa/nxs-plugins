@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=800, height=600" />
+    <title>Hot Tin Roof</title>
+    <!-- @nxs-kit -->
+    <style>
+      /*
+       * Page: 800 × 600, designed at 2× (Studio shows it at half size).
+       *
+       *   header (56)
+       *   rings display │ Machine | Shape (tabs)                          212
+       *   Kick | Snare | Metal | Blip (tabs): pattern & groove, roll & sound  290
+       */
+      .nxs-plugin {
+        gap: 10px;
+        padding: 16px 24px;
+      }
+      .top {
+        display: grid;
+        grid-template-columns: 212px 1fr;
+        gap: 10px;
+        height: 212px;
+      }
+      .rings {
+        display: grid;
+        place-items: center;
+        padding: 0;
+      }
+      .rings canvas {
+        width: 204px;
+        height: 204px;
+        display: block;
+      }
+      .side {
+        padding: 8px 12px 10px;
+      }
+      .machine {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        grid-template-rows: auto 1fr;
+        gap: 8px 14px;
+        align-items: center;
+      }
+      .machine .knobs {
+        grid-column: span 2;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .machine .lock {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+      .machine .lock .bar-readout {
+        font: 600 13px/1 var(--nxs-font);
+        color: var(--nxs-ink-dim);
+        min-width: 84px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .side .nxs-envelope {
+        padding: 0;
+        background: none;
+        border: 0;
+        box-shadow: none;
+      }
+
+      .lanes {
+        height: 290px;
+        padding: 8px 8px 10px 12px;
+      }
+      .lane {
+        display: grid;
+        grid-template-rows: 1fr 1fr;
+        gap: 6px;
+        height: 100%;
+      }
+      .row {
+        display: flex;
+        gap: 4px;
+        min-height: 0;
+      }
+      .group {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 2px 4px 4px 8px;
+        border-left: 2px solid var(--nxs-line);
+      }
+      .group:first-child {
+        border-left: 0;
+        padding-left: 0;
+      }
+      .group-title {
+        font: 700 12px/1 var(--nxs-font-display);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .group .knobs {
+        display: flex;
+        gap: 2px;
+        align-items: center;
+        flex: 1;
+      }
+      .choices {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 150px;
+      }
+      .sync-roll {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+      .rate-slot {
+        display: grid;
+      }
+      .rate-slot > * {
+        grid-area: 1 / 1;
+      }
+      .rate-slot > .is-hidden,
+      .rate-slot > .is-hidden * {
+        visibility: hidden !important;
+        pointer-events: none;
+      }
+      /* Drawn steps: one editor per lane, stacked; the lane tab picks which shows. */
+      .drawn {
+        display: grid;
+        height: 100%;
+      }
+      .drawn > .editor {
+        grid-area: 1 / 1;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-height: 0;
+      }
+      .drawn > .editor:not(.is-current),
+      .drawn > .editor:not(.is-current) * {
+        visibility: hidden !important;
+      }
+      .drawn [data-nxs-sequence] {
+        flex: 1;
+        min-height: 0;
+      }
+      .drawn .editor.is-off [data-nxs-sequence] {
+        opacity: 0.35;
+      }
+      .drawn .note {
+        font: 600 12px/1 var(--nxs-font);
+        color: var(--nxs-ink-dim);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="nxs-plugin">
+      <header class="nxs-header">
+        <!-- @nxs-icon -->
+        <h1 class="nxs-title" data-nxs-text="name"></h1>
+      </header>
+
+      <section class="top">
+        <div class="nxs-panel nxs-display rings">
+          <canvas id="rings" width="408" height="408" aria-label="The four lanes as rings: steps, playheads and rolls"></canvas>
+        </div>
+        <div class="nxs-panel side" data-nxs-tabs="Machine|Shape|Steps">
+          <div data-nxs-pane class="machine">
+            <div data-nxs-menu="6"></div>
+            <div class="lock">
+              <button data-nxs-toggle="3" id="lock"></button>
+            </div>
+            <div class="knobs">
+              <div data-nxs-knob="1" data-nxs-size="small"></div>
+              <div data-nxs-knob="2" data-nxs-size="small"></div>
+              <div data-nxs-knob="5" data-nxs-size="small"></div>
+              <div data-nxs-knob="0" data-nxs-size="small"></div>
+              <div class="bar-readout" id="bar-readout">bar –</div>
+            </div>
+          </div>
+          <div data-nxs-pane data-nxs-live="env-10">
+            <div data-nxs-envelope data-nxs-layout="row"></div>
+          </div>
+          <div data-nxs-pane class="drawn" id="drawn"></div>
+        </div>
+      </section>
+
+      <section class="nxs-panel lanes" data-nxs-tabs="Kick|Snare|Metal|Blip" id="lanes"></section>
+    </main>
+
+    <template id="lane">
+      <div data-nxs-pane class="lane">
+        <div class="row">
+          <div class="group">
+            <span class="group-title">Pattern</span>
+            <div class="knobs">
+              <div class="choices">
+                <div data-o="16" data-kind="choice"></div>
+                <div data-o="3" data-kind="menu"></div>
+              </div>
+              <div data-o="0" data-label="Steps"></div>
+              <div data-o="1" data-label="Hits"></div>
+              <div data-o="2" data-label="Rotate"></div>
+              <div data-o="4" data-label="Chance"></div>
+            </div>
+          </div>
+          <div class="group sound">
+            <span class="group-title">Sound</span>
+            <div class="knobs">
+              <div data-o="17" data-label="Tune"></div>
+              <div data-o="18" data-label="Decay"></div>
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="group">
+            <span class="group-title">Groove</span>
+            <div class="knobs">
+              <div data-o="5" data-label="Swing"></div>
+              <div data-o="6" data-label="Push"></div>
+              <div data-o="7" data-label="Level"></div>
+            </div>
+          </div>
+          <div class="group">
+            <span class="group-title">Roll</span>
+            <div class="knobs">
+              <div data-o="8" data-label="Chance"></div>
+              <div data-o="9" data-label="Repeats"></div>
+              <div class="sync-roll">
+                <div class="rate-slot">
+                  <div data-o="11" data-label="Rate" data-mode="free"></div>
+                  <div data-o="12" data-label="Rate" data-mode="sync"></div>
+                </div>
+              </div>
+              <div data-o="10" data-kind="toggle" data-label="Sync"></div>
+              <div data-o="13" data-label="Curve"></div>
+              <div data-o="14" data-label="Pitch"></div>
+              <div data-o="15" data-label="Decay"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <script src="rings.js"></script>
+    <script>
+      // ---------- Lanes: one pane per lane, built from the template ----------
+      const LANES = ["kick", "snare", "metal", "blip"]
+      const NAMES = ["Kick", "Snare", "Metal", "Blip"]
+      const BASE = (lane) => 20 + 24 * lane
+      const CHARACTER = [
+        { o: 19, label: "Punch", kind: "knob" },
+        { o: 19, label: "Snap", kind: "knob" },
+        { o: 19, label: "Material", kind: "knob" },
+        { o: 19, label: "Shape", kind: "knob" },
+      ]
+      const lanesElement = document.getElementById("lanes")
+      const template = document.getElementById("lane")
+      LANES.forEach((key, lane) => {
+        const pane = template.content.firstElementChild.cloneNode(true)
+        pane.classList.add(`lane-${key}`)
+        const sound = pane.querySelector(".sound .knobs")
+        const character = CHARACTER[lane]
+        sound.insertAdjacentHTML("beforeend", `<div data-o="${character.o}" data-label="${character.label}" data-kind="${character.kind}"></div>`)
+        if (key === "metal") sound.insertAdjacentHTML("beforeend", '<div data-o="20" data-label="Vary"></div>')
+        for (const element of pane.querySelectorAll("[data-o]")) {
+          const id = String(BASE(lane) + Number(element.dataset.o))
+          const kind = element.dataset.kind ?? "knob"
+          if (kind === "knob" || kind === "menu-knob") {
+            if (kind === "menu-knob") element.dataset.nxsMenu = id
+            else {
+              element.dataset.nxsKnob = id
+              element.dataset.nxsSize = "small"
+              element.dataset.nxsLabel = element.dataset.label
+            }
+          } else if (kind === "menu") element.dataset.nxsMenu = id
+          else if (kind === "choice") element.dataset.nxsChoice = id
+          else if (kind === "toggle") {
+            const button = document.createElement("button")
+            button.dataset.nxsToggle = id
+            button.dataset.nxsLabel = element.dataset.label
+            element.replaceWith(button)
+          }
+        }
+        lanesElement.append(pane)
+        const editor = document.createElement("div")
+        editor.className = `editor lane-${key}`
+        editor.innerHTML = `<span class="group-title">${NAMES[lane]} drawn steps</span><div data-nxs-sequence="${key}" data-nxs-range="0:2"></div><span class="note">0 rest · 1 hit · 2 accent. Plays when ${NAMES[lane]} Mode is Drawn; Steps sets the length.</span>`
+        document.getElementById("drawn").append(editor)
+      })
+
+      NXS.mount()
+      HotTinRings.start(document.getElementById("rings"))
+
+      // Free and synced roll rates share one slot; Sync only swaps which is visible.
+      // Drawn steps dim while the lane plays Euclid.
+      LANES.forEach((key, lane) => {
+        const pane = lanesElement.querySelectorAll("[data-nxs-pane]")[lane]
+        const [free, synced] = pane.querySelectorAll(".rate-slot > *")
+        NXS.param(BASE(lane) + 10).onChange((p) => {
+          const on = Math.round(p.plain) === 1
+          free.classList.toggle("is-hidden", on)
+          synced.classList.toggle("is-hidden", !on)
+        })
+        const editor = document.querySelectorAll("#drawn > .editor")[lane]
+        NXS.param(BASE(lane) + 16).onChange((p) => editor.classList.toggle("is-off", Math.round(p.plain) !== 1))
+        pane.addEventListener("nxs-shown", () => {
+          document.querySelectorAll("#drawn > .editor").forEach((e, i) => e.classList.toggle("is-current", i === lane))
+        })
+      })
+      document.querySelector("#drawn > .editor").classList.add("is-current")
+
+      // ---------- Lock: freeze the bar that is playing ----------
+      // Pressing Lock writes the bar playing now into Lock Bar first, so the frozen
+      // bar is saved with the project and offline renders play it too.
+      let bar = -1
+      const readout = document.getElementById("bar-readout")
+      const lockParam = NXS.param(3)
+      const lockBar = NXS.param(4)
+      const showBar = () =>
+        NXS.frame(() => {
+          const locked = Math.round(lockParam.plain) === 1
+          readout.textContent = locked ? `locked: bar ${Math.round(lockBar.plain) + 1}` : bar >= 0 ? `bar ${bar + 1}` : "bar –"
+        })
+      NXS.onBuffer("lanes", (data) => {
+        if (data[1] !== bar) {
+          bar = data[1]
+          showBar()
+        }
+      })
+      lockParam.onChange(showBar)
+      lockBar.onChange(showBar)
+      document.getElementById("lock").addEventListener(
+        "click",
+        () => {
+          if (Math.round(lockParam.plain) === 1) return
+          lockBar.set(NXS.toNormalized(lockBar.spec, Math.max(0, bar)))
+        },
+        true,
+      )
+
+      // ---------- Presets ----------
+      // Picking a preset in the menu applies its params (one edit each). Changes of
+      // the Preset param from elsewhere (undo, a saved project) only show the name.
+      const presetParam = NXS.param(6)
+      const presetMenu = document.querySelector('[data-nxs-menu="6"]')
+      let picking = -Infinity
+      let shown = Math.round(presetParam.plain)
+      for (const type of ["pointerdown", "keydown"]) {
+        presetMenu.addEventListener(type, () => (picking = performance.now()), true)
+      }
+      presetParam.onChange((p) => {
+        const index = Math.round(p.plain)
+        if (index === shown) return
+        shown = index
+        if (performance.now() - picking > 2000) return
+        picking = -Infinity
+        const preset = NXS.plugin.presets[index]
+        if (!preset) return
+        for (const spec of NXS.plugin.params) {
+          if (["Level", "Preset", "Lock", "Lock Bar"].includes(spec.name)) continue
+          const value = preset.values[spec.name] ?? spec.default
+          NXS.param(spec.id).set(NXS.toNormalized(spec, value))
+        }
+      })
+    </script>
+  </body>
+</html>

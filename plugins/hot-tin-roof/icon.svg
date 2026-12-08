@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260">
+  <!-- Hot Tin Roof: a tin-plated cat, face on, filling the square, on a
+       corrugated tin roof that glows white-hot at the ridges. Chrome face with rivets,
+       a molten-orange to cyan neon outline, white-hot slit eyes. Behind it, a roll:
+       five strikes that crowd closer and closer towards the cat (a roll speeding up).
+       One big subject; the heat and the eyes carry it at 44x44. -->
+  <defs>
+    <linearGradient id="ht-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14161d" />
+      <stop offset="0.62" stop-color="#1d1a1f" />
+      <stop offset="1" stop-color="#3a1608" />
+    </linearGradient>
+    <linearGradient id="ht-neon" x1="0" y1="1" x2="0.4" y2="0">
+      <stop offset="0" stop-color="#ff5a1f" />
+      <stop offset="0.5" stop-color="#ffc04a" />
+      <stop offset="1" stop-color="#7fe8ff" />
+    </linearGradient>
+    <linearGradient id="ht-tin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#aeb5c1" />
+      <stop offset="0.45" stop-color="#5d6470" />
+      <stop offset="0.55" stop-color="#7c8390" />
+      <stop offset="1" stop-color="#2a2e36" />
+    </linearGradient>
+    <linearGradient id="ht-roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe6a0" />
+      <stop offset="0.35" stop-color="#ff7a1f" />
+      <stop offset="1" stop-color="#5a1404" />
+    </linearGradient>
+    <radialGradient id="ht-eye" cx="0.5" cy="0.5" r="0.6">
+      <stop offset="0" stop-color="#ffffff" />
+      <stop offset="0.5" stop-color="#ffe9a8" />
+      <stop offset="1" stop-color="#ff7a1f" />
+    </radialGradient>
+  </defs>
+
+  <rect width="260" height="260" fill="url(#ht-sky)" />
+
+  <!-- The roll behind the cat: strikes crowding towards the right ear. -->
+  <g stroke="#7fe8ff" stroke-linecap="round" stroke-width="6" opacity="0.8">
+    <path d="M14 40 V70" opacity="0.35" />
+    <path d="M40 34 V76" opacity="0.5" />
+    <path d="M206 26 V60" opacity="0.6" />
+    <path d="M226 22 V64" opacity="0.8" />
+    <path d="M242 20 V66" />
+  </g>
+
+  <!-- Corrugated tin roof, hot: ridges as bright bands. -->
+  <rect y="208" width="260" height="52" fill="url(#ht-roof)" />
+  <g fill="#fff3c4" opacity="0.55">
+    <rect x="0" y="208" width="260" height="5" />
+    <rect x="0" y="226" width="260" height="4" />
+    <rect x="0" y="244" width="260" height="3" />
+  </g>
+
+  <!-- Head and ears: one tin shape with a neon outline (wide faint pass, crisp pass). -->
+  <g stroke-linejoin="round">
+    <path id="ht-head" d="M40 214 C26 172 30 138 44 110 L34 22 L104 66 C122 60 138 60 156 66 L226 22 L216 110 C230 138 234 172 220 214 Z" fill="url(#ht-tin)" />
+    <use href="#ht-head" fill="none" stroke="url(#ht-neon)" stroke-width="22" stroke-opacity="0.25" />
+    <use href="#ht-head" fill="none" stroke="url(#ht-neon)" stroke-width="8" />
+  </g>
+  <!-- Inner ears, glowing. -->
+  <path d="M52 52 L58 98 L90 74 Z M208 52 L202 98 L170 74 Z" fill="#ff7a1f" fill-opacity="0.55" />
+  <!-- A seam down the forehead, with rivets. -->
+  <path d="M130 66 V112" stroke="#3c414b" stroke-width="4" />
+  <g fill="#eef1f6"><circle cx="118" cy="78" r="4" /><circle cx="142" cy="78" r="4" /><circle cx="118" cy="100" r="4" /><circle cx="142" cy="100" r="4" /></g>
+
+  <!-- Eyes: white-hot almonds, narrow slit pupils. -->
+  <path d="M62 136 Q88 112 114 136 Q88 156 62 136 Z M146 136 Q172 112 198 136 Q172 156 146 136 Z" fill="url(#ht-eye)" />
+  <path d="M88 122 Q83 136 88 150 Q93 136 88 122 Z M172 122 Q167 136 172 150 Q177 136 172 122 Z" fill="#14161d" />
+
+  <!-- Nose and mouth. -->
+  <path d="M120 160 H140 L130 172 Z" fill="#ff7a1f" />
+  <path d="M130 172 Q130 184 116 186 M130 172 Q130 184 144 186" fill="none" stroke="#14161d" stroke-width="5" stroke-linecap="round" />
+  <!-- Whiskers, cyan, three a side. -->
+  <g stroke="#7fe8ff" stroke-width="4" stroke-linecap="round">
+    <path d="M100 168 L44 158 M100 176 L40 180 M102 184 L50 200" />
+    <path d="M160 168 L216 158 M160 176 L220 180 M158 184 L210 200" />
+  </g>
+</svg>

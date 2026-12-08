@@ -1,0 +1,93 @@
+/*
+ * Theme: hot-tin-roof. Gunmetal and chrome on a roof in the heat: a dark, warm
+ * faceplate, molten-orange and cyan neon. Each lane has its own light: Kick molten
+ * orange, Snare white-hot amber, Metal cyan, Blip violet. The rings, the lane tabs
+ * and the knobs of a lane use it.
+ */
+
+:root {
+  --nxs-bg: #121216;
+  --nxs-surface: #1b1b21;
+  --nxs-surface-raised: #26262e;
+  --nxs-line: rgb(255 255 255 / 0.07);
+
+  --nxs-ink: #f1eee8;
+  --nxs-ink-dim: #938f8a;
+
+  --nxs-accent: #ff7a1f; /* molten orange */
+  --nxs-accent-2: #7fe8ff; /* cyan */
+  --nxs-track: #2d2b30;
+
+  /* Tin caps: cool chrome, lit from the top left. */
+  --nxs-cap-light: #c9ced8;
+  --nxs-cap-dark: #3a3d46;
+  --nxs-highlight: rgb(255 240 220 / 0.1);
+  --nxs-shadow: rgb(0 0 0 / 0.6);
+  --nxs-glass: rgb(255 200 150 / 0.05);
+
+  --nxs-radius: 14px;
+  --nxs-radius-small: 8px;
+  --nxs-font-display: "Eurostile", "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+
+  --nxs-display-bg: #0a090c;
+  --nxs-display-tint: color-mix(in srgb, var(--nxs-accent) 7%, transparent);
+
+  /* The lanes' lights. */
+  --htr-kick: #ff6a1f;
+  --htr-snare: #ffc04a;
+  --htr-metal: #7fe8ff;
+  --htr-blip: #b98cff;
+}
+
+.nxs-theme-hot-tin-roof {
+  background:
+    radial-gradient(70% 45% at 50% 108%, color-mix(in srgb, var(--htr-kick) 14%, transparent), transparent 70%),
+    radial-gradient(50% 40% at 100% 0%, color-mix(in srgb, var(--htr-metal) 6%, transparent), transparent 70%),
+    var(--nxs-bg);
+}
+
+.nxs-theme-hot-tin-roof .nxs-title {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: linear-gradient(90deg, var(--htr-kick), var(--htr-snare) 55%, var(--htr-metal));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Faceplates: tin sheet with a row of rivets along the top edge. */
+.nxs-theme-hot-tin-roof .nxs-panel:not(.nxs-display) {
+  background-image:
+    radial-gradient(circle at 12px 9px, rgb(255 255 255 / 0.22) 0 2px, transparent 2.5px),
+    radial-gradient(circle at calc(100% - 12px) 9px, rgb(255 255 255 / 0.22) 0 2px, transparent 2.5px),
+    linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent 40%);
+}
+
+/* Each lane lights its knobs, tab and rings in its own colour. */
+.nxs-theme-hot-tin-roof .lane-kick {
+  --knob-color: var(--htr-kick);
+  --lane: var(--htr-kick);
+}
+.nxs-theme-hot-tin-roof .lane-snare {
+  --knob-color: var(--htr-snare);
+  --lane: var(--htr-snare);
+}
+.nxs-theme-hot-tin-roof .lane-metal {
+  --knob-color: var(--htr-metal);
+  --lane: var(--htr-metal);
+}
+.nxs-theme-hot-tin-roof .lane-blip {
+  --knob-color: var(--htr-blip);
+  --lane: var(--htr-blip);
+}
+.nxs-theme-hot-tin-roof .lanes .nxs-tabs button:nth-child(1) { --tab-color: var(--htr-kick); }
+.nxs-theme-hot-tin-roof .lanes .nxs-tabs button:nth-child(2) { --tab-color: var(--htr-snare); }
+.nxs-theme-hot-tin-roof .lanes .nxs-tabs button:nth-child(3) { --tab-color: var(--htr-metal); }
+.nxs-theme-hot-tin-roof .lanes .nxs-tabs button:nth-child(4) { --tab-color: var(--htr-blip); }
+.nxs-theme-hot-tin-roof .lanes .nxs-tabs button[aria-selected="true"] {
+  color: var(--tab-color);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--tab-color) 60%, transparent);
+}
+.nxs-theme-hot-tin-roof .group-title {
+  color: var(--lane, var(--nxs-ink-dim));
+}
