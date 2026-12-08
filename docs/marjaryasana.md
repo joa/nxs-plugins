@@ -40,6 +40,24 @@ The contract explains why:
 **Design consequence (D):** Marjaryasana is built for a host that compensates
 nothing, so nothing is compensated twice: it only acts where the user puts it.
 
+### 1.1b Does Match hold in Studio? **Yes (measured)**
+
+Test B (§5.4), Audiotool Studio, 2026-12-08: the kit's drum loop through Floof at
+Mix 0 % (panned left) and through Marjaryasana, Match: Floof (panned right),
+exported and read with the kit's reader:
+
+```text
+export: 44100 Hz, 705600 frames
+right is 0 samples (0.000 ms) behind left
+left − right as exported: -138.0 dB relative to left
+left − right lined up by 0: -138.0 dB relative to left, largest difference 1.49e-8
+```
+
+As exported, with no lining up, the polarity-flipped null is −138 dB; the largest
+difference is 1.49e-8 (2⁻²⁶), a rounding step of 32-bit floats near the signal's
+level. In the harness the same pair nulls to exactly 0, so what remains is Studio's
+mixer and export, not the timing.
+
 ### 1.2 The latency of every plugin in this repo
 
 From the code, now shared in `crates/dsp/src/latency.rs` (the plugins and
@@ -201,10 +219,9 @@ two or three undo steps (the contract has no grouped edit across params).
 
 ## 4. Misses
 
-- **Studio null not measured** (§5.4): Test A is measured (Studio doesn't
-  compensate: 2560 samples at 44.1 kHz, §1.1), but Test B (the polarity-flipped null of a drum loop through
-  Floof against Marjaryasana's Floof setting) and Test C (typed values survive a
-  reload) are still to be run. No Studio null was heard or measured.
+- **Test C not run** (§5.4): whether typed values (`2400 smp`, `54 ms`) survive
+  saving and reloading a Studio project. Tests A and B are measured (§1.1, §1.1b).
+
 - **Cat-a-pult's processing path never nulls against a delay.** At Drive 0 its
   three bands sum through the crossovers' allpasses, which shift phase around the
   split frequencies; the residual against the input delayed by 46 samples is
