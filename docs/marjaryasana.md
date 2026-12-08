@@ -9,11 +9,26 @@ the code (with the file), or marked **D** (a decision) or **open**.
 
 ## 1. Facts
 
-### 1.1 Does Audiotool compensate plugin latency? **No (checked in Studio)**
+### 1.1 Does Audiotool compensate plugin latency? **No (measured in Studio)**
 
-The user checked it in Audiotool Studio on 2026-12-07 and reported that Studio does
-not compensate plugin latency. The report gave no offset figure, so the exact number
-(2560 samples at 44.1 or 48 kHz expected, Test A in §5.4) isn't recorded here.
+Test A (§5.4), run in Audiotool Studio on 2026-12-08: the kit's click on two
+tracks, one dry (panned left) and one through Floof at Mix 0 % (panned right), the
+mix exported as WAV and read with the kit's reader:
+
+```text
+export: 44100 Hz, 705600 frames
+right is 2560 samples (58.050 ms) behind left
+left − right as exported: 3.0 dB relative to left
+left − right lined up by 2560: -138.2 dB relative to left, largest difference 2.98e-8
+```
+
+The processed track is exactly Floof's latency at 44.1 kHz (2560 samples, §1.2)
+late, so Studio compensates nothing. Lined up, the two copies null to −138 dB:
+Floof at Mix 0 % is the input delayed, in Studio as in the harness.
+
+(An earlier "no", reported on 2026-12-07, came without a figure; the kit's first
+click was a 24 kHz burst that Studio may not have kept, so this measurement
+replaces it.)
 
 The contract explains why:
 
@@ -186,8 +201,8 @@ two or three undo steps (the contract has no grouped edit across params).
 
 ## 4. Misses
 
-- **Studio null not measured** (§5.4): Test A is answered (Studio doesn't
-  compensate, §1.1), but Test B (the polarity-flipped null of a drum loop through
+- **Studio null not measured** (§5.4): Test A is measured (Studio doesn't
+  compensate: 2560 samples at 44.1 kHz, §1.1), but Test B (the polarity-flipped null of a drum loop through
   Floof against Marjaryasana's Floof setting) and Test C (typed values survive a
   reload) are still to be run. No Studio null was heard or measured.
 - **Cat-a-pult's processing path never nulls against a delay.** At Drive 0 its
