@@ -50,7 +50,7 @@ impl Draw {
     }
 
     #[inline]
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(GOLDEN);
         mix(self.0)
     }
@@ -58,7 +58,7 @@ impl Draw {
     /// Uniform in [0, 1), 24 bits.
     #[inline]
     pub fn unit(&mut self) -> f32 {
-        (self.next() >> 40) as f32 / (1u64 << 24) as f32
+        (self.next_u64() >> 40) as f32 / (1u64 << 24) as f32
     }
 
     /// True with probability `p`.
@@ -76,7 +76,7 @@ impl Draw {
     /// An index drawn with the given weights (at least one non-zero).
     pub fn pick(&mut self, weights: &[u32]) -> usize {
         let total: u32 = weights.iter().sum();
-        let mut r = (self.next() % total.max(1) as u64) as u32;
+        let mut r = (self.next_u64() % total.max(1) as u64) as u32;
         for (i, &w) in weights.iter().enumerate() {
             if r < w {
                 return i;
@@ -95,11 +95,11 @@ mod tests {
     fn the_same_key_gives_the_same_stream_and_parts_are_ordered() {
         let a: Vec<u64> = {
             let mut d = Draw::keyed(&[7, 3, 1]);
-            (0..4).map(|_| d.next()).collect()
+            (0..4).map(|_| d.next_u64()).collect()
         };
         let b: Vec<u64> = {
             let mut d = Draw::keyed(&[7, 3, 1]);
-            (0..4).map(|_| d.next()).collect()
+            (0..4).map(|_| d.next_u64()).collect()
         };
         assert_eq!(a, b);
         assert_ne!(key(&[1, 2]), key(&[2, 1]));

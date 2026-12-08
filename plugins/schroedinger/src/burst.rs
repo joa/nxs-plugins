@@ -459,7 +459,7 @@ fn plan(
         // A note length takes whole beats here; the engine ends one under a beat.
         Length::Notes(q) => beat + (q.ceil() as i64).max(1),
     };
-    let mut turn = (draw.next() % turns.len() as u64) as usize;
+    let mut turn = (draw.next_u64() % turns.len() as u64) as usize;
     let mut from = beat;
     let mut count = 0;
     let mut last_kind: Option<Kind> = None;
