@@ -779,8 +779,8 @@ mod tests {
 
     #[test]
     fn a_roll_absorbs_the_plain_hits_in_its_span() {
-        // Every 1/16 step plays; step 0 of each 4 rolls 8× at 1/32 (span 7/32 q,
-        // nearly a beat): the three plain hits before each roll's step give way.
+        // Every 1/16 step plays and may roll 8× at 1/32 notes (a span of 7/8 of a
+        // beat, three and a half steps).
         let s = LaneSettings {
             steps: 4,
             hits: 4,
@@ -790,15 +790,14 @@ mod tests {
             roll_sync: Some(0),
             ..LaneSettings::default()
         };
-        // Roll Chance 1 rolls every step; drawn steps can't say which. So use two
-        // runs: all rolling (one steady roll), and a check that plain hits inside a
-        // span are gone, with a lane whose rolls are rarer.
+        // All rolling: one steady roll at the roll gap (3000 samples).
         let spq = 24000.0;
         let g = Globals::default();
         let all = run(spq, 0.0, std::iter::repeat_n(256, 400), &lanes(s), &g);
         for w in all.windows(2) {
             assert_eq!(w[1].0 - w[0].0, 3000);
         }
+        // Some rolling: no plain hit sounds inside a roll's span.
         let some = LaneSettings {
             roll_chance: 0.3,
             ..s
