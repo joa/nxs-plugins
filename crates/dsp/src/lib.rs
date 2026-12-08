@@ -25,6 +25,7 @@ pub mod fdn;
 pub mod fft;
 pub mod glottal;
 pub mod halfband;
+pub mod hash;
 pub mod ladder;
 pub mod latency;
 pub mod level_match;

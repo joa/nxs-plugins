@@ -50,6 +50,7 @@
 //! sum of a centred sound falls by cos(width · π/4); 0.55 keeps it at −0.84 dB.
 
 use nxs_dsp::capture::{Capture, HALF, Sinc};
+use nxs_dsp::hash::{Draw, mix};
 
 /// Seconds of input kept. Reads never lag more than a beat (a stutter slice, a tape's
 /// slip), so 4 s covers tempos down to 15 BPM.
@@ -328,29 +329,23 @@ impl Segment {
     };
 }
 
-/// splitmix64: a stateless hash, then a counter-based stream from it.
-struct Draw(u64);
+/// The shared counter-based hash (`nxs_dsp::hash`, which started here), with the
+/// two draws only bursts use.
+trait BurstDraw {
+    fn new(seed: u32, beat: i64) -> Self;
+    /// −1 … 1.
+    fn swing(&mut self) -> f32;
+    fn choice(&mut self, set: Option<f64>, values: &[f64], auto: &[u32], u: f32) -> f64;
+}
 
-impl Draw {
+impl BurstDraw for Draw {
     fn new(seed: u32, beat: i64) -> Self {
-        Draw(mix(
+        Draw::from_state(mix(
             ((seed as u64) << 32) ^ (beat as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ))
     }
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        mix(self.0)
-    }
-    /// Uniform in [0, 1).
-    fn unit(&mut self) -> f32 {
-        (self.next() >> 40) as f32 / (1u64 << 24) as f32
-    }
-    fn chance(&mut self, p: f32) -> bool {
-        self.unit() < p
-    }
-    /// −1 … 1.
     fn swing(&mut self) -> f32 {
-        2.0 * self.unit() - 1.0
+        self.signed()
     }
     /// A choice: Auto picks by the `auto` weights; a set value moves to a neighbour
     /// with probability u/3.
@@ -370,18 +365,6 @@ impl Draw {
                 values[j]
             }
         }
-    }
-    /// An index drawn with the given weights (at least one non-zero).
-    fn pick(&mut self, weights: &[u32]) -> usize {
-        let total: u32 = weights.iter().sum();
-        let mut r = (self.next() % total as u64) as u32;
-        for (i, &w) in weights.iter().enumerate() {
-            if r < w {
-                return i;
-            }
-            r -= w;
-        }
-        weights.len() - 1
     }
 }
 
@@ -423,12 +406,6 @@ fn held(t: i64, start: u64, hold: u64) -> i64 {
 fn quantise(x: f32, bits: u32) -> f32 {
     let levels = (1u32 << (bits - 1)) as f32;
     (x * levels).round() / levels
-}
-
-fn mix(mut z: u64) -> u64 {
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
 }
 
 const KINDS: [Kind; 9] = [
