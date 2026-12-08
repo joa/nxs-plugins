@@ -96,6 +96,9 @@ pub const MUTE_KEYS: [u8; LANES] = [48, 50, 54, 58];
 /// The output never goes above −0.5 dBFS: a soft clip that is a wire below its knee.
 pub const CEILING: f32 = 0.944_060_9; // 10^(−0.5/20)
 pub const KNEE: f32 = 0.5;
+/// Headroom on the lanes' sum: the default pattern peaks under the knee, so the
+/// ceiling is a safety, not part of the sound (Level's +6 dB drives into it).
+pub const MIX: f32 = 0.5;
 /// How long the display's hit lights take to fade.
 const LIGHT_SECONDS: f32 = 0.12;
 /// The display's pattern rows are recomputed at least this often (samples), so a
@@ -509,7 +512,7 @@ impl HotTinRoof {
             let snare = self.snare.tick(&self.adsr) * self.lane_levels[SNARE].tick();
             let metal = self.metal.tick(&self.adsr) * self.lane_levels[METAL].tick();
             let blip = self.blip.tick(&self.adsr) * self.lane_levels[BLIP].tick();
-            let mixed = ((kick + snare) + (metal + blip)) * self.level.tick();
+            let mixed = ((kick + snare) + (metal + blip)) * (MIX * self.level.tick());
             let out = ceiling(mixed);
             left[i] = out;
             right[i] = out;
